@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Screen, Card, PrimaryButton, Field, Chip, Button } from '../components/ui';
-import { colors, space, type } from '../theme';
+import { Screen, PrimaryButton, Field, Button, Notice } from '../components/ui';
+import { colors, font, space, type } from '../theme';
 import { supabase } from '../lib/supabase';
 import { useStore } from '../store';
 
@@ -36,31 +36,37 @@ export default function AuthScreen() {
   const titles = { login: 'Welcome back', signup: 'Create your account', forgot: 'Forgot password', reset: 'Set a new password' };
   return (
     <Screen><SafeAreaView style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 60 }} keyboardShouldPersistTaps="handled">
-        <Text style={type.display}>fitsmen</Text>
-        <Text style={[type.title, { marginTop: space.lg }]}>{titles[mode]}</Text>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 56, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled">
+        <Text style={s.wordmark} accessibilityRole="header">FITSMEN</Text>
+        <Text style={[type.caption, { marginTop: 4 }]}>Train, recover, keep going. Free, with no ads.</Text>
+        <Text style={[type.display, { marginTop: space.xl }]}>{titles[mode]}</Text>
         {!supabase && (
-          <Card style={{ marginVertical: space.md, borderColor: colors.warning + '77' }}>
-            <Text style={type.body}>Accounts are switched off because Supabase is not set up yet. Nothing below will log you in. See the README, step "Supabase".</Text>
-          </Card>
+          <View style={{ marginTop: space.md }}>
+            <Notice text={'Accounts are switched off because Supabase is not set up yet. Nothing below will log you in. See the README, step "Supabase".'} />
+          </View>
         )}
-        <View style={{ marginTop: space.md }}>
-          <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
+        <View style={{ marginTop: space.lg }}>
+          <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" editable={!!supabase} />
           {mode === 'reset' && <Field label="Code from your email" value={code} onChangeText={setCode} keyboardType="number-pad" />}
-          {mode !== 'forgot' && <Field label={mode === 'reset' ? 'New password' : 'Password'} value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" />}
+          {mode !== 'forgot' && <Field label={mode === 'reset' ? 'New password' : 'Password'} value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" editable={!!supabase} hint={mode === 'signup' || mode === 'reset' ? 'At least 8 characters.' : undefined} />}
         </View>
-        {msg ? <Text style={[type.caption, { marginBottom: 12, color: colors.text }]}>{msg}</Text> : null}
+        {msg ? <Text style={[type.body, { marginBottom: 12 }]}>{msg}</Text> : null}
         <PrimaryButton label={busy ? 'Please wait…' : { login: 'Log in', signup: 'Sign up', forgot: 'Send reset code', reset: 'Update password' }[mode]} onPress={supabase && !busy ? run : undefined} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.lg }}>
-          {mode !== 'login' && <Button size="sm" label="Log in" onPress={() => setMode('login')} />}
-          {mode !== 'signup' && <Button size="sm" label="Sign up" onPress={() => setMode('signup')} />}
-          {mode !== 'forgot' && <Button size="sm" label="Forgot password" onPress={() => setMode('forgot')} />}
-        </View>
-        <View style={{ marginTop: space.xl }}>
-          <Text style={[type.caption, { marginBottom: 8 }]}>No account yet? You can try the app on this phone only. Your data is kept on the device and is not backed up.</Text>
-          <Button size="sm" label="Continue without an account" onPress={() => set({ localOnly: true })} />
+        {supabase && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8 }}>
+          {mode !== 'login' && <Button size="sm" variant="ghost" label="Log in" onPress={() => setMode('login')} />}
+          {mode !== 'signup' && <Button size="sm" variant="ghost" label="Create an account" onPress={() => setMode('signup')} />}
+          {mode !== 'forgot' && <Button size="sm" variant="ghost" label="Forgot password" onPress={() => setMode('forgot')} />}
+        </View>}
+        <View style={s.local}>
+          <Text style={type.title}>Use it without an account</Text>
+          <Text style={[type.caption, { marginTop: 4, marginBottom: 14 }]}>Everything works on this phone only. Your data stays on the device and is not backed up. The AI coach needs an account.</Text>
+          <Button label="Continue without an account" variant={supabase ? 'secondary' : 'primary'} onPress={() => set({ localOnly: true })} />
         </View>
       </ScrollView>
     </SafeAreaView></Screen>
   );
 }
+const s = StyleSheet.create({
+  wordmark: { fontFamily: font.display, fontSize: 30, letterSpacing: 2, color: colors.text },
+  local: { marginTop: space.xl, paddingTop: space.lg, borderTopWidth: 1, borderTopColor: colors.border },
+});

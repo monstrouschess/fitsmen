@@ -2,21 +2,21 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button } from '../components/ui';
+import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button, IconButton } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { Draft, DraftItem, addItem, copyDay, draftToProgramme, emptyDraft, moveItem, parseToDraft, removeItem, renameDay, scheduleNotes, setDayRest, updateItem, validateDraft } from '../lib/importPlan';
 import { readDocument, recognizeImage } from '../lib/importSources';
 import type { Programme } from '../store';
 
 const FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const box = { color: colors.text, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 } as const;
+const box = { color: colors.text, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 } as const;
 
 function Num({ label, value, onChange }: { label: string; value?: number; onChange: (n: number | undefined) => void }) {
   return (
     <View style={{ width: 70 }}>
       <Text style={type.caption}>{label}</Text>
       <TextInput value={value === undefined ? '' : String(value)} onChangeText={(t) => { const d = t.replace(/\D/g, ''); onChange(d === '' ? undefined : parseInt(d, 10)); }}
-        keyboardType="number-pad" maxLength={3} accessibilityLabel={label} style={[box, { textAlign: 'center' }]} placeholderTextColor={colors.textDim} />
+        keyboardType="number-pad" maxLength={3} accessibilityLabel={label} style={[box, { textAlign: 'center' }]} placeholderTextColor={colors.textFaint} />
     </View>
   );
 }
@@ -39,12 +39,12 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={step === 'review' ? () => setStep('source') : close}>
       <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
-          <View style={s.row}><Text style={type.display}>{step === 'source' ? 'Import my plan' : 'Review your plan'}</Text><Button size="sm" label="Close" onPress={close} /></View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled">
+          <View style={s.row}><Text style={type.display}>{step === 'source' ? 'Import my plan' : 'Review your plan'}</Text><IconButton icon="close" label="Close" onPress={close} /></View>
 
           {step === 'source' && (<View>
             <Text style={[type.caption, { marginVertical: 8 }]}>Bring in a plan you already have. FITSMEN reads it, then shows you everything to check and fix before anything changes. Pictures are read on your phone and are never uploaded.</Text>
-            <TextInput value={text} onChangeText={setText} multiline placeholder={'Paste your plan here, for example:\nMonday - Upper body\nPush-ups 3x12\nPlank 3 x 45s\nTuesday: Rest'} placeholderTextColor={colors.textDim}
+            <TextInput value={text} onChangeText={setText} multiline placeholder={'Paste your plan here, for example:\nMonday - Upper body\nPush-ups 3x12\nPlank 3 x 45s\nTuesday: Rest'} placeholderTextColor={colors.textFaint}
               accessibilityLabel="Paste your workout plan" style={[box, { minHeight: 180, textAlignVertical: 'top' }]} />
             {busy && <ActivityIndicator color={colors.purple} style={{ marginTop: 12 }} />}
             {msg ? <Text style={[type.caption, { color: colors.text, marginTop: 10 }]} accessibilityLiveRegion="polite">{msg}</Text> : null}
@@ -73,7 +73,7 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
                   <Field label="Session name (optional)" value={day.title} onChangeText={(t) => D((d) => renameDay(d, i, t))} maxLength={40} />
                   {day.items.map((it: DraftItem, k) => (
                     <View key={it.uid} style={[s.item, bad.has(it.uid) && { borderColor: colors.warning }]}>
-                      <TextInput value={it.name} onChangeText={(n) => D((d) => updateItem(d, i, it.uid, { name: n }))} placeholder="Exercise name" placeholderTextColor={colors.textDim} maxLength={60} accessibilityLabel={`Exercise ${k + 1} name`} style={box} />
+                      <TextInput value={it.name} onChangeText={(n) => D((d) => updateItem(d, i, it.uid, { name: n }))} placeholder="Exercise name" placeholderTextColor={colors.textFaint} maxLength={60} accessibilityLabel={`Exercise ${k + 1} name`} style={box} />
                       {it.libraryId ? <Text style={[type.caption, { marginTop: 4 }]}>In the FITSMEN library: guide, video{['pushup', 'squat', 'situp'].includes(it.libraryId) ? ' and camera counting' : ''} available.</Text> : <Text style={[type.caption, { marginTop: 4 }]}>Your own exercise: manual counting or timer.</Text>}
                       {it.note ? <Text style={[type.caption, { color: colors.warning, marginTop: 4 }]}>{it.note}</Text> : null}
                       <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>

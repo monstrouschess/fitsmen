@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Screen, Card, PrimaryButton, Field, Chip, Button } from '../components/ui';
+import { Screen, Card, PrimaryButton, Field, Chip, Button, IconButton, Notice, useHardwareBack } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { Data, Programme, useStore } from '../store';
 import { userApproval } from '../lib/programmeGuard';
@@ -42,18 +42,23 @@ export default function Onboarding() {
     const r = activateProgramme(programme, userApproval());      // the plan the user just approved; also sets matching days and reminders
     if (r.ok) scheduleFromData(r.data, true);
   };
-  const pad = { padding: space.lg, paddingBottom: 60 };
+  const pad = { paddingHorizontal: 24, paddingTop: space.md, paddingBottom: space.xl };
+  // Android Back goes to the previous step instead of closing the app mid-setup.
+  useHardwareBack(() => { setErr(''); setStep(step - 1); }, step > 0);
 
   return (
     <Screen><SafeAreaView style={{ flex: 1 }}>
-      <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: space.lg, paddingTop: space.md }}>
-        {TITLES.map((_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? colors.purple : 'rgba(255,255,255,0.12)' }} />)}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingTop: space.md }}>
+        {step > 0 ? <IconButton icon="chevron-back" label="Back to the previous step" size={40} onPress={() => { setErr(''); setStep(step - 1); }} /> : <View style={{ width: 40, height: 40 }} />}
+        <View style={{ flex: 1, flexDirection: 'row', gap: 4 }}>
+          {TITLES.map((_, i) => <View key={i} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: i < step ? colors.purple : i === step ? colors.purpleBright : 'rgba(255,255,255,0.1)' }} />)}
+        </View>
+        <Text style={[type.small, { width: 40, textAlign: 'right' }]}>{step + 1}/{TITLES.length}</Text>
       </View>
       <ScrollView contentContainerStyle={pad} keyboardShouldPersistTaps="handled">
-        <Text style={type.caption}>Step {step + 1} of {TITLES.length}</Text>
-        <Text style={[type.display, { marginVertical: space.sm }]}>{TITLES[step]}</Text>
+        <Text style={[type.hero, { marginTop: space.md, marginBottom: space.md }]} accessibilityRole="header">{TITLES[step]}</Text>
 
-        {step === 0 && <Card><Text style={type.body}>{HONEST}</Text><Text style={[type.caption, { marginTop: 10 }]}>We only ask for what we need. Your answers are never shown publicly, and you can review and change them in your profile.</Text></Card>}
+        {step === 0 && <View><Text style={[type.body, { fontSize: 18, lineHeight: 26 }]}>{HONEST}</Text><Text style={[type.caption, { marginTop: 14 }]}>We only ask for what we need. Your answers are never shown publicly, and you can review and change them in your profile.</Text></View>}
 
         {step === 1 && <View>
           <Text style={[type.caption, { marginBottom: 12 }]}>{HONEST}</Text>
@@ -103,9 +108,8 @@ export default function Onboarding() {
 
         {step === 7 && <ProgrammeBuilder data={d} onActivate={finish} />}
 
-        {err ? <Text style={{ color: colors.warning, marginTop: 12 }}>{err}</Text> : null}
+        {err ? <View style={{ marginTop: 12 }}><Notice text={err} /></View> : null}
         {step < 7 && <View style={{ marginTop: space.lg }}><PrimaryButton label="Continue" onPress={next} /></View>}
-        {step > 0 && <View style={{ marginTop: 14, alignItems: 'flex-start' }}><Button size="sm" label="Back" onPress={() => setStep(step - 1)} /></View>}
       </ScrollView>
     </SafeAreaView></Screen>
   );

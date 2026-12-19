@@ -1,7 +1,7 @@
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Card, Chip, Pill, Screen, Button } from '../components/ui';
+import { Card, Chip, Pill, Screen, Button, SubHeader } from '../components/ui';
 import DemoVideo from '../components/DemoVideo';
 import { colors, space, type } from '../theme';
 import { CATEGORY_LABEL, SAFETY_NOTE } from '../data/library';
@@ -14,17 +14,16 @@ const H = ({ t }: { t: string }) => <Text style={[type.title, { marginTop: space
 export default function ExerciseDetail({ id, onBack, backLabel = 'Back' }: { id: string; onBack: () => void; backLabel?: string }) {
   const info = getExercise(id);
   if (!info) return (
-    <Screen><SafeAreaView style={{ flex: 1, padding: space.md }}><Button size="sm" label={backLabel} onPress={onBack} /><Text style={[type.body, { marginTop: space.lg }]}>{id.startsWith('custom:') ? 'This is your own exercise, so there is no built-in guide or video. Count it by hand, or use the hold timer for timed ones.' : 'That exercise could not be found.'}</Text></SafeAreaView></Screen>
+    <Screen><SafeAreaView style={{ flex: 1, paddingHorizontal: 20, paddingTop: space.md }}><SubHeader onBack={onBack} backLabel={backLabel} /><Text style={[type.body, { marginTop: space.lg }]}>{id.startsWith('custom:') ? 'This is your own exercise, so there is no built-in guide or video. Count it by hand, or use the hold timer for timed ones.' : 'That exercise could not be found.'}</Text></SafeAreaView></Screen>
   );
   const def = exercises.find((e) => e.id === id);
   const counted = def?.seconds !== undefined ? 'Timed hold, counted with the timer' : isCameraExercise(id) ? 'Counted by hand or with camera counting' : 'Counted by hand';
   return (
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
-      <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 60 }}>
-        <View style={{ alignItems: 'flex-start' }}><Button size="sm" label={backLabel} onPress={onBack} /></View>
-        <Text style={[type.display, { marginTop: space.md }]}>{info.name}</Text>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl }}>
+        <SubHeader onBack={onBack} backLabel={backLabel} title={info.name} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 10 }}>
-          <Pill label={CATEGORY_LABEL[info.category]} /><Pill label={info.equipment.length ? info.equipment.join(', ') : 'No equipment'} tone={info.equipment.length ? 'warning' : 'success'} />
+          <Pill label={CATEGORY_LABEL[info.category]} /><Pill label={info.equipment.length ? info.equipment.join(', ') : 'No equipment'} tone="neutral" />
         </View>
         <DemoVideo id={info.id} note={info.videoNote} />
         <Text style={[type.body, { marginTop: space.md }]}>{info.description}</Text>

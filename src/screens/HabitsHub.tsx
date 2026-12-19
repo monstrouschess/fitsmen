@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button } from '../components/ui';
+import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button, ModalBackProvider, useModalBackStack, useModalBack, IconButton, Segmented } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { useToday } from '../lib/useToday';
@@ -49,24 +49,23 @@ export default function HabitsHub({ visible, onClose, initialTab = 'today' }: { 
     setNote(bits.join(' · ')); return r;
   };
   const now = () => Date.now();
+  const backStack = useModalBackStack();
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <View style={{ paddingHorizontal: space.md, paddingTop: space.sm }}>
-          <View style={s.row}><Text style={type.display}>Habits & routines</Text><Button size="sm" label="Close" onPress={onClose} /></View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }}>
-            {([['today', 'Today'], ['habits', 'Habits'], ['routines', 'Routines'], ['history', 'History']] as [HubTab, string][]).map(([k, l]) => <Chip key={k} label={l} on={tab === k} onPress={() => { setTab(k); setNote(''); }} />)}
-          </ScrollView>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => { if (!backStack.run()) onClose(); }}>
+      <ModalBackProvider value={backStack.ref}><Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
+        <View style={{ paddingHorizontal: 20, paddingTop: space.md }}>
+          <View style={s.row}><Text style={type.display}>Habits & routines</Text><IconButton icon="close" label="Close" onPress={onClose} /></View>
+          <View style={{ paddingVertical: 12 }}><Segmented options={[['today', 'Today'], ['habits', 'Habits'], ['routines', 'Routines'], ['history', 'History']] as [HubTab, string][]} value={tab} onChange={(k) => { setTab(k); setNote(''); }} /></View>
           {note ? <Text style={[type.caption, { color: colors.text, marginBottom: 8 }]} accessibilityLiveRegion="polite">{note}</Text> : null}
         </View>
-        <ScrollView contentContainerStyle={{ padding: space.md, paddingTop: 0, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 0, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
           {tab === 'today' && <TodayTab date={date} today={today} back={back} setBack={setBack} act={act} now={now} go={setTab} />}
           {tab === 'habits' && <HabitsTab act={act} now={now} />}
           {tab === 'routines' && <RoutinesTab act={act} now={now} />}
           {tab === 'history' && <HistoryTab today={today} jump={(d) => { const diff = Math.round((Date.parse(today + 'T12:00:00') - Date.parse(d + 'T12:00:00')) / 86400000); setBack(diff); setTab('today'); }} />}
         </ScrollView>
-      </SafeAreaView></Screen>
+      </SafeAreaView></Screen></ModalBackProvider>
     </Modal>
   );
 }
@@ -142,6 +141,7 @@ function HabitsTab({ act, now }: { act: Act; now: () => number }) {
   const list = daily.habits.filter((h) => !h.deletedAt);
   const [editing, setEditing] = useState<Habit | 'new' | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  useModalBack(() => { setEditing(null); setConfirm(null); }, editing !== null || confirm !== null);
   if (editing) return <HabitForm initial={editing === 'new' ? undefined : editing} act={act} now={now} done={() => setEditing(null)} />;
   const ideas = STARTER_HABITS.filter((s2) => !list.some((h) => h.name.toLowerCase() === s2.name.toLowerCase()));
   return (
@@ -186,6 +186,7 @@ function RoutinesTab({ act, now }: { act: Act; now: () => number }) {
   const list = daily.routines.filter((r) => !r.deletedAt);
   const [editing, setEditing] = useState<Routine | 'new' | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
+  useModalBack(() => { setEditing(null); setConfirm(null); }, editing !== null || confirm !== null);
   if (editing) return <RoutineForm initial={editing === 'new' ? undefined : editing} act={act} now={now} done={() => setEditing(null)} />;
   return (
     <View>
@@ -221,8 +222,8 @@ function RoutineForm({ initial, act, now, done }: { initial?: Routine; act: Act;
       {steps.map((st, i) => (
         <View key={st.id} style={[s.item, { marginBottom: 8 }]}>
           <Text style={[type.caption, { width: 18 }]}>{i + 1}</Text>
-          <TextInput value={st.text} onChangeText={(t) => setSteps(editStepIn(steps, st.id, t))} maxLength={80} accessibilityLabel={`Step ${i + 1}`} placeholderTextColor={colors.textDim}
-            style={{ flex: 1, color: colors.text, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 }} />
+          <TextInput value={st.text} onChangeText={(t) => setSteps(editStepIn(steps, st.id, t))} maxLength={80} accessibilityLabel={`Step ${i + 1}`} placeholderTextColor={colors.textFaint}
+            style={{ flex: 1, color: colors.text, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 }} />
           <Pressable onPress={() => setSteps(moveStepIn(steps, st.id, -1))} disabled={i === 0} accessibilityLabel={`Move step ${i + 1} up`} hitSlop={6}><Ionicons name="arrow-up" size={20} color={i === 0 ? colors.border : colors.text} /></Pressable>
           <Pressable onPress={() => setSteps(moveStepIn(steps, st.id, 1))} disabled={i === steps.length - 1} accessibilityLabel={`Move step ${i + 1} down`} hitSlop={6}><Ionicons name="arrow-down" size={20} color={i === steps.length - 1 ? colors.border : colors.text} /></Pressable>
           <Pressable onPress={() => setSteps(removeStepFrom(steps, st.id))} accessibilityLabel={`Delete step ${i + 1}`} hitSlop={6}><Ionicons name="trash-outline" size={20} color={colors.textDim} /></Pressable>

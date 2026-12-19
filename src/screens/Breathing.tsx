@@ -2,7 +2,7 @@ import React, { useEffect, useReducer, useRef } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Card, Chip, PrimaryButton, Screen, Button } from '../components/ui';
+import { Card, Chip, PrimaryButton, Screen, Button, IconButton } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { DURATIONS, PATTERNS, initial, patternOf, phaseAt, reduce, remainingMs, scaleAt, totalMs } from '../lib/breathing';
 
@@ -23,8 +23,8 @@ export default function Breathing({ visible, onClose }: { visible: boolean; onCl
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => { dispatch({ t: 'stop', now: Date.now() }); onClose(); }}>
       <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 60, flexGrow: 1 }}>
-          <View style={s2.row}><Text style={type.display}>Breathe</Text><Button size="sm" label="Close" onPress={onClose} /></View>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl, flexGrow: 1 }}>
+          <View style={s2.row}><Text style={type.display}>Breathe</Text><IconButton icon="close" label="Close" onPress={onClose} /></View>
 
           {s.status === 'idle' && (<View style={{ marginTop: space.md }}>
             <Text style={type.caption}>A few slow breaths. Breathe comfortably, never strain, and stop whenever you like.</Text>

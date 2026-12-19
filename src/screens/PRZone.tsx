@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Chip, Pill, Screen, Button } from '../components/ui';
+import { Card, Chip, Pill, Screen, Button, IconButton } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { useStore } from '../store';
 import { ExerciseRecord, byCategory, categoryName, exerciseRecords, fmtValue } from '../lib/records';
@@ -17,9 +17,9 @@ export default function PRZone({ visible, onClose }: { visible: boolean; onClose
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => (rec ? setOpen(null) : onClose())}>
       <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 80 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl }}>
           {rec ? <Detail r={rec} back={() => setOpen(null)} /> : (<View>
-            <View style={s.row}><Text style={type.display}>Personal records</Text><Button size="sm" label="Close" onPress={onClose} /></View>
+            <View style={s.row}><Text style={type.display}>Personal records</Text><IconButton icon="close" label="Close" onPress={onClose} /></View>
             <Text style={[type.caption, { marginVertical: 8 }]}>Your best single set for each exercise, taken only from workouts you actually saved. Nothing here is estimated or made up.</Text>
             {all.length === 0 && <Card><Text style={type.title}>No records yet</Text><Text style={[type.caption, { marginTop: 6 }]}>Finish a workout and your best sets will show up here. The first time you do an exercise sets your starting point. A personal record means beating it later.</Text></Card>}
             {byCategory(all).map((g) => (<View key={g.category} style={{ marginTop: space.md }}>

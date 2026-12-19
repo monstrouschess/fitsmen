@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ViewStyle, Pressable, TextInput, TextInputProps, ActivityIndicator, BackHandler, StyleProp } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +25,29 @@ export function useHardwareBack(handler: () => void, enabled = true) {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { ref.current(); return true; });
     return () => sub.remove();
   }, [enabled]);
+}
+
+/**
+ * Back inside a Modal. Android sends hardware Back to the Modal's onRequestClose (BackHandler does not fire),
+ * so a Modal owns a stack: sub-views (an edit form, an opened item) push a handler; Back runs the newest one
+ * and only closes the Modal when the stack is empty.
+ */
+const ModalBackCtx = createContext<React.MutableRefObject<(() => void)[]> | null>(null);
+export const ModalBackProvider = ModalBackCtx.Provider;
+export function useModalBackStack() {
+  const ref = useRef<(() => void)[]>([]);
+  const run = () => { const f = ref.current[ref.current.length - 1]; if (f) { f(); return true; } return false; };
+  return { ref, run };
+}
+export function useModalBack(handler: () => void, enabled: boolean) {
+  const stack = useContext(ModalBackCtx);
+  const h = useRef(handler); h.current = handler;
+  useEffect(() => {
+    if (!enabled || !stack) return;
+    const f = () => h.current();
+    stack.current.push(f);
+    return () => { if (stack) stack.current = stack.current.filter((x) => x !== f); };
+  }, [enabled, stack]);
 }
 
 type Tone = 'default' | 'accent' | 'warning' | 'success' | 'danger';
@@ -233,6 +256,22 @@ export function Field(p: TextInputProps & { label: string; error?: string; hint?
   );
 }
 
+/** Top-level tab switch inside a screen or modal. */
+export function Segmented<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
+  return (
+    <View style={s.seg} accessibilityRole="tablist">
+      {options.map(([k, l]) => {
+        const on = k === value;
+        return (
+          <Pressable key={k} onPress={() => onChange(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={l} style={[s.segItem, on && s.segOn]}>
+            <Text style={{ fontFamily: on ? font.semibold : font.medium, fontSize: 14, color: on ? colors.text : colors.textDim }} numberOfLines={1}>{l}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Selection control (toggle / single choice). For actions use Button. */
 export function Chip({ label, on, onPress, disabled, icon }: { label: string; on?: boolean; onPress?: () => void; disabled?: boolean; icon?: IconName }) {
   return (
@@ -259,6 +298,9 @@ const s = StyleSheet.create({
   empty: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.lg, alignItems: 'flex-start' },
   emptyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center' },
   input: { color: colors.text, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, fontFamily: font.regular },
+  seg: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, padding: 4 },
+  segItem: { flex: 1, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  segOn: { backgroundColor: colors.surfaceHigher },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   chipOn: { borderColor: colors.purple, backgroundColor: colors.purpleSoft },
 });
