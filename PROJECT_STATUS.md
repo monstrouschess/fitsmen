@@ -1,12 +1,13 @@
 # PROJECT_STATUS.md — FITSMEN (read this first)
 
-Last updated at the end of the "master build" session. Everything below was verified by reading the code and by the test counts shown.
+Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-ui`; `main` holds the code as received). Everything below was verified by reading the code and by the test counts shown.
 **Nothing here has been run on a real Android phone, with a real Supabase project, or with a real AI key.** Every "works" below means "automated tests pass and it type-checks".
 
 ## Checks at this point
 - `npx tsc --noEmit`: clean.
-- `npm test`: 8 suites, 483 tests, all passing (coach 33, progress 35, reminders 44, camera 41, library 51, daily 108, import 89, wellbeing 82).
-- `expo prebuild --platform android`: succeeds (CAMERA permission only, after blocking mic/storage/overlay). The Gradle build itself has NEVER been run (no Android SDK in the authoring environment).
+- `npm test`: 9 suites, 508 tests, all passing (coach 33, progress 35, reminders 44, camera 41, library 51, daily 108, import 89, wellbeing 82, design 25).
+- `expo prebuild --platform android --clean`: succeeds (re-run 2026-12-20 with the new icon/splash config). CAMERA only; mic/storage/overlay marked `tools:node="remove"`; adaptive icon has background, foreground and monochrome layers. The Gradle build itself has NEVER been run (no Java or Android SDK on the authoring PC).
+- Screens were checked visually in a **browser render** (`npm run preview:web`, react-native-web) at 412x892 with a seeded local profile. That is not an Android device: fonts, shadows, keyboard and Back behaviour can differ on a phone.
 - Tests are plain `tsx` scripts in `scripts/` (no Jest). Many are "static checks" that read source files, which is weaker than running the screens.
 
 ## Done (code + tests) — not phone-tested
@@ -29,15 +30,21 @@ Last updated at the end of the "master build" session. Everything below was veri
 | **Coach voice** (expo-speech: on/off, auto-speak, workout lines, voice pick, preview, stop) | `src/lib/voice.ts`, `src/lib/speak.ts`, `src/screens/SettingsPanels.tsx` |
 | **Data & privacy** (export JSON, delete local data, delete cloud row, delete account function, cloud sync switch) | `src/lib/privacy.ts`, `src/lib/dataControl.ts`, `supabase/functions/delete-account` (NOT deployed/tested) |
 
+## Redesign (2026-12-20)
+- New design system in `src/theme` + `src/components/ui.tsx`: true-black base, neutral charcoal surfaces, violet the only accent (semantic green/amber/red only for meaning), Barlow Condensed + Barlow fonts (bundled), Button variants with double-tap guard, grouped list rows, Meter, Segmented, Notice, Empty, SubHeader with hardware Back, icon avatars (old emoji avatars mapped).
+- Every screen moved onto it. Home rebuilt as the dashboard (level, today's workout, tools, habits, this week, next reminder, latest record, recent activity). Profile rebuilt as grouped settings incl. training preferences/equipment, coach personality, sync status, permissions, version.
+- Fixes found while redesigning: dead "Open" link on Home; floating tab bar covered content (now a safe-area bar); Log in looked active with accounts off; stale "voice not built" line; no hardware Back in onboarding, a running workout, the exercise library, journal entries or habit edit forms; rest timer drifted when the phone slept (now deadline-based); equipment shown in warning colours; button text contrast 4.2:1 (now 5.1:1); 40px touch targets (now 44px); workout history rendered every record (now 20 + Show all).
+- Identity/release: generated icon, adaptive + themed icon, splash (`tools/make-icons.js`), name FITSMEN, versionCode 1, notification icon, `expo-dev-client`, `expo-splash-screen`, EAS development/preview/production(AAB) profiles. Publishing guide in README.
+
 ## NOT done (still to build)
 1. **Friends and social** (requests, accept/reject, friend list/profiles, compare level/XP/workouts/PRs, weekly challenges, privacy controls, remove, block/report). Needs new Supabase tables + RLS + server functions + screens. See the handoff prompt for the design. Nothing exists yet.
 2. **Food scanner / nutrition education** (food search, barcode via Open Food Facts, meal notes, optional logging, macro education, NO calorie targets/diets/good-bad labels). Nothing exists yet.
-3. **App icon, splash, adaptive icon**, `app.json` metadata polish, production EAS profile (`aab`), release guide.
-4. **Whole-app UX pass**: Android back button inside every Modal, keyboard overlap, safe areas, loading/error states, `FlatList` vs `ScrollView` performance, dead ends, design consistency review of every screen.
+3. ~~App icon, splash, adaptive icon, production EAS profile, release guide~~ done 2026-12-20. Not done: `npx eas-cli init` (needs the owner's Expo account), any real build.
+4. **Whole-app UX pass**: partly done (design consistency, Back in every Modal and sub-view, safe-area tab bar, touch targets, contrast, dead links). Still to do: keyboard overlap check on every input on a real phone, loading states for slow storage/network, `FlatList` for journal/habit history lists, reduced-motion handling, ProgrammeBuilder/ImportPlan/SettingsPanels/FocusSettings/CameraCounter got the new kit but no hand-tuned layout pass.
 5. **Database migrations** as proper numbered files (currently one `supabase/schema.sql`) + RLS tests against a real Postgres.
 6. **Real-device testing of everything** (see list in README).
-7. Possible lint config (none is set up).
-8. Home dashboard final prioritisation pass (currently functional but not reviewed visually).
+7. Lint config (none is set up yet).
+8. ~~Home dashboard prioritisation~~ done (reviewed in the browser preview only). Active challenge card waits for Friends (item 1).
 9. Habit/journal/etc. data are all inside the single `profiles.data` jsonb blob (last-write-wins sync). Consider proper tables if friends/challenges need server-side reads of stats.
 
 ## Known weaknesses / honesty notes

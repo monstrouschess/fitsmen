@@ -1,4 +1,4 @@
-# fitsmen
+# FITSMEN
 
 Personal fitness app (React Native + Expo + TypeScript). No ads, subscriptions, paywalls or paid features, ever.
 
@@ -12,6 +12,46 @@ Camera counting uses native code, so Expo Go can run everything EXCEPT camera co
 3. Option B, build in the cloud: `npx eas-cli login`, then `npx eas-cli build --profile development --platform android`. Download and install the APK on the phone (free EAS accounts have a monthly build limit and a queue). Then run `npx expo start --dev-client` and open the app.
 4. Later runs: `npx expo start --dev-client`.
 Without Supabase the app runs in **local mode** ("Continue without an account"). Data stays on the phone.
+
+## Publishing (first time): APK on GitHub first, Play Store later
+Nothing has been published. These are the steps; the ones that need your accounts are yours to run.
+
+**Recommended path:** build an APK in the cloud with EAS, share it as a GitHub Release, let friends install it. Move to Google Play once it has been used on real phones.
+
+### 1. Build an installable APK (cloud, no Android Studio needed)
+1. `npm install`, then `npm run model` (pose model for camera counting; without it the app still works, camera counting does not).
+2. Make a free Expo account at expo.dev, then `npx eas-cli login`.
+3. `npx eas-cli init` once. It links this folder to an EAS project and writes the project id into `app.json`. Commit that change.
+4. **Supabase values for cloud builds.** `.env` is git-ignored, so EAS never sees it. Without this step the APK runs in local mode only. Set them once per environment (the anon key is public by design; never the service_role key):
+   `npx eas-cli env:create --environment preview --name EXPO_PUBLIC_SUPABASE_URL --value https://YOUR-PROJECT.supabase.co --visibility plaintext`
+   `npx eas-cli env:create --environment preview --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value YOUR-ANON-KEY --visibility plaintext`
+   Repeat with `--environment production` for store builds.
+5. `npx eas-cli build --profile preview --platform android`. When it finishes, EAS prints a link and a QR code for the `.apk`.
+   EAS creates and stores the signing key on the first build. **Keep it.** Updates only install over the old app if they are signed with the same key (`npx eas-cli credentials` lets you download a backup).
+
+### 2. Put it on a phone
+- **Direct:** open the EAS link on the phone, download, tap the file. Android asks once to allow installs from that app (Chrome or Files): allow it, install, then you can switch it off again.
+- **USB:** enable Developer options and USB debugging on the phone, then `adb install fitsmen.apk` (adb comes with Android Studio or the Android platform-tools).
+- Play Protect may warn that the app is from an unknown developer. That is normal for apps outside the Play Store.
+
+### 3. Share with friends (GitHub Releases)
+1. Push this repo to GitHub (it can stay private; releases on a private repo are only visible to people you add, so use a public repo or a separate public "releases" repo if friends should download freely).
+2. GitHub > Releases > Draft a new release > tag `v0.1.0` > attach the `.apk` > Publish.
+3. Send friends the release link. For each update: raise `version` in `app.json` (versionCode is raised automatically by the production profile; for preview builds raise `android.versionCode` by hand), build again, publish a new release. Friends install the new APK over the old one and keep their data.
+
+### 4. Google Play (later)
+- One-time $25 developer registration. New personal accounts must run a **closed test with at least 12 testers for 14 days** before they can publish to production. Check the current rules in Play Console before you pay; they change.
+- You need a privacy policy URL, the Data safety form, a content rating, and the target audience. Because FITSMEN is meant for teenagers too, Google applies stricter policies to apps whose audience includes under-18s.
+- Build the store bundle: `npx eas-cli build --profile production --platform android` (makes an `.aab`), then upload it in Play Console or use `npx eas-cli submit --platform android`.
+
+### Building on your own computer instead
+Install Android Studio (Android SDK + Java 17), then `npx expo run:android` for a debug build on a USB-connected phone, or `npx expo run:android --variant release` for a release build. This was not run in the authoring environment (no Android SDK there).
+
+### Design preview in a browser (development only)
+`npm run preview:web` renders the screens in a browser so layout can be checked quickly. It is a design tool, not a supported platform: camera counting, notifications and speech do nothing there. `app.config.js`, `metro.config.js` and `tools/web-preview/` exist only for this.
+
+### App icon and splash
+`node tools/make-icons.js` regenerates `assets/icon.png`, the adaptive icon layers and `assets/splash-icon.png`.
 
 ## Supabase (needed for real accounts and cloud sync)
 1. Make a free project at supabase.com.
