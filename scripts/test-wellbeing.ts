@@ -51,7 +51,7 @@ const must = (r: any) => { if (!r.ok) throw new Error('expected ok: ' + r.error)
   ok('journal is not synced to the cloud unless the user turns journal sync on', !JSON.stringify(cloudPayload(withJ)).includes(secret) && cloudPayload(withJ).journal.length === 0 && JSON.stringify(cloudPayload({ ...withJ, journalSync: true })).includes(secret));
   ok('the sync payload keeps everything else when the journal is withheld', cloudPayload(withJ).username === withJ.username && cloudPayload(withJ).workouts === withJ.workouts);
   ok('no code path sends the journal to the coach, friends or any function (static check)', !/journal/i.test(src('src/lib/coachApi.ts')) && !/journal/i.test(src('supabase/functions/coach/handler.ts')) && !/journal/.test(src('src/lib/coachLogic.ts').replace(/\/\/.*/g, '')));
-  ok('cloud upload goes through cloudPayload and respects the sync switch (static check)', /cloudPayload\(data\)/.test(src('src/store/index.tsx')) && /!data\.cloudSync/.test(src('src/store/index.tsx')));
+  ok('cloud upload goes through cloudPayload and respects the sync switch (static check)', /cloudPayload\(m\.data, remote\?\.journal\)/.test(src('src/lib/sync.ts')) && /!data\.cloudSync/.test(src('src/store/index.tsx')) && /!dataRef\.current\.cloudSync/.test(src('src/store/index.tsx')));
   ok('the journal sync setting defaults to on but is user-controllable and cloud sync can be turned off (static check)', empty.journalSync !== undefined && /Keep on this phone only/.test(src('src/screens/Journal.tsx')) && /Cloud sync off/.test(src('src/screens/SettingsPanels.tsx')));
 
   // ---- export / deletion ----

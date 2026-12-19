@@ -60,7 +60,8 @@ export function DataPanel() {
     setBusy(true); const f = await writeExportFile(buildExport(data, { email: session?.user.email, exportedAt: Date.now() }));
     if (!f.ok) return finish(f.message); const r = await shareFile(f.uri); finish(r.ok ? 'Your export is ready. Keep the file private: it can include your journal.' : r.message);
   };
-  const wipe = async () => { setBusy(true); const r = await wipeLocal(); if (!r.ok) return finish(r.message); resetAll(); finish('All FITSMEN data on this phone was deleted. Your cloud copy, if you have one, was not touched.'); };
+  // Signing out as well stops sync from immediately downloading the cloud copy back onto the phone.
+  const wipe = async () => { setBusy(true); const r = await wipeLocal(); if (!r.ok) return finish(r.message); resetAll(); if (signed) await signOut(); finish(signed ? 'All FITSMEN data on this phone was deleted and you were logged out. Your cloud copy was not touched: log in again to restore it, or delete it below first.' : 'All FITSMEN data on this phone was deleted.'); };
   return (
     <View>
       <Card>

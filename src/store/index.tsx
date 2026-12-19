@@ -10,6 +10,8 @@ import { Daily, Out, emptyDaily, dailyAchievements, ymd } from '../lib/daily';
 import type { Entry, JOut } from '../lib/journal';
 import { VoiceSettings, defaultVoice } from '../lib/voice';
 import { cloudPayload } from '../lib/privacy';
+import { AppState } from 'react-native';
+import { emptyMeta, stamp, syncOnce, syncStatus, type SyncMeta, type SyncResult } from '../lib/sync';
 
 export type Item = { id: string; sets: number; reps?: number; seconds?: number; name?: string; rest?: number };
 export type DayPlan = { title: string; items: Item[] };
@@ -40,6 +42,7 @@ export const empty: Data = {
   reminders: [null, null, null, null, null, null, null], programme: null, programmeBackup: null,
 };
 const KEY = 'fitsmen:v1';
+const META_KEY = 'fitsmen:sync-meta';
 type Ctx = { data: Data; set: (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => void; activateProgramme: (p: Programme, a?: Approval) => Activation; restoreProgramme: (a?: Approval) => Activation; ready: boolean; session: Session | null; signOut: () => Promise<void>; today: () => Exercise[] | null; todayPlan: () => { index: number; title: string } | null; completeWorkout: (d: WorkoutDraft) => SaveResult | null; dailyAction: (fn: (d: Daily) => Out) => Out & { levelUp?: { from: number; to: number } }; journalAction: (fn: (l: Entry[]) => JOut) => JOut; resetAll: () => void; cloud: string };
 const C = createContext<Ctx>(null as unknown as Ctx);
 export const useStore = () => useContext(C);
@@ -50,10 +53,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [cloud, setCloud] = useState(supabase ? 'Not synced yet' : 'Cloud sync off: Supabase is not configured');
   const loaded = useRef(false);
+  // Sync bookkeeping lives outside React state so recording a change never causes another render.
+  const metaRef = useRef<SyncMeta>(emptyMeta());
+  const prevRef = useRef<Data>(empty);
+  const lastSync = useRef<SyncResult | null>(null);
 
   useEffect(() => {
     (async () => {
-      try { const raw = await AsyncStorage.getItem(KEY); if (raw) setData({ ...empty, ...JSON.parse(raw) }); } catch {}
+      try {
+        const raw = await AsyncStorage.getItem(KEY); const m = await AsyncStorage.getItem(META_KEY);
+        if (m) metaRef.current = { ...emptyMeta(), ...JSON.parse(m) };
+        if (raw) { const d = { ...empty, ...JSON.parse(raw) }; prevRef.current = d; setData(d); }
+      } catch {}
       if (supabase) { const { data: s } = await supabase.auth.getSession(); setSession(s.session); }
       loaded.current = true; setReady(true);
     })();
@@ -61,30 +72,57 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => sub?.data.subscription.unsubscribe();
   }, []);
 
-  // Save locally on every change; push to the cloud (debounced) when signed in.
+  const dataRef = useRef(data); dataRef.current = data;
+  const syncing = useRef(false);
+
+  /** Download, merge, upload (see src/lib/sync.ts). A failure leaves the phone's data untouched. */
+  const syncNow = async () => {
+    if (!supabase || !session || !dataRef.current.cloudSync || syncing.current) return;
+    syncing.current = true;
+    const uid = session.user.id;
+    const io = {
+      read: async () => { const { data: row, error } = await supabase!.from('profiles').select('data, updated_at').eq('id', uid).maybeSingle(); if (error) throw new Error(error.message); return row as any; },
+      update: async (payload: unknown, expected: string, next: string) => {
+        const { data: rows, error } = await supabase!.from('profiles').update({ data: payload, updated_at: next }).eq('id', uid).eq('updated_at', expected).select('id');
+        if (error) throw new Error(error.message); return (rows ?? []).length === 1;
+      },
+      insert: async (payload: unknown, next: string) => {
+        const { error } = await supabase!.from('profiles').insert({ id: uid, data: payload, updated_at: next });
+        if (error && /duplicate|unique/i.test(error.message)) return false; if (error) throw new Error(error.message); return true;
+      },
+    };
+    try {
+      const r = await syncOnce(io, dataRef.current, metaRef.current);
+      lastSync.current = r;
+      if (r.ok) {
+        metaRef.current = r.meta; AsyncStorage.setItem(META_KEY, JSON.stringify(r.meta)).catch(() => {});
+        // Only take the merged copy if nothing changed on this phone while the request was in flight.
+        if (r.pulledChanges && dataRef.current === prevRef.current) { prevRef.current = r.data; dataRef.current = r.data; setData(r.data); }
+      }
+      setCloud(syncStatus(r, true, true, true));
+    } finally { syncing.current = false; }
+  };
+
+  // Save locally on every change (and note which sections changed); then sync, debounced, when signed in.
   useEffect(() => {
     if (!loaded.current) return;
+    if (data !== prevRef.current) { metaRef.current = stamp(metaRef.current, prevRef.current, data, Date.now()); prevRef.current = data; AsyncStorage.setItem(META_KEY, JSON.stringify(metaRef.current)).catch(() => {}); }
     AsyncStorage.setItem(KEY, JSON.stringify(data)).catch(() => {});
-    if (!supabase || !session || !data.cloudSync) { if (supabase && session && !data.cloudSync) setCloud('Cloud sync is off. Your data stays on this phone.'); return; }
-    const t = setTimeout(async () => {
-      const { error } = await supabase!.from('profiles').upsert({ id: session.user.id, data: cloudPayload(data), updated_at: new Date().toISOString() });
-      setCloud(error ? `Cloud sync failed: ${error.message}` : 'Synced to your account');
-    }, 1500);
+    if (!supabase || !session || !data.cloudSync) { setCloud(syncStatus(null, !!data.cloudSync, !!session, !!supabase)); return; }
+    const t = setTimeout(() => { syncNow(); }, 1500);
     return () => clearTimeout(t);
   }, [data, session]);
 
-  // On login, restore saved cloud data if this phone has none yet.
+  // Sync right after logging in (this is also how a new phone gets its data) and whenever the app comes back.
   useEffect(() => {
     if (!supabase || !session) return;
-    (async () => {
-      const { data: row } = await supabase!.from('profiles').select('data').eq('id', session.user.id).maybeSingle();
-      if (row?.data?.onboarded) setData((d) => (d.onboarded ? d : { ...empty, ...row.data }));
-    })();
+    syncNow();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') syncNow(); });
+    return () => sub.remove();
   }, [session?.user.id]);
 
-  const dataRef = useRef(data); dataRef.current = data;
   const journalAction = (fn: (l: Entry[]) => JOut): JOut => { const cur = dataRef.current; const r = fn(cur.journal ?? []); if (!r.ok) return r; const next = { ...cur, journal: r.entries }; dataRef.current = next; setData(next); return r; };
-  const resetAll = () => { dataRef.current = empty; setData(empty); };
+  const resetAll = () => { metaRef.current = emptyMeta(); prevRef.current = empty; dataRef.current = empty; setData(empty); };
   const set = (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => setData((d) => ({ ...d, ...stripProgramme(p) }));   // can never change the programme
   const activateProgramme = (p: Programme, a?: Approval): Activation => { const r = applyActivation(dataRef.current, p, a); if (r.ok) { dataRef.current = r.data; setData(r.data); } return r; };
   const restoreProgramme = (a?: Approval): Activation => { const r = applyRestore(dataRef.current, a); if (r.ok) { dataRef.current = r.data; setData(r.data); } return r; };

@@ -5,7 +5,7 @@ Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-u
 
 ## Checks at this point
 - `npx tsc --noEmit`: clean.
-- `npm test`: 11 suites, 597 tests, all passing (coach 33, progress 35, reminders 44, camera 41, library 51, daily 108, import 89, wellbeing 82, design 25, friends-db 53, friends 36).
+- `npm test`: 12 suites, 621 tests, all passing (coach 33, progress 35, reminders 44, camera 41, library 51, daily 108, import 89, wellbeing 82, design 26, friends-db 53, friends 36, sync 23).
 - `friends-db` runs the real migrations on a real Postgres (PGlite, Postgres compiled to WebAssembly, in-process) set up like Supabase (anon/authenticated/service_role, auth.uid() from JWT claims, Supabase's default grants), and checks RLS by acting as each user. Mutation-checked: removing the function revokes or the block clause in a policy makes tests fail.
 - `expo prebuild --platform android --clean`: succeeds (re-run 2026-12-20 with the new icon/splash config). CAMERA only; mic/storage/overlay marked `tools:node="remove"`; adaptive icon has background, foreground and monochrome layers. The Gradle build itself has NEVER been run (no Java or Android SDK on the authoring PC).
 - Screens were checked visually in a **browser render** (`npm run preview:web`, react-native-web) at 412x892 with a seeded local profile. That is not an Android device: fonts, shadows, keyboard and Back behaviour can differ on a phone.
@@ -46,10 +46,10 @@ Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-u
 6. **Real-device testing of everything** (see list in README).
 7. Lint config (none is set up yet).
 8. ~~Home dashboard prioritisation~~ done (reviewed in the browser preview only). Active challenge card waits for Friends (item 1).
-9. Habit/journal/etc. data are all inside the single `profiles.data` jsonb blob (last-write-wins sync). Consider proper tables if friends/challenges need server-side reads of stats.
+9. ~~Last-write-wins sync~~ fixed 2026-12-20 (`src/lib/sync.ts`): per-section change times, download-merge-upload with compare-and-swap on `updated_at` (retries on conflicts), workouts/achievements/habits/journal merged (journal and meal deletions kept as tombstones), active programme never replaced by a merge, journal-sync-off phones no longer wipe the cloud journal, failures never change local data, status only says Synced after a confirmed write. 23 tests with simulated phones, mutation-checked. Still a single jsonb row (fine for one person's data); never run against a real Supabase project.
 
 ## Known weaknesses / honesty notes
-- Cloud sync is whole-profile, last-write-wins, and restore only happens when the phone has no onboarded profile. Multi-device conflicts will lose data.
+- Cloud sync merges per section (see item 9). Profile settings use newest-edit-wins as a whole section, so two phones editing different profile fields at the same time keep only the newer phone's profile settings. Deleting local data signs out so the cloud copy is not pulled straight back.
 - Camera counting accuracy is unknown on real people. Thresholds are my guesses.
 - OCR for screenshot import uses `@react-native-ml-kit/text-recognition` (lazy-loaded; needs the dev build; never run).
 - PDF/Word import is NOT supported (text files, paste and screenshots only).
