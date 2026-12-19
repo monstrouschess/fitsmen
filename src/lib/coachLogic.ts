@@ -1,0 +1,58 @@
+import { exercises as lib } from '../data/exercises';
+import { DAYS, restDays } from './plan';
+import { coachHistory } from './progress';
+import { addDays, dayProgress, daysText, emptyDaily, ymd } from './daily';
+import { isCustomId, itemName } from './programmeItems';
+import type { Data, DayPlan } from '../store';
+
+export type Proposal = { summary: string; reason: string; days: (DayPlan | null)[]; status: 'pending' | 'applied' | 'declined' };
+export const STARTERS = ['Explain my programme', "What can I swap in today's workout?", 'Why do rest days matter?', 'Give me a balanced meal-prep idea', 'How do I stay consistent?'];
+
+export const describeDay = (d: DayPlan | null | undefined) => (d ? d.items.map((i) => `${itemName(i)} ${i.sets}×${i.reps ?? i.seconds + 's'}`).join(', ') : 'Rest day');
+const ownCustom = (d: Data) => { const m = new Map<string, { id: string; name: string; timed: boolean; equipment: string }>(); for (const day of d.programme?.days ?? []) for (const i of day?.items ?? []) if (isCustomId(i.id)) m.set(i.id, { id: i.id, name: itemName(i), timed: i.seconds !== undefined, equipment: 'none' }); return [...m.values()]; };
+
+/** Only what is actually saved. Completed workouts and PRs are explicitly marked as not recorded. */
+export function buildContext(d: Data) {
+  const rest = restDays(d.days, d.restDays);
+  const pool = lib.filter((e) => !e.recovery || true).filter((e) => !e.equip || d.equipment.includes(e.equip));
+  return {
+    profile: { age: d.age || 'not given', heightCm: d.heightCm || 'not given', experience: d.experience, limitations: d.limitations.trim() || 'none entered',
+      goals: [...d.goals, ...(d.customGoal.trim() ? [d.customGoal.trim()] : [])], trainingPlace: d.env, equipment: d.equipment.length ? d.equipment : ['no equipment'],
+      sessionMinutes: d.duration, exercisePreferences: d.preferences.trim() || 'none entered' },
+    schedule: DAYS.map((n, i) => ({ day: n, type: rest.includes(i) ? 'rest' : 'workout', reminder: d.reminders[i] })),
+    restDayIndexes: rest,
+    programme: d.programme ? { source: d.programme.source, days: d.programme.days.map((p, i) => (p ? { day: DAYS[i], title: p.title, exercises: p.items.map((it) => ({ id: it.id, name: itemName(it), sets: it.sets, reps: it.reps, seconds: it.seconds })) } : null)) } : 'no approved programme yet',
+    history: coachHistory(d),
+    habitsAndRoutines: habitsContext(d),
+    allowedExercises: [...pool.map((e) => ({ id: e.id, name: e.name, timed: e.seconds !== undefined, equipment: e.equip ?? 'none' })), ...ownCustom(d)],
+  };
+}
+
+/** Client-side re-check before anything touches the saved programme. */
+export function proposalIsApplicable(p: Proposal, d: Data): boolean {
+  const rest = restDays(d.days, d.restDays); const own = new Set(ownCustom(d).map((x) => x.id));
+  return p.days.length === 7 && p.days.every((day, i) => (rest.includes(i) ? day === null : !!day && day.items.length > 0 && day.items.every((it) => lib.some((e) => e.id === it.id) || own.has(it.id))));
+}
+export function changedDays(p: Proposal, d: Data): { day: string; before: string; after: string }[] {
+  const days = hydrateDays(p.days, d);   // restore the user's own exercise names first, so the card only shows real changes
+  return DAYS.flatMap((n, i) => {
+    const before = describeDay(d.programme?.days[i]); const after = describeDay(days[i]);
+    return before === after ? [] : [{ day: n, before, after }];
+  });
+}
+
+/** Optional habits/routines, summarised. Only what is saved; "none set up" otherwise. */
+function habitsContext(d: Data) {
+  const dl = d.daily ?? emptyDaily; const hs = dl.habits.filter((h) => !h.deletedAt), rs = dl.routines.filter((r) => !r.deletedAt);
+  if (!hs.length && !rs.length) return 'none set up';
+  const t = ymd(Date.now()), p = dayProgress(dl, t), since = addDays(t, -6);
+  return { habits: hs.slice(0, 12).map((h) => ({ name: h.name, days: daysText(h.days) })), routines: rs.slice(0, 8).map((r) => ({ name: r.name, appears: r.window, steps: r.steps.length, days: daysText(r.days) })),
+    today: { scheduled: p.total, done: p.done, skipped: p.skipped }, habitCheckInsLast7Days: Object.keys(dl.done).filter((k) => k.startsWith('h|') && k.split('|')[1] >= since).length };
+}
+
+/** A proposal only carries ids, sets and reps. Put back the user's own exercise names and rest times so nothing from their plan is lost. */
+export function hydrateDays(days: (DayPlan | null)[], d: Data): (DayPlan | null)[] {
+  const known = new Map<string, { name?: string; rest?: number }>();
+  for (const day of d.programme?.days ?? []) for (const i of day?.items ?? []) if (!known.has(i.id)) known.set(i.id, { name: i.name, rest: i.rest });
+  return days.map((day) => (day ? { ...day, items: day.items.map((it) => { const k = known.get(it.id); return { ...it, ...(it.name === undefined && k?.name ? { name: k.name } : {}), ...(it.rest === undefined && k?.rest !== undefined ? { rest: k.rest } : {}) }; }) } : day));
+}

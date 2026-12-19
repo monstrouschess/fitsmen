@@ -1,0 +1,123 @@
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useCameraPermission } from 'react-native-vision-camera';
+import { Delegate, MediapipeCamera, RunningMode, usePoseDetection, type PoseDetectionResultBundle } from 'react-native-mediapipe-posedetection';
+import { Card, Chip, Pill, PrimaryButton } from '../components/ui';
+import { colors, radius, space, type } from '../theme';
+import { camReduce, camStart, cameraOn } from '../lib/cameraFlow';
+import { createCounter, step, type Counter, type ExId, type Landmark } from '../lib/repCounter';
+
+const MODEL = 'pose_landmarker_lite.task';
+const PLACE: Record<ExId, string> = {
+  pushup: 'Prop your phone on the floor or a low shelf about 2 m away, so it sees you from the SIDE with your whole body in view.',
+  squat: 'Prop your phone at hip height about 2 m away. Stand side-on (or facing it) with your whole body, head to feet, in view.',
+  situp: 'Prop your phone on the floor about 2 m away and lie SIDE-on to it, knees bent, with your shoulders, hips and knees in view.',
+};
+const STATUS: Record<Counter['status'], { label: string; tone: 'purple' | 'success' | 'warning' }> = {
+  no_body: { label: 'Can’t see you', tone: 'warning' }, low_confidence: { label: 'Unclear view', tone: 'warning' }, reposition: { label: 'Adjust position', tone: 'warning' },
+  ready: { label: 'Ready', tone: 'success' }, tracking: { label: 'Tracking', tone: 'purple' }, reached: { label: 'Target reached', tone: 'success' },
+};
+
+/** Only mounted while the camera session is active, so unmounting this component switches the camera and pose model off. */
+function PoseCamera({ facing, onFrame, onError }: { facing: 'front' | 'back'; onFrame: (lm: Landmark[] | null, w: number, h: number) => void; onError: (m: string) => void }) {
+  const [delegate, setDelegate] = useState(Delegate.GPU);
+  const solution = usePoseDetection({
+    onResults: (r: PoseDetectionResultBundle) => onFrame(r.results[0]?.landmarks[0] ?? null, r.inputImageWidth, r.inputImageHeight),
+    onError: (e) => { if (delegate === Delegate.GPU) setDelegate(Delegate.CPU); else onError(String((e as any)?.message ?? 'Pose detection failed.')); },
+  }, RunningMode.LIVE_STREAM, MODEL, { numPoses: 1, delegate, fpsMode: 15, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+  return <MediapipeCamera style={StyleSheet.absoluteFillObject} solution={solution} activeCamera={facing} resizeMode="cover" />;
+}
+
+type Props = { exercise: ExId; name: string; set: number; sets: number; target: number; startReps: number;
+  onCount: (reps: number) => void; onFinish: () => void; onManual: () => void; onExit: () => void };
+
+export default function CameraCounter(p: Props) {
+  const { hasPermission, requestPermission } = useCameraPermission();
+  const [cam, dispatch] = useReducer(camReduce, camStart);
+  const [facing, setFacing] = useState<'front' | 'back'>('front');
+  const [error, setError] = useState('');
+  const [view, setView] = useState<Counter>(() => createCounter(p.exercise, p.target, p.startReps));
+  const counter = useRef(view);
+  const attempts = useRef(0);
+
+  const onFrame = useCallback((lm: Landmark[] | null, w: number, h: number) => {
+    const r = step(counter.current, { t: Date.now(), lm, w, h });
+    const prev = counter.current; counter.current = r.counter;
+    if (r.counted) p.onCount(r.counter.reps);
+    if (r.counter.status !== prev.status || r.counter.message !== prev.message || r.counter.reps !== prev.reps) setView(r.counter);
+  }, [p.onCount]);
+
+  // No camera in the background: pause the moment the app leaves the foreground.
+  useEffect(() => { const s = AppState.addEventListener('change', (st) => { if (st !== 'active') dispatch({ t: 'background' }); }); return () => s.remove(); }, []);
+  // A paused or restarted camera starts from a clean "get into position" state, but keeps the reps already counted.
+  useEffect(() => { if (cam.state === 'active') { counter.current = createCounter(p.exercise, p.target, counter.current.reps); setView(counter.current); } }, [cam.state]);
+
+  const start = async () => {
+    if (hasPermission) return dispatch({ t: 'continue', hasPermission: true });
+    dispatch({ t: 'continue', hasPermission: false });
+    const granted = await requestPermission(); attempts.current++;
+    dispatch({ t: 'permission', granted, canAskAgain: attempts.current < 2 });
+  };
+  const reached = view.reps >= p.target;
+  const st = STATUS[view.status];
+
+  return (
+    <Modal visible animationType="slide" onRequestClose={p.onExit}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        {cameraOn(cam) && <PoseCamera facing={facing} onFrame={onFrame} onError={(m) => { setError(m); dispatch({ t: 'pause' }); }} />}
+        <SafeAreaView style={{ flex: 1 }}>
+          {(cam.state === 'explain' || cam.state === 'asking' || cam.state === 'denied') && (
+            <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 40 }}>
+              <Text style={type.display}>Camera counting</Text>
+              <Text style={[type.caption, { marginTop: 4 }]}>{p.name} · set {p.set} of {p.sets} · target {p.target}</Text>
+              <Card style={{ marginTop: space.lg }}><Text style={type.title}>Where to put your phone</Text><Text style={[type.body, { marginTop: 6 }]}>{PLACE[p.exercise]}</Text></Card>
+              <Card style={{ marginTop: 10 }}><Text style={type.title}>Your privacy</Text>
+                <Text style={[type.caption, { marginTop: 6 }]}>FITSMEN needs the camera to see your body movement. The video is analysed on your phone and is never saved or uploaded. The camera turns off when you pause, leave this screen or switch apps.</Text></Card>
+              <Card style={{ marginTop: 10 }}><Text style={type.caption}>Counting is an estimate and can miss or miscount reps, especially in poor light or from a bad angle. Stop if you feel any pain, and you never have to reach the target. You can switch to manual counting at any time.</Text></Card>
+              {cam.state === 'denied' && <Card style={{ marginTop: 10, borderColor: colors.warning + '88' }}><Text style={type.body}>Camera permission was not given, so the camera can't be used.</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>{cam.canAskAgain ? <Chip label="Ask again" onPress={start} /> : <Chip label="Open phone settings" onPress={() => Linking.openSettings()} />}</View></Card>}
+              <View style={{ marginTop: space.lg, gap: 10 }}>
+                {cam.state !== 'denied' && <PrimaryButton label={cam.state === 'asking' ? 'Waiting for permission…' : 'Start camera'} onPress={cam.state === 'asking' ? undefined : start} />}
+                <Chip label="Use manual counting instead" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
+              </View>
+            </ScrollView>
+          )}
+
+          {(cam.state === 'active' || cam.state === 'paused') && (
+            <View style={{ flex: 1, padding: space.md }}>
+              <View style={s.top}><Pill label={`Set ${p.set} of ${p.sets} · target ${p.target}`} />
+                <Pressable onPress={() => { dispatch({ t: 'exit' }); p.onExit(); }} style={s.round} accessibilityLabel="Exit camera"><Ionicons name="close" size={20} color={colors.text} /></Pressable></View>
+              <View style={{ flex: 1 }} />
+              {cam.state === 'paused' ? (
+                <Card><Text style={type.title}>Camera paused</Text><Text style={[type.caption, { marginVertical: 8 }]}>The camera is off. {view.reps} of {p.target} reps counted so far.{error ? ` ${error}` : ''}</Text>
+                  <PrimaryButton label="Resume camera" onPress={() => { setError(''); dispatch({ t: 'resume' }); }} />
+                  <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Chip label="Switch to manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} /></View></Card>
+              ) : (
+                <View style={s.panel}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={s.big}>{view.reps}<Text style={type.caption}> / {p.target}</Text></Text><Pill label={st.label} tone={st.tone} />
+                  </View>
+                  <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
+                  {reached ? <View style={{ marginTop: 12 }}><PrimaryButton label="Finish set" onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                    <Chip label="Pause" onPress={() => dispatch({ t: 'pause' })} /><Chip label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
+                    <Chip label={facing === 'front' ? 'Use back camera' : 'Use front camera'} onPress={() => setFacing(facing === 'front' ? 'back' : 'front')} />
+                  </View>
+                  <Text style={[type.caption, { marginTop: 10 }]}>Stop if anything hurts. You don't have to hit the target.</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </SafeAreaView>
+      </View>
+    </Modal>
+  );
+}
+const s = StyleSheet.create({
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  panel: { backgroundColor: 'rgba(10,7,16,0.88)', borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: 'rgba(139,92,246,0.4)' },
+  big: { fontSize: 64, fontWeight: '700', color: colors.text },
+});
