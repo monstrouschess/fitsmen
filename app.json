@@ -40,7 +40,8 @@
         }
       ],
       "expo-notifications",
-      "expo-video"
+      "expo-video",
+      "expo-font"
     ]
   }
 }

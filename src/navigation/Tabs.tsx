@@ -1,8 +1,9 @@
 import React from 'react';
 import { View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme';
+import { colors, font } from '../theme';
 import HomeScreen from '../screens/HomeScreen';
 import CoachScreen from '../screens/CoachScreen';
 import ProgressScreen from '../screens/ProgressScreen';
@@ -15,17 +16,20 @@ const icons: Record<string, [string, string]> = {
   Progress: ['stats-chart', 'stats-chart-outline'], Profile: ['person', 'person-outline'],
 };
 
+/** Flush bottom bar that sits above the Android gesture/nav area (never covers content). */
 export default function Tabs() {
+  const insets = useSafeAreaInsets();
   return (
     <Tab.Navigator screenOptions={({ route }) => ({
       headerShown: false,
       tabBarHideOnKeyboard: true,
       tabBarActiveTintColor: colors.text,
-      tabBarInactiveTintColor: colors.textDim,
-      tabBarStyle: { position: 'absolute', backgroundColor: 'rgba(14,11,20,0.95)', borderTopWidth: 0, borderRadius: 32, marginHorizontal: 16, marginBottom: 20, height: 68, paddingTop: 8, paddingBottom: 8 },
+      tabBarInactiveTintColor: colors.textFaint,
+      tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11, marginTop: 2 },
+      tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border, borderTopWidth: 1, height: 70 + insets.bottom, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10), elevation: 0 },
       tabBarIcon: ({ focused, color }) => (
-        <View style={focused ? { backgroundColor: colors.purpleDeep, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 4 } : undefined}>
-          <Ionicons name={(focused ? icons[route.name][0] : icons[route.name][1]) as any} size={22} color={color} />
+        <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.purpleSoft : 'transparent' }}>
+          <Ionicons name={(focused ? icons[route.name][0] : icons[route.name][1]) as any} size={21} color={focused ? colors.purpleBright : color} />
         </View>
       ),
     })}>

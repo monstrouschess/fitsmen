@@ -35,7 +35,7 @@ export const empty: Data = {
     { id: 'instagram', name: 'Instagram', on: true, pkg: 'com.instagram.android' }, { id: 'tiktok', name: 'TikTok', on: true, pkg: 'com.zhiliaoapp.musically' },
     { id: 'snapchat', name: 'Snapchat', on: true, pkg: 'com.snapchat.android' }, { id: 'youtube', name: 'YouTube', on: true, pkg: 'com.google.android.youtube' } ] },
   workouts: [], achievements: {},
-  onboarded: false, localOnly: false, username: '', avatar: '🙂', border: 1, coach: 0, age: '', heightCm: '', experience: 'beginner',
+  onboarded: false, localOnly: false, username: '', avatar: 'flash', border: 1, coach: 0, age: '', heightCm: '', experience: 'beginner',
   limitations: '', goals: [], customGoal: '', env: 'home', equipment: [], days: 5, restDays: [], duration: 40, preferences: '',
   reminders: [null, null, null, null, null, null, null], programme: null, programmeBackup: null,
 };
