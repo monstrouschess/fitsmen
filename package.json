@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test:coach": "npx tsx scripts/test-coach.ts",
     "test:progress": "npx tsx scripts/test-progress.ts",
-    "test": "npm run test:coach && npm run test:progress && npm run test:reminders && npm run test:camera && npm run test:library && npm run test:daily && npm run test:import && npm run test:wellbeing && npm run test:design",
+    "test": "npm run test:coach && npm run test:progress && npm run test:reminders && npm run test:camera && npm run test:library && npm run test:daily && npm run test:import && npm run test:wellbeing && npm run test:design && npm run test:friends-db && npm run test:friends",
     "test:reminders": "npx tsx scripts/test-reminders.ts",
     "test:camera": "npx tsx scripts/test-camera.ts",
     "model": "node scripts/get-model.js",
@@ -18,7 +18,10 @@
     "test:import": "npx tsx scripts/test-import.ts",
     "test:wellbeing": "npx tsx scripts/test-wellbeing.ts",
     "preview:web": "cross-env FITSMEN_WEB_PREVIEW=1 EXPO_NO_WEB_SETUP=1 expo start --web",
-    "test:design": "npx tsx scripts/test-design.ts"
+    "test:design": "npx tsx scripts/test-design.ts",
+    "test:friends": "npx tsx scripts/test-friends.ts",
+    "test:friends-db": "npx tsx scripts/test-friends-db.ts",
+    "preview:web:friends": "cross-env FITSMEN_WEB_PREVIEW=1 FITSMEN_PREVIEW_FRIENDS=1 EXPO_NO_WEB_SETUP=1 expo start --web"
   },
   "dependencies": {
     "@expo-google-fonts/barlow": "^0.4.1",
@@ -53,6 +56,7 @@
     "react-native-worklets-core": "^1.6.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@expo/metro-runtime": "~6.1.2",
     "@types/react": "~19.1.0",
     "cross-env": "^10.1.0",

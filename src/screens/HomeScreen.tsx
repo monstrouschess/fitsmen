@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Screen, Pill, PrimaryButton, Button, Heading, Chip, Group, Row, Meter, Avatar, Empty } from '../components/ui';
 import { colors, font, radius, space, type } from '../theme';
 import { useStore } from '../store';
@@ -13,6 +13,9 @@ import { DAYS } from '../lib/plan';
 import HabitsHub, { Check, type HubTab } from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
 import { latestRecords, fmtValue } from '../lib/records';
+import FriendsHub, { ChallengeCard } from './Friends';
+import { readCache, type Challenge } from '../lib/friendsApi';
+import { useInvite } from '../lib/inviteLink';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const short = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -30,7 +33,14 @@ function nextReminder(reminders: (string | null)[]): string | null {
 }
 
 export default function HomeScreen() {
-  const { data, today, todayPlan, dailyAction } = useStore();
+  const { data, today, todayPlan, dailyAction, session } = useStore();
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [invite, clearInvite] = useInvite();
+  useEffect(() => { if (invite) setFriendsOpen(true); }, [invite]);
+  const uid = session?.user.id;
+  // Active challenge from the last Friends load (cached on the phone), so Home never waits on the network.
+  useFocusEffect(useCallback(() => { if (!uid) { setChallenge(null); return; } readCache(uid).then((c) => setChallenge(c?.challenges.find((x) => x.active) ?? null)); }, [uid, friendsOpen]));
   const day = useToday(); const [tool, setTool] = useState<Tool | null>(null); const [hub, setHub] = useState<HubTab | null>(null); const [note, setNote] = useState('');
   const daily = data.daily ?? emptyDaily; const dp = dayProgress(daily, day, new Date().getHours());
   const anyHabits = daily.habits.some((h) => !h.deletedAt) || daily.routines.some((r) => !r.deletedAt);
@@ -98,7 +108,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={s.tools}>
-            {([['sparkles', 'Coach', () => nav.navigate('Coach')], ['book-outline', 'Journal', () => setTool('journal')], ['leaf-outline', 'Breathe', () => setTool('breathing')], ['trophy-outline', 'Records', () => setTool('records')]] as const).map(([icon, label, go]) => (
+            {([['sparkles', 'Coach', () => nav.navigate('Coach')], ['book-outline', 'Journal', () => setTool('journal')], ['leaf-outline', 'Breathe', () => setTool('breathing')], ['people-outline', 'Friends', () => setFriendsOpen(true)]] as const).map(([icon, label, go]) => (
               <Pressable key={label} onPress={go} style={({ pressed }) => [s.tool, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button" accessibilityLabel={label === 'Coach' ? 'Ask your AI coach' : label}>
                 <Ionicons name={icon as any} size={20} color={colors.purpleBright} />
                 <Text style={[type.small, { color: colors.text, marginTop: 6 }]}>{label}</Text>
@@ -156,6 +166,11 @@ export default function HomeScreen() {
             {pr ? <Row icon="trophy-outline" title="Latest personal record" subtitle={`${pr.name}: ${fmtValue(pr.value, pr.unit)}`} onPress={() => setTool('records')} /> : null}
           </Group>
 
+          {challenge && <>
+            <Heading title="Challenge" style={{ marginTop: space.xl }} action="Friends" onAction={() => setFriendsOpen(true)} />
+            <Pressable onPress={() => setFriendsOpen(true)} accessibilityRole="button" accessibilityLabel="Open the challenge in Friends"><ChallengeCard c={challenge} compact /></Pressable>
+          </>}
+
           <Heading title="Recent activity" style={{ marginTop: space.xl }} />
           {recent.length === 0 ? <Empty icon="time-outline" title="Nothing logged yet" body="Your finished workouts will show up here." /> : (
             <Group>
@@ -168,6 +183,7 @@ export default function HomeScreen() {
       </SafeAreaView>
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
       <HabitsHub visible={hub !== null} initialTab={hub ?? 'today'} onClose={() => setHub(null)} />
+      <FriendsHub visible={friendsOpen} invite={invite} onClose={() => { setFriendsOpen(false); clearInvite(); }} />
     </Screen>
   );
 }

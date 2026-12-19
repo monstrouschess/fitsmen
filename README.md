@@ -53,9 +53,9 @@ Install Android Studio (Android SDK + Java 17), then `npx expo run:android` for 
 ### App icon and splash
 `node tools/make-icons.js` regenerates `assets/icon.png`, the adaptive icon layers and `assets/splash-icon.png`.
 
-## Supabase (needed for real accounts and cloud sync)
+## Supabase (needed for real accounts, cloud sync, the coach and Friends)
 1. Make a free project at supabase.com.
-2. SQL Editor > New query > paste `supabase/schema.sql` > Run.
+2. SQL Editor > New query > paste each file in `supabase/migrations/` **in order** (`0001_profiles.sql`, then `0002_social.sql`) > Run. They are safe to run again. (`supabase/schema.sql` is the old single file and equals 0001.)
 3. Project Settings > API: copy the Project URL and the `anon public` key.
 4. Copy `.env.example` to `.env`, paste both values, then restart `npx expo start`.
 5. Password reset uses a 6-digit code: Authentication > Email Templates > "Reset Password", and add `{{ .Token }}` to the email body.
@@ -124,7 +124,7 @@ The AI key never goes in the app. It lives in a Supabase server function.
    - `npx supabase link --project-ref YOUR_PROJECT_REF` (the ref is in your Supabase URL)
    - `npx supabase secrets set COACH_API_KEY=your-key COACH_PROVIDER=anthropic`
    - `npx supabase functions deploy coach`
-4. Open the app, log in, open Coach. The pill turns green ("Online") when the server has a key.
+4. Open the app, log in, open Coach. The status under the title says "Online" when the server has a key.
 
 Server settings (secrets, never in the app): `COACH_API_KEY` (required), `COACH_PROVIDER` (`anthropic` default, or `openai` for any OpenAI-compatible service), `COACH_MODEL` (optional for anthropic; required for openai), `COACH_BASE_URL` (openai only, e.g. https://api.openai.com/v1).
 To switch AI provider later, change these secrets and redeploy. No app update needed.
@@ -132,6 +132,14 @@ To switch AI provider later, change these secrets and redeploy. No app update ne
 Privacy: to personalise replies, the saved profile (age, goals, equipment, physical limitations, programme) is sent through your server to the AI provider. Chats are stored only on the phone and are cleared if you delete them or the app.
 
 Run the automated tests: `npm run test:coach`.
+
+## Friends setup (accounts only)
+Friends needs the Supabase setup above, including migration `0002_social.sql`. No extra secrets: the function uses the `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` values Supabase already gives every function.
+- Deploy: `npx supabase functions deploy friends` (keep JWT verification on).
+- Deploy all three server functions at once after a change: `npx supabase functions deploy coach`, `npx supabase functions deploy friends`, `npx supabase functions deploy delete-account`.
+- How it is protected: the app can only read, and row-level security limits every read (strangers see nothing; friends see your username, avatar and only the numbers you switched on; nobody but you can read your profile data, journal, habits or workouts; blocked people are invisible to each other). Every change goes through the `friends` function, which takes your user id from your login token, never from the request. Tested against a real Postgres: `npm run test:friends-db` (RLS) and `npm run test:friends` (function + client logic).
+- Honest limits: shared numbers are computed on your phone and sent by the app, so a modified app could send made-up numbers. The server caps them to sensible ranges. Reports are stored in the `reports` table for whoever runs the Supabase project to read; there is no moderation dashboard.
+- Design preview with demo friends (no server): `npm run preview:web:friends`.
 
 ## Known limits
 - Never tested with a real AI key or on a phone yet. Please test and report what looks wrong.

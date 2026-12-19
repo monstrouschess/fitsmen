@@ -16,6 +16,7 @@ import ProgrammeBuilder from './ProgrammeBuilder';
 import { isUserOwned, userApproval } from '../lib/programmeGuard';
 import type { Programme } from '../store';
 import app from '../../app.json';
+import FriendsHub from './Friends';
 
 const borders = [
   { name: 'Plain', color: colors.borderStrong, level: 1 }, { name: 'Violet', color: colors.purple, level: 1 },
@@ -39,6 +40,7 @@ export default function ProfileScreen() {
   const [note, setNote] = useState('');
   const [tool, setTool] = useState<Tool | null>(null);
   const [name, setName] = useState(data.username);
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const tryActivate = (p: Programme, confirmed = false) => { const r = activateProgramme(p, userApproval(confirmed)); if (r.ok) { setPending(null); setSub('main'); scheduleFromData(r.data, false); } else if (r.error === 'confirm_replace_required') setPending(p); else setNote('That plan could not be activated.'); };
   const lv = levelInfo(xpTotal(data)).level;
   const go = (x: Sub) => { setNote(''); setSub(x); };
@@ -143,6 +145,11 @@ export default function ProfileScreen() {
           <Row icon="volume-high-outline" title="Coach voice" subtitle={data.voice?.enabled ? 'On' : 'Off'} onPress={() => go('voice')} />
         </Group>
 
+        <Heading title="Social" style={s.h} />
+        <Group>
+          <Row icon="people-outline" title="Friends" subtitle={session ? 'Friends, requests, challenges and privacy' : 'Needs an account'} onPress={() => setFriendsOpen(true)} />
+        </Group>
+
         <Heading title="Wellbeing and records" style={s.h} />
         <Group>
           <Row icon="book-outline" title="Journal" subtitle="Private. Never sent to the coach." onPress={() => setTool('journal')} />
@@ -173,6 +180,7 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
+      <FriendsHub visible={friendsOpen} onClose={() => setFriendsOpen(false)} />
     </SafeAreaView></Screen>
   );
 }

@@ -5,7 +5,8 @@ Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-u
 
 ## Checks at this point
 - `npx tsc --noEmit`: clean.
-- `npm test`: 9 suites, 508 tests, all passing (coach 33, progress 35, reminders 44, camera 41, library 51, daily 108, import 89, wellbeing 82, design 25).
+- `npm test`: 11 suites, 597 tests, all passing (coach 33, progress 35, reminders 44, camera 41, library 51, daily 108, import 89, wellbeing 82, design 25, friends-db 53, friends 36).
+- `friends-db` runs the real migrations on a real Postgres (PGlite, Postgres compiled to WebAssembly, in-process) set up like Supabase (anon/authenticated/service_role, auth.uid() from JWT claims, Supabase's default grants), and checks RLS by acting as each user. Mutation-checked: removing the function revokes or the block clause in a policy makes tests fail.
 - `expo prebuild --platform android --clean`: succeeds (re-run 2026-12-20 with the new icon/splash config). CAMERA only; mic/storage/overlay marked `tools:node="remove"`; adaptive icon has background, foreground and monochrome layers. The Gradle build itself has NEVER been run (no Java or Android SDK on the authoring PC).
 - Screens were checked visually in a **browser render** (`npm run preview:web`, react-native-web) at 412x892 with a seeded local profile. That is not an Android device: fonts, shadows, keyboard and Back behaviour can differ on a phone.
 - Tests are plain `tsx` scripts in `scripts/` (no Jest). Many are "static checks" that read source files, which is weaker than running the screens.
@@ -37,11 +38,11 @@ Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-u
 - Identity/release: generated icon, adaptive + themed icon, splash (`tools/make-icons.js`), name FITSMEN, versionCode 1, notification icon, `expo-dev-client`, `expo-splash-screen`, EAS development/preview/production(AAB) profiles. Publishing guide in README.
 
 ## NOT done (still to build)
-1. **Friends and social** (requests, accept/reject, friend list/profiles, compare level/XP/workouts/PRs, weekly challenges, privacy controls, remove, block/report). Needs new Supabase tables + RLS + server functions + screens. See the handoff prompt for the design. Nothing exists yet.
+1. ~~Friends and social~~ built 2026-12-20: migrations `0001`/`0002`, RLS on every table, `friends` Edge Function (JWT-verified, input-validated, calls service_role-only `fs_*` functions), client (`src/lib/friendsLogic.ts`, `friendsApi.ts`, `inviteLink.ts`), screens (`src/screens/Friends.tsx`: list, requests, add by username or invite code/link, friend profile, compare, remove, block, report, privacy, weekly cooperative challenges), Home challenge card, Profile entry. Handles no backend, local mode, offline, timeout, expired session (cached state shown with its age). **Not done:** never run against a real Supabase project or deployed; the Edge Function's Deno entry (`index.ts`) is untested (the handler is tested); screens checked only in the web preview with demo data; numbers are self-reported by the app (server caps them); no moderation UI for reports; challenge week uses the server's UTC week, so progress posted late Sunday night local time may be refused as 'challenge_ended'.
 2. **Food scanner / nutrition education** (food search, barcode via Open Food Facts, meal notes, optional logging, macro education, NO calorie targets/diets/good-bad labels). Nothing exists yet.
 3. ~~App icon, splash, adaptive icon, production EAS profile, release guide~~ done 2026-12-20. Not done: `npx eas-cli init` (needs the owner's Expo account), any real build.
 4. **Whole-app UX pass**: partly done (design consistency, Back in every Modal and sub-view, safe-area tab bar, touch targets, contrast, dead links). Still to do: keyboard overlap check on every input on a real phone, loading states for slow storage/network, `FlatList` for journal/habit history lists, reduced-motion handling, ProgrammeBuilder/ImportPlan/SettingsPanels/FocusSettings/CameraCounter got the new kit but no hand-tuned layout pass.
-5. **Database migrations** as proper numbered files (currently one `supabase/schema.sql`) + RLS tests against a real Postgres.
+5. ~~Numbered migrations + RLS tests against real Postgres~~ done (see item 1).
 6. **Real-device testing of everything** (see list in README).
 7. Lint config (none is set up yet).
 8. ~~Home dashboard prioritisation~~ done (reviewed in the browser preview only). Active challenge card waits for Friends (item 1).

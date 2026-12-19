@@ -1,0 +1,117 @@
+// Pure Friends logic (no React Native imports, so it is unit-tested with tsx).
+import type { Data } from '../store';
+import { exerciseRecords } from './records';
+import { levelInfo, rankFor, xpTotal } from './progress';
+
+export type ChallengeKind = 'workouts' | 'sets' | 'habit_checkins';
+export type Privacy = { shareLevel: boolean; shareXp: boolean; shareWorkouts: boolean; shareRecords: boolean };
+/** Off by default except level (username and avatar are always visible to friends). */
+export const DEFAULT_PRIVACY: Privacy = { shareLevel: true, shareXp: false, shareWorkouts: false, shareRecords: false };
+export type SharedRecord = { name: string; value: number; unit: 'reps' | 's' };
+
+export const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
+export function validateUsername(raw: string): string | null {
+  const u = raw.trim().toLowerCase();
+  if (u.length < 3) return 'At least 3 characters.';
+  if (u.length > 20) return 'At most 20 characters.';
+  if (!USERNAME_RE.test(u)) return 'Use lowercase letters, numbers and underscores only.';
+  return null;
+}
+/** Turns a local display name into a valid friends username suggestion. */
+export function suggestUsername(local: string): string {
+  let u = local.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20);
+  while (u.length < 3) u += '_';
+  return u === '___' ? 'friend' : u;
+}
+export const INVITE_RE = /^[A-Za-z0-9]{8}$/;
+export const inviteLink = (code: string) => `fitsmen://invite/${code}`;
+/** Reads an invite code from a pasted code or a fitsmen://invite/CODE link. */
+export function parseInvite(text: string): string | null {
+  const t = text.trim();
+  const m = t.match(/invite\/([A-Za-z0-9]{8})\b/) ?? t.match(/^([A-Za-z0-9]{8})$/);
+  return m ? m[1].toUpperCase() : null;
+}
+
+export type FriendsErrorKind = 'not_configured' | 'signed_out' | 'session_expired' | 'offline' | 'timeout' | 'server' | string;
+export const ERROR_TEXT: Record<string, string> = {
+  not_configured: 'Friends needs the app to be connected to Supabase. See the README.',
+  signed_out: 'Friends needs an account. Log in from Profile to use it.',
+  session_expired: 'Your session has expired. Log out and log in again.',
+  offline: 'You seem to be offline. Check your connection and try again.',
+  timeout: 'That took too long. Check your connection and try again.',
+  server: 'Something went wrong on the server. Try again in a moment.',
+  not_found: 'No one found with that username or code.',
+  self: 'That is you.',
+  already_friends: 'You are already friends.',
+  already_pending: 'You have already sent a request.',
+  try_later: 'Give it a few days before asking again.',
+  too_many_pending: 'You have a lot of requests waiting. Wait for some answers first.',
+  no_profile: 'Choose a friends username first.',
+  bad_username: 'Use 3 to 20 lowercase letters, numbers or underscores.',
+  username_taken: 'That username is taken. Try another one.',
+  bad_input: 'That did not look right. Check it and try again.',
+  bad_value: 'That number is outside the allowed range.',
+  not_friends: 'Challenges can only include your friends.',
+  too_many: 'You have started enough challenges this week.',
+  challenge_ended: 'This challenge has finished.',
+  rate_limit: 'Too many reports today. Try again tomorrow.',
+  unknown_action: 'This version of the app does not match the server. Update the app.',
+  try_again: 'Please try again.',
+};
+export const errorText = (kind: string) => ERROR_TEXT[kind] ?? ERROR_TEXT.server;
+
+/** Maps what supabase.functions.invoke returned (or threw) to one error kind, or null when it succeeded. */
+export function classifyInvoke(r: { errorName?: string; status?: number; bodyError?: string; dataError?: string; timedOut?: boolean }): FriendsErrorKind | null {
+  if (r.timedOut) return 'timeout';
+  if (r.errorName === 'FunctionsFetchError') return 'offline';
+  if (r.status === 401 || r.bodyError === 'not_signed_in') return 'session_expired';
+  if (r.bodyError === 'not_configured') return 'not_configured';
+  if (r.bodyError) return r.bodyError;
+  if (r.errorName) return 'server';
+  if (r.dataError) return r.dataError;
+  return null;
+}
+
+/* ---------- this week's numbers (Monday-first, local time) ---------- */
+const pad = (n: number) => String(n).padStart(2, '0');
+export const ymdLocal = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+export function weekStartLocal(now: number): string { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymdLocal(d.getTime()); }
+export function weekDates(now: number): string[] { const s = new Date(weekStartLocal(now) + 'T12:00:00'); return Array.from({ length: 7 }, (_, i) => { const d = new Date(s); d.setDate(s.getDate() + i); return ymdLocal(d.getTime()); }); }
+
+export function weekNumbers(data: Pick<Data, 'workouts' | 'daily'>, now: number) {
+  const days = new Set(weekDates(now));
+  const wk = data.workouts.filter((w) => days.has(w.date));
+  const done = Object.keys(data.daily?.done ?? {}).filter((k) => k.startsWith('h|') && days.has(k.split('|')[1]));
+  return { workouts: wk.filter((w) => w.status === 'completed').length, sets: wk.reduce((a, w) => a + w.setsCompleted, 0), habitCheckins: done.length };
+}
+export const CAPS: Record<ChallengeKind, number> = { workouts: 21, sets: 400, habit_checkins: 210 };
+export function challengeValue(kind: ChallengeKind, n: ReturnType<typeof weekNumbers>) {
+  const v = kind === 'workouts' ? n.workouts : kind === 'sets' ? n.sets : n.habitCheckins;
+  return Math.max(0, Math.min(CAPS[kind], Math.round(v)));
+}
+
+/** Best recorded set per exercise, from saved workouts only (nothing invented). */
+export function shareableRecords(data: Pick<Data, 'workouts'>, max = 10): SharedRecord[] {
+  return exerciseRecords(data.workouts).sort((a, b) => b.lastDone.localeCompare(a.lastDone)).slice(0, max).map((r) => ({ name: r.name.slice(0, 40), value: r.best.value, unit: r.unit }));
+}
+/** What publishStats sends. The server stores only the parts the user chose to share. */
+export function statsPayload(data: Data, now: number) {
+  const xp = xpTotal(data); const level = levelInfo(xp).level;
+  return { level, rank: rankFor(level), xp, workouts: Math.min(21, weekNumbers(data, now).workouts), records: shareableRecords(data) };
+}
+
+/* ---------- wording: cooperative, never ranking or shaming ---------- */
+export const KIND: Record<ChallengeKind, { title: string; unit: string; one: string; icon: string }> = {
+  workouts: { title: 'Workouts together this week', unit: 'workouts', one: 'workout', icon: 'barbell-outline' },
+  sets: { title: 'Sets together this week', unit: 'sets', one: 'set', icon: 'layers-outline' },
+  habit_checkins: { title: 'Habit check-ins together this week', unit: 'check-ins', one: 'check-in', icon: 'checkmark-done-outline' },
+};
+const count = (n: number, kind: ChallengeKind) => `${n} ${n === 1 ? KIND[kind].one : KIND[kind].unit}`;
+export function challengeLine(kind: ChallengeKind, total: number, mine: number, active: boolean, people: number): string {
+  if (!active) return total > 0 ? `Finished. Together you logged ${count(total, kind)}. Nicely done, all of you.` : 'Finished. A quiet week is fine. A new one starts any time.';
+  if (total === 0) return `Nothing logged yet this week. Any amount counts, and rest days count too.`;
+  const you = mine > 0 ? ` You added ${count(mine, kind)}.` : ' Join in whenever it suits you.';
+  return `${people > 1 ? 'Together' : 'So far'}: ${count(total, kind)}.${you}`;
+}
+/** Words that must never appear in social copy: no ranking the less active, no shame, no pressure. */
+export const BANNED_SOCIAL = /\b(last place|losing|loser|lazy|behind|fell behind|worst|shame|streak|beat (him|her|them)|failed|slacker|weak)\b/i;
