@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "fitsmen",
+    "name": "FITSMEN",
     "slug": "fitsmen",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -21,7 +21,14 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
-      ]
+      ],
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "backgroundImage": "./assets/adaptive-background.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#000000"
+      }
     },
     "plugins": [
       [
@@ -39,9 +46,25 @@
           ]
         }
       ],
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/adaptive-monochrome.png",
+          "color": "#8B5CF6"
+        }
+      ],
       "expo-video",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }

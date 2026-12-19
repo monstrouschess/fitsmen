@@ -11,14 +11,15 @@ export const colors = {
   surfaceHigher: '#1F1F26',  // inputs, pressed rows
   border: 'rgba(255,255,255,0.07)',
   borderStrong: 'rgba(255,255,255,0.13)',
-  purple: '#8B5CF6',         // the accent: primary actions, selection, progress
+  purple: '#8B5CF6',         // the accent: selection, progress, dots (non-text, >= 3:1 on black)
+  purpleFill: '#7C4DEB',     // filled buttons: white label at 5.1:1 (WCAG AA)
   purpleBright: '#B9A2FF',   // accent used as small text (links, values) for contrast on black
   purpleDeep: '#3B1C8C',
   purpleSoft: 'rgba(139,92,246,0.14)',
   purpleGlow: 'rgba(109,64,230,0.28)',
   text: '#F5F4F8',
   textDim: '#A09DAA',
-  textFaint: '#6C6976',
+  textFaint: '#8A8794',      // >= 4.6:1 on every surface
   success: '#34D399',
   warning: '#F5A524',
   danger: '#F87171',

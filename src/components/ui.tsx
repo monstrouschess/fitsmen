@@ -106,8 +106,8 @@ export function Button({ label, onPress, variant = 'secondary', size = 'md', ico
   const off = disabled || !onPress;
   const spin = loading || busy;
   const fg = variant === 'primary' ? '#FFFFFF' : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.purpleBright : colors.text;
-  const bg = variant === 'primary' ? colors.purple : variant === 'danger' ? 'rgba(248,113,113,0.1)' : variant === 'ghost' ? 'transparent' : colors.surfaceHigh;
-  const h = size === 'sm' ? 40 : 54;
+  const bg = variant === 'primary' ? colors.purpleFill : variant === 'danger' ? 'rgba(248,113,113,0.1)' : variant === 'ghost' ? 'transparent' : colors.surfaceHigh;
+  const h = size === 'sm' ? 44 : 54;
   return (
     <Pressable onPress={off || spin ? undefined : press} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off, busy: spin }}
       style={({ pressed }) => [
@@ -133,7 +133,7 @@ export function IconButton({ icon, label, onPress, size = 44, tone = 'default' }
   const { press } = useGuardedPress(onPress);
   return (
     <Pressable onPress={press} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'accent' ? colors.purple : colors.surfaceHigh, borderWidth: tone === 'accent' ? 0 : 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}>
+      style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'accent' ? colors.purpleFill : colors.surfaceHigh, borderWidth: tone === 'accent' ? 0 : 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}>
       <Ionicons name={icon} size={Math.round(size * 0.45)} color={colors.text} />
     </Pressable>
   );
@@ -301,6 +301,6 @@ const s = StyleSheet.create({
   seg: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, padding: 4 },
   segItem: { flex: 1, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   segOn: { backgroundColor: colors.surfaceHigher },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 40, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   chipOn: { borderColor: colors.purple, backgroundColor: colors.purpleSoft },
 });

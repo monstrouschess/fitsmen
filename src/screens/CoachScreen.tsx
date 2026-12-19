@@ -194,5 +194,5 @@ const s = StyleSheet.create({
   change: { marginTop: 10, borderLeftWidth: 2, borderLeftColor: colors.purple, paddingLeft: 10 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
   input: { flex: 1, maxHeight: 120, color: colors.text, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, fontFamily: font.regular },
-  send: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.purple, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.purpleFill, alignItems: 'center', justifyContent: 'center' },
 });
