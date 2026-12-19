@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Chip, Field, Pill, PrimaryButton, Screen } from '../components/ui';
+import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { useToday } from '../lib/useToday';
@@ -26,7 +26,7 @@ function DayPicker({ value, onChange }: { value: number[]; onChange: (d: number[
     <View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{DAY_LABELS.map((l, i) => <Chip key={l} label={l} on={value.includes(i)} onPress={() => toggle(i)} />)}</View>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-        <Chip label="Every day" onPress={() => onChange([0, 1, 2, 3, 4, 5, 6])} /><Chip label="Weekdays" onPress={() => onChange([0, 1, 2, 3, 4])} /><Chip label="Weekends" onPress={() => onChange([5, 6])} />
+        <Button size="sm" label="Every day" onPress={() => onChange([0, 1, 2, 3, 4, 5, 6])} /><Button size="sm" label="Weekdays" onPress={() => onChange([0, 1, 2, 3, 4])} /><Button size="sm" label="Weekends" onPress={() => onChange([5, 6])} />
       </View>
     </View>
   );
@@ -54,7 +54,7 @@ export default function HabitsHub({ visible, onClose, initialTab = 'today' }: { 
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <View style={{ paddingHorizontal: space.md, paddingTop: space.sm }}>
-          <View style={s.row}><Text style={type.display}>Habits & routines</Text><Chip label="Close" onPress={onClose} /></View>
+          <View style={s.row}><Text style={type.display}>Habits & routines</Text><Button size="sm" label="Close" onPress={onClose} /></View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }}>
             {([['today', 'Today'], ['habits', 'Habits'], ['routines', 'Routines'], ['history', 'History']] as [HubTab, string][]).map(([k, l]) => <Chip key={k} label={l} on={tab === k} onPress={() => { setTab(k); setNote(''); }} />)}
           </ScrollView>
@@ -97,7 +97,7 @@ function TodayTab({ date, today, back, setBack, act, now, go }: { date: string; 
           <Card key={h.id} style={{ ...s.item, ...(st === 'skipped' ? { opacity: 0.6 } : {}) }}>
             <Check on={st === 'done'} label={`${h.name}, ${st === 'done' ? 'done' : 'not done'}`} onPress={() => act((d) => setHabitDone(d, h.id, date, st !== 'done', now()))} />
             <View style={{ flex: 1 }}><Text style={type.body}>{h.name}</Text>{h.description ? <Text style={type.caption}>{h.description}</Text> : null}</View>
-            {st === 'skipped' ? <Chip label="Undo skip" onPress={() => act((d) => setHabitSkipped(d, h.id, date, false, now()))} /> : st !== 'done' ? <Chip label="Skip" onPress={() => act((d) => setHabitSkipped(d, h.id, date, true, now()))} /> : null}
+            {st === 'skipped' ? <Button size="sm" label="Undo skip" onPress={() => act((d) => setHabitSkipped(d, h.id, date, false, now()))} /> : st !== 'done' ? <Button size="sm" label="Skip" onPress={() => act((d) => setHabitSkipped(d, h.id, date, true, now()))} /> : null}
           </Card>); })}
         {p.routines.length > 0 && <Text style={[type.title, { marginVertical: 8 }]}>Routines</Text>}
         {p.routines.map((r) => <RoutineCard key={r.id} r={r} date={date} act={act} now={now} />)}
@@ -119,8 +119,8 @@ function RoutineCard({ r, date, act, now }: { r: Routine; date: string; act: Act
           <Text style={[type.body, { flex: 1 }, done.includes(stp.id) && { color: colors.textDim }]}>{stp.text}</Text>
         </View>))}
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-        {st === 'skipped' ? <Chip label="Undo skip" onPress={() => act((d) => setRoutineSkipped(d, r.id, date, false, now()))} /> : st !== 'done' && <Chip label="Skip today" onPress={() => act((d) => setRoutineSkipped(d, r.id, date, true, now()))} />}
-        {done.length > 0 && <Chip label="Reset checklist" onPress={() => act((d) => resetRoutine(d, r.id, date, now()))} />}
+        {st === 'skipped' ? <Button size="sm" label="Undo skip" onPress={() => act((d) => setRoutineSkipped(d, r.id, date, false, now()))} /> : st !== 'done' && <Button size="sm" label="Skip today" onPress={() => act((d) => setRoutineSkipped(d, r.id, date, true, now()))} />}
+        {done.length > 0 && <Button size="sm" label="Reset checklist" onPress={() => act((d) => resetRoutine(d, r.id, date, now()))} />}
       </View>
     </Card>
   );
@@ -130,8 +130,8 @@ function Empty({ act, now, go }: { act: Act; now: () => number; go: (t: HubTab) 
     <Card>
       <Text style={type.title}>Nothing here yet</Text>
       <Text style={[type.caption, { marginVertical: 8 }]}>Habits are small things you would like to do now and then. Start with one, or none. Pick an idea to add it, then change it any time.</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{STARTER_HABITS.slice(0, 5).map((h) => <Chip key={h.name} label={h.name} onPress={() => act((d) => saveHabit(d, { ...h, days: [0, 1, 2, 3, 4, 5, 6] }, now()))} />)}</View>
-      <View style={{ marginTop: 12, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Chip label="Write my own" onPress={() => go('habits')} /><Chip label="Make a routine" onPress={() => go('routines')} /></View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{STARTER_HABITS.slice(0, 5).map((h) => <Button size="sm" key={h.name} label={h.name} onPress={() => act((d) => saveHabit(d, { ...h, days: [0, 1, 2, 3, 4, 5, 6] }, now()))} />)}</View>
+      <View style={{ marginTop: 12, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button size="sm" label="Write my own" onPress={() => go('habits')} /><Button size="sm" label="Make a routine" onPress={() => go('routines')} /></View>
     </Card>
   );
 }
@@ -154,12 +154,12 @@ function HabitsTab({ act, now }: { act: Act; now: () => number }) {
           <Text style={[type.caption, { marginTop: 4 }]}>{daysText(h.days)}</Text>
           {confirm === h.id ? (<View style={{ marginTop: 10 }}>
             <Text style={type.caption}>Delete this habit? It disappears from your lists. Your history and any XP you earned stay.</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Chip label="Delete" onPress={() => { act((d) => deleteHabit(d, h.id, now())); setConfirm(null); }} /><Chip label="Keep it" onPress={() => setConfirm(null)} /></View>
-          </View>) : <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}><Chip label="Edit" onPress={() => setEditing(h)} /><Chip label="Delete" onPress={() => setConfirm(h.id)} /></View>}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button size="sm" variant="danger" label="Delete" onPress={() => { act((d) => deleteHabit(d, h.id, now())); setConfirm(null); }} /><Button size="sm" label="Keep it" onPress={() => setConfirm(null)} /></View>
+          </View>) : <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}><Button size="sm" label="Edit" onPress={() => setEditing(h)} /><Button size="sm" variant="danger" label="Delete" onPress={() => setConfirm(h.id)} /></View>}
         </Card>))}</View>
       {ideas.length > 0 && (<View style={{ marginTop: 8 }}>
         <Text style={[type.title, { marginBottom: 8 }]}>Ideas</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ideas.map((h) => <Chip key={h.name} label={`+ ${h.name}`} onPress={() => act((d) => saveHabit(d, { ...h, days: [0, 1, 2, 3, 4, 5, 6] }, now()))} />)}</View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ideas.map((h) => <Button size="sm" key={h.name} label={`+ ${h.name}`} onPress={() => act((d) => saveHabit(d, { ...h, days: [0, 1, 2, 3, 4, 5, 6] }, now()))} />)}</View>
         <Text style={[type.caption, { marginTop: 8 }]}>These start as every day. Edit one to pick your own days. There are no targets, because small and gentle is fine.</Text>
       </View>)}
     </View>
@@ -175,7 +175,7 @@ function HabitForm({ initial, act, now, done }: { initial?: Habit; act: Act; now
       <Text style={[type.caption, { marginBottom: 8 }]}>Which days?</Text><DayPicker value={days} onChange={setDays} />
       {err ? <Text style={{ color: colors.warning, marginTop: 10 }}>{err}</Text> : null}
       <View style={{ marginTop: space.lg }}><PrimaryButton label="Save" onPress={() => { const r = act((d) => saveHabit(d, { id: initial?.id, name, description: desc, days }, now())); if (r.ok) done(); else setErr(ERR[r.error] ?? 'Could not save.'); }} /></View>
-      <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Chip label="Cancel" onPress={done} /></View>
+      <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Button size="sm" label="Cancel" onPress={done} /></View>
     </View>
   );
 }
@@ -197,8 +197,8 @@ function RoutinesTab({ act, now }: { act: Act; now: () => number }) {
           <Text style={[type.caption, { marginTop: 4 }]}>{daysText(r.days)} · {r.steps.length} step{r.steps.length === 1 ? '' : 's'}</Text>
           {confirm === r.id ? (<View style={{ marginTop: 10 }}>
             <Text style={type.caption}>Delete this routine? It disappears from your lists. Your history and any XP you earned stay.</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Chip label="Delete" onPress={() => { act((d) => deleteRoutine(d, r.id, now())); setConfirm(null); }} /><Chip label="Keep it" onPress={() => setConfirm(null)} /></View>
-          </View>) : <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}><Chip label="Edit" onPress={() => setEditing(r)} /><Chip label="Delete" onPress={() => setConfirm(r.id)} /></View>}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button size="sm" variant="danger" label="Delete" onPress={() => { act((d) => deleteRoutine(d, r.id, now())); setConfirm(null); }} /><Button size="sm" label="Keep it" onPress={() => setConfirm(null)} /></View>
+          </View>) : <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}><Button size="sm" label="Edit" onPress={() => setEditing(r)} /><Button size="sm" variant="danger" label="Delete" onPress={() => setConfirm(r.id)} /></View>}
         </Card>))}</View>
     </View>
   );
@@ -211,7 +211,7 @@ function RoutineForm({ initial, act, now, done }: { initial?: Routine; act: Act;
     <View>
       <Text style={[type.title, { marginBottom: 12 }]}>{initial ? 'Edit routine' : 'New routine'}</Text>
       {!initial && steps.length === 0 && name === '' && (<View style={{ marginBottom: 12 }}><Text style={[type.caption, { marginBottom: 8 }]}>Start from an idea, or build your own:</Text>
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{STARTER_ROUTINES.map((t) => <Chip key={t.name} label={t.name} onPress={() => { setName(t.name); setWin(t.window); setSteps(t.steps.map((x) => ({ id: makeId(), text: x }))); }} />)}</View></View>)}
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{STARTER_ROUTINES.map((t) => <Button size="sm" key={t.name} label={t.name} onPress={() => { setName(t.name); setWin(t.window); setSteps(t.steps.map((x) => ({ id: makeId(), text: x }))); }} />)}</View></View>)}
       <Field label="Name" value={name} onChangeText={setName} maxLength={40} placeholder="For example: Morning routine" />
       <Text style={[type.caption, { marginBottom: 8 }]}>When does it appear?</Text>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>{WINDOWS.map((w) => <Chip key={w.w} label={w.label} on={win === w.w} onPress={() => setWin(w.w)} />)}</View>
@@ -227,10 +227,10 @@ function RoutineForm({ initial, act, now, done }: { initial?: Routine; act: Act;
           <Pressable onPress={() => setSteps(moveStepIn(steps, st.id, 1))} disabled={i === steps.length - 1} accessibilityLabel={`Move step ${i + 1} down`} hitSlop={6}><Ionicons name="arrow-down" size={20} color={i === steps.length - 1 ? colors.border : colors.text} /></Pressable>
           <Pressable onPress={() => setSteps(removeStepFrom(steps, st.id))} accessibilityLabel={`Delete step ${i + 1}`} hitSlop={6}><Ionicons name="trash-outline" size={20} color={colors.textDim} /></Pressable>
         </View>))}
-      {steps.length < MAX_STEPS && (<View style={{ marginTop: 6 }}><Field label="Add a step" value={nextText} onChangeText={setNextText} maxLength={80} onSubmitEditing={addStep} returnKeyType="done" /><Chip label="Add step" onPress={addStep} /></View>)}
+      {steps.length < MAX_STEPS && (<View style={{ marginTop: 6 }}><Field label="Add a step" value={nextText} onChangeText={setNextText} maxLength={80} onSubmitEditing={addStep} returnKeyType="done" /><Button size="sm" label="Add step" onPress={addStep} /></View>)}
       {err ? <Text style={{ color: colors.warning, marginTop: 10 }}>{err}</Text> : null}
       <View style={{ marginTop: space.lg }}><PrimaryButton label="Save" onPress={() => { const r = act((d) => saveRoutine(d, { id: initial?.id, name, window: win, days, steps }, now())); if (r.ok) done(); else setErr(ERR[r.error] ?? 'Could not save.'); }} /></View>
-      <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Chip label="Cancel" onPress={done} /></View>
+      <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Button size="sm" label="Cancel" onPress={done} /></View>
     </View>
   );
 }
@@ -275,7 +275,7 @@ function HistoryTab({ today, jump }: { today: string; jump: (d: string) => void 
           <Text style={{ color: colors.purple, fontWeight: '600', marginBottom: 6 }}>{label}</Text>
           {rows.map((e) => <Card key={e.kind + e.id} style={{ marginBottom: 6, opacity: state === 'off' ? 0.5 : 1 }}><View style={s.row}><Text style={type.body}>{e.name}{e.removed ? ' (removed)' : ''}</Text><Text style={type.caption}>{e.kind === 'routine' && e.steps && state !== 'off' ? e.steps : e.kind === 'routine' ? 'Routine' : 'Habit'}</Text></View></Card>)}
         </View>); })}
-      {within && entries.some((e) => e.state !== 'off' && !e.removed) && <View style={{ marginTop: 12, alignItems: 'flex-start' }}><Chip label="Mark things for this day" onPress={() => jump(sel)} /></View>}
+      {within && entries.some((e) => e.state !== 'off' && !e.removed) && <View style={{ marginTop: 12, alignItems: 'flex-start' }}><Button size="sm" label="Mark things for this day" onPress={() => jump(sel)} /></View>}
       <Text style={[type.caption, { marginTop: 16 }]}>Days with nothing marked are not failures. They are just days. Skipping is always okay.</Text>
     </View>
   );

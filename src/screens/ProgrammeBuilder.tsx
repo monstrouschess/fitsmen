@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable } from 'react-native';
-import { Card, Pill, PrimaryButton, Chip } from '../components/ui';
+import { Card, Pill, PrimaryButton, Chip, Button } from '../components/ui';
 import { colors, type } from '../theme';
 import { Data, Programme, DayPlan } from '../store';
 import { DAYS, generate, restDays, toItem } from '../lib/plan';
@@ -59,7 +59,7 @@ export default function ProgrammeBuilder({ data, onActivate, replacing = false }
       {data.limitations.trim() ? <Card style={{ marginBottom: 10 }}><Text style={type.caption}>You mentioned limitations. This draft does not account for them, so swap or skip anything that does not feel right, and check with a professional if unsure.</Text></Card> : null}
       <Preview p={draft} />
       <PrimaryButton label={replacing ? 'Approve and replace my plan' : 'Approve and activate'} onPress={() => onActivate(draft)} />
-      <View style={{ height: 10 }} /><Chip label="Back" onPress={() => setMode('choose')} />
+      <View style={{ height: 10 }} /><Button size="sm" label="Back" onPress={() => setMode('choose')} />
     </View>
   );
   return (
@@ -87,7 +87,7 @@ export default function ProgrammeBuilder({ data, onActivate, replacing = false }
       })}
       {!ready && <Text style={[type.caption, { marginVertical: 8 }]}>Every training day needs at least one exercise before you can activate.</Text>}
       <PrimaryButton label={replacing ? 'Replace my plan with this' : 'Activate my programme'} onPress={ready ? () => onActivate({ source: 'manual', days: manual }) : undefined} />
-      <View style={{ height: 10 }} /><Chip label="Back" onPress={() => setMode('choose')} />
+      <View style={{ height: 10 }} /><Button size="sm" label="Back" onPress={() => setMode('choose')} />
     </View>
   );
 }

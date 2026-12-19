@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, Pressable, Modal, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, Pill, PrimaryButton, Chip } from '../components/ui';
-import { colors, radius, space, type } from '../theme';
+import { Screen, Card, PrimaryButton, Chip, Button, IconButton, Group, Row, Meter, Notice, Empty, Stat, useHardwareBack } from '../components/ui';
+import { colors, font, radius, space, type } from '../theme';
 import { exercises as defaultList } from '../data/exercises';
 import { useStore, SaveResult, SetLog } from '../store';
 import { ACHIEVEMENTS, rankFor } from '../lib/progress';
@@ -43,9 +43,15 @@ export default function TrainScreen() {
   const stopTimer = () => { if (timer.current) clearInterval(timer.current); timer.current = null; };
   useEffect(() => () => { stopTimer(); stopSpeaking(); }, []);   // timers and speech never outlive this screen
   const vs = clean(data.voice);
+  /** Counts toward a fixed end time, so the countdown stays right even if the phone sleeps or the app is backgrounded. */
   const tick = (secs: number, onEnd: () => void) => {
     stopTimer(); setLeft(secs);
-    timer.current = setInterval(() => { setLeft((l) => { if (l <= 1) { stopTimer(); onEnd(); return 0; } return l - 1; }); }, 1000);
+    const endAt = Date.now() + secs * 1000;
+    timer.current = setInterval(() => {
+      const l = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      setLeft(l);
+      if (l <= 0) { stopTimer(); onEnd(); }
+    }, 250);
   };
 
   /** Saves the run once. Completed = every set finished. Partial = ended early (sets earn XP, no completion bonus). */
@@ -82,6 +88,10 @@ export default function TrainScreen() {
   const { flow, act } = useReminders();
   useEffect(() => { if (!flow.startRequested) return; if (phase === 'idle' && list.length) start(); act({ t: 'consumeStart' }); }, [flow.startRequested]);
 
+  const inWorkout = phase === 'work' || phase === 'rest';
+  // Android Back during a workout asks first instead of dropping the session.
+  useHardwareBack(() => { if (run.current.logs.length) { stopTimer(); setConfirmEnd(true); } else leave(); }, inWorkout && !confirmEnd && guideId === null && !camOpen);
+
   const guideModal = (
     <Modal visible={guideId !== null} animationType="slide" onRequestClose={() => setGuideId(null)}>
       {guideId && <ExerciseDetail id={guideId} onBack={() => setGuideId(null)} backLabel={phase === 'idle' ? 'Back' : 'Back to workout'} />}
@@ -89,120 +99,162 @@ export default function TrainScreen() {
   );
   if (showLib) return <ExerciseLibrary onClose={() => setShowLib(false)} owned={data.equipment} />;
   if (!list.length) return (
-    <Screen><SafeAreaView style={{ flex: 1, padding: space.md }} edges={['top']}>
-      <Text style={type.display}>Rest day</Text>
-      <Card style={{ marginTop: space.lg }}><Text style={type.body}>No workout today. Recovery is part of the plan.</Text></Card>
-      <View style={{ marginTop: space.md, alignItems: 'flex-start' }}><Chip label="Exercise library" onPress={() => setShowLib(true)} /></View>
-    </SafeAreaView></Screen>
+    <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}><View style={s.page}>
+      <Text style={type.display}>Train</Text>
+      <View style={{ marginTop: space.lg }}>
+        <Empty icon="moon-outline" title="Rest day" body="No workout today. Recovery is part of the plan, and it is where progress settles in.">
+          <Button label="Browse the exercise library" icon="library-outline" onPress={() => setShowLib(true)} />
+        </Empty>
+      </View>
+    </View></SafeAreaView></Screen>
   );
 
-  if (phase === 'idle') return (
-    <Screen><SafeAreaView style={{ flex: 1, padding: space.md }} edges={['top']}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={type.display}>Train</Text><Chip label="Exercise library" onPress={() => setShowLib(true)} /></View>
-      <Text style={[type.caption, { marginTop: 4 }]}>{plan?.title ?? 'Starter session'}</Text>
-      <ScrollView style={{ marginTop: space.lg }} contentContainerStyle={{ paddingBottom: 130 }}>
-        {list.map((e) => (
-          <Pressable key={e.id} onPress={() => setGuideId(e.id)} accessibilityRole="button" accessibilityLabel={`${e.name}: open exercise guide`}>
-            <Card style={{ marginBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View><Text style={type.title}>{e.name}</Text><Text style={type.caption}>{e.sets} sets · {e.reps ? `${e.reps} reps` : `${e.seconds}s hold`} · tap for guide</Text></View>
-              {isCameraExercise(e.id) && <Pill label="Camera available" />}
-            </Card>
-          </Pressable>
-        ))}
-        <PrimaryButton label="Start workout" onPress={start} />
-      </ScrollView>
-      {guideModal}
-    </SafeAreaView></Screen>
-  );
+  if (phase === 'idle') {
+    const totalSets = list.reduce((a, e) => a + e.sets, 0);
+    return (
+      <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
+        <ScrollView contentContainerStyle={[s.page, { paddingBottom: 120 }]}>
+          <View style={s.headRow}>
+            <Text style={type.display}>Train</Text>
+            <Button label="Library" icon="library-outline" size="sm" onPress={() => setShowLib(true)} />
+          </View>
+          <Text style={[type.caption, { marginTop: space.lg }]}>Today's session</Text>
+          <Text style={[type.hero, { marginTop: 2 }]}>{plan?.title ?? 'Starter session'}</Text>
+          <Text style={[type.caption, { marginTop: 6, marginBottom: space.lg }]}>{list.length} exercises, {totalSets} sets. Tap an exercise for its guide and demo video.</Text>
+          <Group>
+            {list.map((e, i) => (
+              <Pressable key={e.id} onPress={() => setGuideId(e.id)} accessibilityRole="button" accessibilityLabel={`${e.name}: open exercise guide`} style={({ pressed }) => [s.exRow, pressed && { backgroundColor: colors.surfaceHigher }]}>
+                <Text style={s.exIndex}>{i + 1}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={type.body}>{e.name}</Text>
+                  <Text style={type.caption}>{e.sets} sets of {e.reps ? `${e.reps} reps` : `${e.seconds}s`}</Text>
+                </View>
+                {isCameraExercise(e.id) && <Ionicons name="videocam-outline" size={18} color={colors.purpleBright} accessibilityLabel="Camera counting available" />}
+                <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+              </Pressable>
+            ))}
+          </Group>
+          <Text style={[type.small, { marginTop: 10 }]}>Camera counting is available where you see the camera icon.</Text>
+        </ScrollView>
+        <View style={s.footer}><PrimaryButton label="Start workout" icon="play" onPress={start} /></View>
+        {guideModal}
+      </SafeAreaView></Screen>
+    );
+  }
 
   if (phase === 'done') {
     const rec = result?.record;
     const full = rec?.status === 'completed';
     return (
-      <Screen><SafeAreaView style={{ flex: 1 }}><ScrollView contentContainerStyle={{ padding: space.lg, alignItems: 'center', paddingTop: 60, paddingBottom: 60 }}>
-        <Animated.View style={{ transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }) }], opacity: pop }}>
-          <Ionicons name={full ? 'checkmark-circle' : 'save'} size={96} color={full ? colors.success : colors.purple} />
+      <Screen><SafeAreaView style={{ flex: 1 }}><ScrollView contentContainerStyle={[s.page, { paddingTop: 56 }]}>
+        <Animated.View style={{ transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }], opacity: pop.interpolate({ inputRange: [0, 1], outputRange: [full ? 0 : 1, 1] }) }}>
+          <View style={[s.doneIcon, { backgroundColor: full ? 'rgba(52,211,153,0.14)' : colors.purpleSoft }]}>
+            <Ionicons name={full ? 'checkmark' : 'bookmark'} size={44} color={full ? colors.success : colors.purpleBright} />
+          </View>
         </Animated.View>
-        <Text style={[type.display, { marginTop: space.md }]}>{full ? 'Workout complete' : 'Workout saved'}</Text>
-        <Text style={[type.caption, { textAlign: 'center', marginVertical: space.md }]}>
+        <Text style={[type.hero, { marginTop: space.lg }]}>{full ? 'Workout complete' : 'Workout saved'}</Text>
+        <Text style={[type.body, { color: colors.textDim, marginTop: 8 }]}>
           {full ? "Good job. You've completed today's workout. We'll see you tomorrow." : 'You ended early. Your completed sets are saved, with no completion bonus. That is completely fine.'}
         </Text>
-        {rec ? <Pill label={`+${rec.xp} XP · ${rec.setsCompleted} sets saved`} tone="success" /> : <Text style={type.caption}>This workout was already saved.</Text>}
+        {rec ? (
+          <View style={s.doneStats}>
+            <Stat value={`+${rec.xp}`} label="XP earned" />
+            <View style={s.statDivider} />
+            <Stat value={rec.setsCompleted} label="sets saved" />
+            <View style={s.statDivider} />
+            <Stat value={Math.max(1, Math.round(rec.durationSec / 60))} label="minutes" />
+          </View>
+        ) : <Text style={[type.caption, { marginTop: space.md }]}>This workout was already saved.</Text>}
         {result && result.levelAfter > result.levelBefore && (
-          <Card style={{ marginTop: space.lg, width: '100%', borderColor: colors.purple, alignItems: 'center' }}>
-            <Text style={type.title}>Level up</Text><Text style={type.display}>Level {result.levelAfter}</Text><Text style={type.caption}>{rankFor(result.levelAfter)}</Text>
+          <Card tone="accent" style={{ marginTop: space.md }}>
+            <Text style={type.caption}>Level up</Text>
+            <Text style={type.display}>Level {result.levelAfter}</Text>
+            <Text style={[type.label, { color: colors.purpleBright }]}>{rankFor(result.levelAfter)}</Text>
           </Card>
         )}
-        {result?.newAchievements.map((id) => { const a = ACHIEVEMENTS.find((x) => x.id === id)!; return (
-          <Card key={id} style={{ marginTop: 10, width: '100%', flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-            <Ionicons name={a.icon as any} size={26} color={colors.purple} /><View style={{ flex: 1 }}><Text style={type.title}>Achievement unlocked</Text><Text style={type.caption}>{a.name}</Text></View>
-          </Card>); })}
-        {rec ? recordsIn(rec, data.workouts).map((p) => <Card key={p.id} style={{ marginTop: 10, width: '100%', borderColor: colors.purple + '88' }}><Text style={type.title}>New personal record</Text><Text style={type.body}>{p.name}: {fmtValue(p.value, p.unit)}</Text><Text style={type.caption}>Up from {fmtValue(p.previous, p.unit)} · {p.source === 'camera' ? 'camera-counted' : 'counted by hand'}</Text></Card>) : null}
-        <View style={{ width: '100%', marginTop: space.lg }}><PrimaryButton label="Back to Train" onPress={leave} /></View>
+        {(result?.newAchievements.length || (rec && recordsIn(rec, data.workouts).length)) ? (
+          <Group style={{ marginTop: space.md }}>
+            {result?.newAchievements.map((id) => { const a = ACHIEVEMENTS.find((x) => x.id === id)!; return <Row key={id} icon={a.icon as any} title="Achievement unlocked" subtitle={a.name} />; })}
+            {rec ? recordsIn(rec, data.workouts).map((p) => <Row key={p.id} icon="trophy" title="New personal record" subtitle={`${p.name}: ${fmtValue(p.value, p.unit)}. Up from ${fmtValue(p.previous, p.unit)}, ${p.source === 'camera' ? 'camera-counted' : 'counted by hand'}`} />) : null}
+          </Group>
+        ) : null}
+        <View style={{ marginTop: space.xl }}><PrimaryButton label="Back to Train" onPress={leave} /></View>
       </ScrollView></SafeAreaView></Screen>
     );
   }
 
   const target = timed ? ex.seconds! : ex.reps!;
   const progress = phase === 'rest' ? 0 : timed ? (left ? (target - left) / target : 0) : count / target;
+  const resting = phase === 'rest';
   return (
-    <Screen><SafeAreaView style={{ flex: 1, padding: space.md }} edges={['top']}>
-      <View style={s.top}>
-        <Pill label={`Exercise ${ei + 1} of ${list.length}`} />
-        <Pressable onPress={() => (run.current.logs.length ? (stopTimer(), setConfirmEnd(true)) : leave())} accessibilityLabel="End workout" style={s.round}><Ionicons name="close" size={20} color={colors.text} /></Pressable>
+    <Screen glow={false}><SafeAreaView style={{ flex: 1 }} edges={['top']}><View style={[s.page, { flex: 1 }]}>
+      <View style={s.headRow}>
+        <IconButton icon="close" label="End workout" onPress={() => (run.current.logs.length ? (stopTimer(), setConfirmEnd(true)) : leave())} />
+        <Text style={[type.label, { color: colors.textDim }]}>Exercise {ei + 1} of {list.length}</Text>
+        <IconButton icon="help" label="Exercise guide and video" onPress={() => setGuideId(ex.id)} />
       </View>
-      <Text style={[type.display, { marginTop: space.md }]}>{ex.name}</Text>
-      <Text style={type.caption}>Set {set} of {ex.sets} · target {timed ? `${target}s` : `${target} reps`}</Text>
+      <View style={s.segments}>{list.map((_, i) => <View key={i} style={[s.segment, i < ei && { backgroundColor: colors.purple }, i === ei && { backgroundColor: colors.purpleBright }]} />)}</View>
+
+      <Text style={[type.display, { marginTop: space.lg }]} numberOfLines={2}>{resting ? 'Rest' : ex.name}</Text>
+      <Text style={type.caption}>{resting ? `Next: ${set >= ex.sets ? list[ei + 1]?.name ?? 'finish' : `${ex.name}, set ${set + 1}`}` : `Set ${set} of ${ex.sets}, target ${timed ? `${target}s` : `${target} reps`}`}</Text>
+
       <View style={s.center}>
-        <Text style={s.big}>{phase === 'rest' ? left : timed ? (left || target) : count}</Text>
-        <Text style={type.caption}>{phase === 'rest' ? 'seconds rest' : timed ? 'seconds' : `of ${target}`}</Text>
+        <Text style={[s.big, resting && { color: colors.purpleBright }]} accessibilityLiveRegion="polite">{resting ? left : timed ? (left || target) : count}</Text>
+        <Text style={[type.label, { color: colors.textDim }]}>{resting ? 'seconds rest' : timed ? 'seconds' : `of ${target} reps`}</Text>
       </View>
-      <View style={s.track}><View style={[s.fill, { width: `${Math.min(progress, 1) * 100}%` }]} /></View>
-      <Card style={{ marginTop: space.lg, minHeight: 64, justifyContent: 'center' }}>
-        <Text style={[type.body, { textAlign: 'center' }]}>{phase === 'rest' ? 'Good job! Set completed. Take a breather.' : timed ? 'Tap Start hold, then keep steady.' : 'Tap +1 rep for every repetition. Or choose Camera counting for push-ups, squats and sit-ups.'}</Text>
-      </Card>
-      <View style={s.actions}>
-        <Pressable style={s.round} onPress={() => setGuideId(ex.id)} accessibilityLabel="Exercise guide and video"><Ionicons name="help" size={22} color={colors.text} /></Pressable>
-        <View style={{ flex: 1 }}>
-          {phase === 'rest'
-            ? <PrimaryButton label="Skip rest" onPress={() => { stopTimer(); if (set >= ex.sets) { setEi(ei + 1); setSet(1); } else setSet(set + 1); setCount(0); setPhase('work'); }} />
-            : timed ? <PrimaryButton label={left ? 'Holding…' : 'Start hold'} onPress={left ? undefined : startHold} /> : <PrimaryButton label="+1 rep" onPress={rep} />}
-        </View>
-      </View>
+      {!resting && <Meter value={progress} height={6} />}
+      <Text style={[type.caption, { textAlign: 'center', marginTop: space.md, minHeight: 40 }]}>
+        {resting ? 'Good job! Set completed. Take a breather.' : timed ? 'Tap Start hold, then keep steady.' : 'Tap +1 rep for every repetition, or use camera counting where it is available.'}
+      </Text>
+
       {!timed && phase === 'work' && isCameraExercise(ex.id) && (
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: space.md, justifyContent: 'center' }}>
-          <Chip label="Manual counting" on={!camOpen} onPress={() => setCamOpen(false)} /><Chip label="Camera counting" on={camOpen} onPress={() => setCamOpen(true)} />
+        <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 4 }}>
+          <Chip label="Manual" on={!camOpen} onPress={() => setCamOpen(false)} /><Chip label="Camera counting" icon="videocam-outline" on={camOpen} onPress={() => setCamOpen(true)} />
         </View>
       )}
       {camOpen && phase === 'work' && isCameraExercise(ex.id) && (CamC ? (
         <CamC exercise={ex.id} name={ex.name} set={set} sets={ex.sets} target={ex.reps!} startReps={count}
           onCount={(n: number) => { camReps.current += 1; setCount(n); }} onFinish={() => { setCamOpen(false); finishSet(); }} onManual={() => setCamOpen(false)} onExit={() => setCamOpen(false)} />
       ) : (
-        <Card style={{ marginTop: space.md, borderColor: colors.warning + '88' }}><Text style={type.body}>Camera counting is not in this build. It needs the development build (see the README). Manual counting still works.</Text>
-          <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Chip label="Use manual counting" onPress={() => setCamOpen(false)} /></View></Card>
+        <View style={{ marginTop: space.md }}><Notice text="Camera counting is not in this build. It needs the development build (see the README). Manual counting still works.">
+          <Button label="Use manual counting" size="sm" variant="ghost" onPress={() => setCamOpen(false)} style={{ marginTop: 6 }} />
+        </Notice></View>
       ))}
-      {!timed && phase === 'work' && count > 0 && <Pressable onPress={() => { setCount(count - 1); camReps.current = Math.min(camReps.current, count - 1); }} style={{ alignSelf: 'center', marginTop: space.md }}><Text style={{ color: colors.textDim }}>Undo last rep</Text></Pressable>}
+
+      <View style={{ flex: 1 }} />
+      {!timed && phase === 'work' && count > 0 && <Pressable onPress={() => { setCount(count - 1); camReps.current = Math.min(camReps.current, count - 1); }} style={{ alignSelf: 'center', marginBottom: space.md, padding: 8 }} accessibilityRole="button"><Text style={[type.label, { color: colors.textDim }]}>Undo last rep</Text></Pressable>}
+      <View style={{ paddingBottom: space.md }}>
+        {resting
+          ? <Button label="Skip rest" icon="play-skip-forward" onPress={() => { stopTimer(); if (set >= ex.sets) { setEi(ei + 1); setSet(1); } else setSet(set + 1); setCount(0); setPhase('work'); }} />
+          : timed ? <PrimaryButton label={left ? 'Holding…' : 'Start hold'} icon={left ? 'hourglass-outline' : 'play'} onPress={left ? undefined : startHold} />
+          : <PrimaryButton label="+1 rep" icon="add" onPress={rep} />}
+      </View>
 
       {guideModal}
       <Modal visible={confirmEnd} transparent animationType="fade" onRequestClose={() => setConfirmEnd(false)}>
         <View style={s.overlay}><View style={s.sheet}>
-          <Text style={type.title}>End workout here?</Text>
-          <Text style={[type.caption, { marginVertical: 12 }]}>Your finished sets are saved as a partial workout and earn set XP. There is no completion bonus, and no pressure.</Text>
+          <Text style={type.display}>End workout here?</Text>
+          <Text style={[type.body, { color: colors.textDim, marginVertical: 12 }]}>Your finished sets are saved as a partial workout and earn set XP. There is no completion bonus, and no pressure.</Text>
           <PrimaryButton label="End and save" onPress={endEarly} />
-          <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Chip label="Keep going" onPress={() => setConfirmEnd(false)} /></View>
+          <View style={{ marginTop: 10 }}><Button label="Keep going" onPress={() => setConfirmEnd(false)} /></View>
         </View></View>
       </Modal>
-    </SafeAreaView></Screen>
+    </View></SafeAreaView></Screen>
   );
 }
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  center: { alignItems: 'center', marginVertical: space.xl },
-  big: { fontSize: 92, fontWeight: '700', color: colors.text },
-  track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
-  fill: { height: 8, backgroundColor: colors.purple },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: space.lg },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.surfaceHigh, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.border },
+  page: { paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl },
+  headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  exRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 64, paddingVertical: 10 },
+  exIndex: { width: 22, fontFamily: font.displayMedium, fontSize: 20, color: colors.textFaint },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border },
+  segments: { flexDirection: 'row', gap: 4, marginTop: space.md },
+  segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)' },
+  center: { alignItems: 'center', marginTop: space.lg, marginBottom: space.lg },
+  big: { fontFamily: font.display, fontSize: 132, lineHeight: 140, color: colors.text, fontVariant: ['tabular-nums'] },
+  doneIcon: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },
+  doneStats: { flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: space.lg, paddingVertical: space.md, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
+  statDivider: { width: 1, height: 30, backgroundColor: colors.borderStrong },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: colors.surfaceHigh, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, paddingBottom: space.xl, borderWidth: 1, borderColor: colors.border },
 });

@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useCameraPermission } from 'react-native-vision-camera';
 import { Delegate, MediapipeCamera, RunningMode, usePoseDetection, type PoseDetectionResultBundle } from 'react-native-mediapipe-posedetection';
-import { Card, Chip, Pill, PrimaryButton } from '../components/ui';
+import { Card, Chip, Pill, PrimaryButton, Button } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { camReduce, camStart, cameraOn } from '../lib/cameraFlow';
 import { createCounter, step, type Counter, type ExId, type Landmark } from '../lib/repCounter';
@@ -77,10 +77,10 @@ export default function CameraCounter(p: Props) {
                 <Text style={[type.caption, { marginTop: 6 }]}>FITSMEN needs the camera to see your body movement. The video is analysed on your phone and is never saved or uploaded. The camera turns off when you pause, leave this screen or switch apps.</Text></Card>
               <Card style={{ marginTop: 10 }}><Text style={type.caption}>Counting is an estimate and can miss or miscount reps, especially in poor light or from a bad angle. Stop if you feel any pain, and you never have to reach the target. You can switch to manual counting at any time.</Text></Card>
               {cam.state === 'denied' && <Card style={{ marginTop: 10, borderColor: colors.warning + '88' }}><Text style={type.body}>Camera permission was not given, so the camera can't be used.</Text>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>{cam.canAskAgain ? <Chip label="Ask again" onPress={start} /> : <Chip label="Open phone settings" onPress={() => Linking.openSettings()} />}</View></Card>}
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>{cam.canAskAgain ? <Button size="sm" label="Ask again" onPress={start} /> : <Button size="sm" label="Open phone settings" onPress={() => Linking.openSettings()} />}</View></Card>}
               <View style={{ marginTop: space.lg, gap: 10 }}>
                 {cam.state !== 'denied' && <PrimaryButton label={cam.state === 'asking' ? 'Waiting for permission…' : 'Start camera'} onPress={cam.state === 'asking' ? undefined : start} />}
-                <Chip label="Use manual counting instead" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
+                <Button size="sm" label="Use manual counting instead" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
               </View>
             </ScrollView>
           )}
@@ -93,7 +93,7 @@ export default function CameraCounter(p: Props) {
               {cam.state === 'paused' ? (
                 <Card><Text style={type.title}>Camera paused</Text><Text style={[type.caption, { marginVertical: 8 }]}>The camera is off. {view.reps} of {p.target} reps counted so far.{error ? ` ${error}` : ''}</Text>
                   <PrimaryButton label="Resume camera" onPress={() => { setError(''); dispatch({ t: 'resume' }); }} />
-                  <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Chip label="Switch to manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} /></View></Card>
+                  <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button size="sm" label="Switch to manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} /></View></Card>
               ) : (
                 <View style={s.panel}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -102,8 +102,8 @@ export default function CameraCounter(p: Props) {
                   <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
                   {reached ? <View style={{ marginTop: 12 }}><PrimaryButton label="Finish set" onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                    <Chip label="Pause" onPress={() => dispatch({ t: 'pause' })} /><Chip label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
-                    <Chip label={facing === 'front' ? 'Use back camera' : 'Use front camera'} onPress={() => setFacing(facing === 'front' ? 'back' : 'front')} />
+                    <Button size="sm" label="Pause" onPress={() => dispatch({ t: 'pause' })} /><Button size="sm" label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
+                    <Button size="sm" label={facing === 'front' ? 'Use back camera' : 'Use front camera'} onPress={() => setFacing(facing === 'front' ? 'back' : 'front')} />
                   </View>
                   <Text style={[type.caption, { marginTop: 10 }]}>Stop if anything hurts. You don't have to hit the target.</Text>
                 </View>

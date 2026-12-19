@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Chip, Field, Pill, PrimaryButton, Screen } from '../components/ui';
+import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { Draft, DraftItem, addItem, copyDay, draftToProgramme, emptyDraft, moveItem, parseToDraft, removeItem, renameDay, scheduleNotes, setDayRest, updateItem, validateDraft } from '../lib/importPlan';
 import { readDocument, recognizeImage } from '../lib/importSources';
@@ -40,7 +40,7 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
     <Modal visible={visible} animationType="slide" onRequestClose={step === 'review' ? () => setStep('source') : close}>
       <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
-          <View style={s.row}><Text style={type.display}>{step === 'source' ? 'Import my plan' : 'Review your plan'}</Text><Chip label="Close" onPress={close} /></View>
+          <View style={s.row}><Text style={type.display}>{step === 'source' ? 'Import my plan' : 'Review your plan'}</Text><Button size="sm" label="Close" onPress={close} /></View>
 
           {step === 'source' && (<View>
             <Text style={[type.caption, { marginVertical: 8 }]}>Bring in a plan you already have. FITSMEN reads it, then shows you everything to check and fix before anything changes. Pictures are read on your phone and are never uploaded.</Text>
@@ -51,9 +51,9 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
             <View style={{ marginTop: space.md, gap: 10 }}>
               <PrimaryButton label="Read my plan" onPress={text.trim() ? read : undefined} />
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                <Chip label="Upload a text file" onPress={() => fromSource(readDocument)} disabled={busy} />
-                <Chip label="Choose a screenshot" onPress={() => fromSource(recognizeImage)} disabled={busy} />
-                <Chip label="Start from blank" onPress={() => { setDraft(emptyDraft()); setStep('review'); }} />
+                <Button size="sm" label="Upload a text file" onPress={() => fromSource(readDocument)} disabled={busy} />
+                <Button size="sm" label="Choose a screenshot" onPress={() => fromSource(recognizeImage)} disabled={busy} />
+                <Button size="sm" label="Start from blank" onPress={() => { setDraft(emptyDraft()); setStep('review'); }} />
               </View>
               <Text style={type.caption}>Text files (.txt, .csv, .md) work. PDF and Word files cannot be read yet: copy the text and paste it, or screenshot it.</Text>
             </View>
@@ -80,7 +80,7 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
                         <Num label="Sets" value={it.sets} onChange={(n) => D((d) => updateItem(d, i, it.uid, { sets: n ?? 0 }))} />
                         <Num label={it.seconds !== undefined ? 'Seconds' : 'Reps'} value={it.seconds ?? it.reps} onChange={(n) => D((d) => updateItem(d, i, it.uid, it.seconds !== undefined ? { seconds: n } : { reps: n }))} />
                         <Num label="Rest (s)" value={it.rest} onChange={(n) => D((d) => updateItem(d, i, it.uid, { rest: n }))} />
-                        <Chip label={it.seconds !== undefined ? 'Hold time' : 'Reps'} onPress={() => D((d) => updateItem(d, i, it.uid, it.seconds !== undefined ? { reps: 10 } : { seconds: 30 }))} />
+                        <Button size="sm" label={it.seconds !== undefined ? 'Hold time' : 'Reps'} onPress={() => D((d) => updateItem(d, i, it.uid, it.seconds !== undefined ? { reps: 10 } : { seconds: 30 }))} />
                       </View>
                       <View style={{ flexDirection: 'row', gap: 16, marginTop: 10 }}>
                         <Pressable onPress={() => D((d) => moveItem(d, i, it.uid, -1))} disabled={k === 0} accessibilityLabel={`Move ${it.name || 'exercise'} up`} hitSlop={8}><Ionicons name="arrow-up" size={22} color={k === 0 ? colors.border : colors.text} /></Pressable>
@@ -89,13 +89,13 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
                       </View>
                     </View>))}
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                    <Chip label="Add exercise" onPress={() => D((d) => addItem(d, i))} />
+                    <Button size="sm" label="Add exercise" onPress={() => D((d) => addItem(d, i))} />
                     {day.items.length > 0 && <Chip label="Copy to other days" on={copyFrom === i} onPress={() => { setCopyFrom(copyFrom === i ? null : i); setTargets([]); }} />}
                   </View>
                   {copyFrom === i && (<View style={{ marginTop: 10 }}>
                     <Text style={type.caption}>Copy this session to:</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 }}>{FULL.map((n, k) => k !== i && <Chip key={n} label={n.slice(0, 3)} on={targets.includes(k)} onPress={() => setTargets(targets.includes(k) ? targets.filter((x) => x !== k) : [...targets, k])} />)}</View>
-                    <Chip label="Copy now (replaces those days)" onPress={() => { D((d) => copyDay(d, i, targets)); setCopyFrom(null); setTargets([]); }} disabled={targets.length === 0} />
+                    <Button size="sm" label="Copy now (replaces those days)" onPress={() => { D((d) => copyDay(d, i, targets)); setCopyFrom(null); setTargets([]); }} disabled={targets.length === 0} />
                   </View>)}
                 </View>)}
               </Card>))}
@@ -103,7 +103,7 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
             {errors.length > 0 && <Card style={{ borderColor: colors.warning + '88', marginBottom: 12 }}><Text style={type.title}>To fix before you can activate</Text>{errors.map((e, k) => <Text key={k} style={[type.caption, { marginTop: 4 }]}>• {e.message}</Text>)}</Card>}
             <Card style={{ marginBottom: 12 }}><Text style={type.caption}>{replacing ? 'This will replace your current plan. A backup is kept, so you can restore it from Profile.' : 'Nothing changes until you tap the button below.'} Your approved plan stays yours: the quick draft and the AI coach can only suggest changes, and you choose whether to accept them.</Text></Card>
             <PrimaryButton label={errors.length ? `Fix ${errors.length} thing${errors.length === 1 ? '' : 's'} first` : replacing ? 'Approve and replace my plan' : 'Approve and activate'} onPress={errors.length ? undefined : () => { onApprove(draftToProgramme(draft)); reset(); }} />
-            <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Chip label="Back to the text" onPress={() => setStep('source')} /></View>
+            <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Button size="sm" label="Back to the text" onPress={() => setStep('source')} /></View>
           </View>)}
         </ScrollView>
       </SafeAreaView></Screen>

@@ -109,7 +109,7 @@ export default function HomeScreen() {
           {!anyHabits ? (
             <Empty icon="checkmark-done-outline" title="No habits yet" body="Small, gentle things you would like to do. Pick an idea to start, or skip this entirely.">
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {STARTER_HABITS.slice(0, 3).map((x) => <Chip key={x.name} label={x.name} icon="add" onPress={() => tick((d) => saveHabit(d, { ...x, days: [0, 1, 2, 3, 4, 5, 6] }, Date.now()))} />)}
+                {STARTER_HABITS.slice(0, 3).map((x) => <Button size="sm" key={x.name} label={x.name} icon="add" onPress={() => tick((d) => saveHabit(d, { ...x, days: [0, 1, 2, 3, 4, 5, 6] }, Date.now()))} />)}
               </View>
               <Button label="Set up habits" size="sm" variant="ghost" onPress={() => setHub('habits')} style={{ marginTop: 8 }} />
             </Empty>

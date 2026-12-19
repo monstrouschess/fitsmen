@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { Card, Chip, Pill, PrimaryButton } from '../components/ui';
+import { Card, Chip, Pill, PrimaryButton, Button } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { useStore } from '../store';
 import { NAMES, PREVIEW, clean, pickVoices } from '../lib/voice';
@@ -40,11 +40,11 @@ export function VoicePanel() {
             {voices.map((x) => <Chip key={x.identifier} label={x.name.length > 22 ? x.name.slice(0, 22) + '…' : x.name} on={v.voiceId === x.identifier} onPress={() => upd({ voiceId: x.identifier })} />)}
           </View>
           {voices.length === 0 && <Text style={[type.caption, { marginTop: 8 }]}>No extra voices were found. In your phone's settings you can install more under Text-to-speech.</Text>}
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}><Chip label="Volume down" onPress={() => upd({ volume: v.volume - 0.2 })} /><Chip label="Volume up" onPress={() => upd({ volume: v.volume + 0.2 })} /><Pill label={`${Math.round(v.volume * 100)}%`} /></View>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}><Button size="sm" label="Volume down" onPress={() => upd({ volume: v.volume - 0.2 })} /><Button size="sm" label="Volume up" onPress={() => upd({ volume: v.volume + 0.2 })} /><Pill label={`${Math.round(v.volume * 100)}%`} /></View>
         </Card>
         <View style={{ marginTop: space.md, gap: 10 }}>
           <PrimaryButton label={speaking ? 'Playing…' : `Preview the ${NAMES[data.coach]} voice`} onPress={() => { setSpeaking(true); if (!speak(PREVIEW[data.coach], { ...v, enabled: true }, data.coach, () => setSpeaking(false))) setSpeaking(false); }} />
-          <View style={{ alignItems: 'flex-start' }}><Chip label="Stop speaking" onPress={() => { stopSpeaking(); setSpeaking(false); }} /></View>
+          <View style={{ alignItems: 'flex-start' }}><Button size="sm" label="Stop speaking" onPress={() => { stopSpeaking(); setSpeaking(false); }} /></View>
         </View>
       </View>)}
     </View>
@@ -72,16 +72,16 @@ export function DataPanel() {
       <Card style={{ marginTop: 10 }}>
         <Text style={type.title}>Export my data</Text>
         <Text style={[type.caption, { marginVertical: 6 }]}>A complete copy of your profile, workouts, habits and journal as a file you can keep or share. It contains no passwords.</Text>
-        <Chip label={busy ? 'Working…' : 'Export'} onPress={busy ? undefined : doExport} />
+        <Button size="sm" label={busy ? 'Working…' : 'Export'} onPress={busy ? undefined : doExport} />
       </Card>
       <Card style={{ marginTop: 10, borderColor: colors.warning + '66' }}>
         <Text style={type.title}>Delete my data</Text>
-        {step === 'local' ? (<View style={{ marginTop: 8 }}><Text style={type.caption}>This erases everything on this phone: profile, workouts, habits, journal, chats and reminders. It cannot be undone. Export first if you might want it.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Chip label="Yes, delete it" onPress={wipe} /><Chip label="Cancel" onPress={() => setStep('')} /></View></View>)
-          : <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Chip label="Delete data on this phone" onPress={() => setStep('local')} /></View>}
-        {signed && (step === 'cloud' ? (<View style={{ marginTop: 12 }}><Text style={type.caption}>This deletes your saved copy in the cloud and turns cloud sync off. Data on this phone stays.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Chip label="Yes, delete cloud copy" onPress={async () => { setBusy(true); const r = await deleteCloudRow(session!.user.id); if (r.ok) { set({ cloudSync: false }); finish('Your cloud copy was deleted and sync is off.'); } else finish(r.message); }} /><Chip label="Cancel" onPress={() => setStep('')} /></View></View>)
-          : <View style={{ marginTop: 12, alignItems: 'flex-start' }}><Chip label="Delete my cloud copy" onPress={() => setStep('cloud')} /></View>)}
-        {signed && (step === 'account' ? (<View style={{ marginTop: 12 }}><Text style={type.caption}>This permanently deletes your account and your cloud data, and logs you out. Data on this phone stays unless you delete it too.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Chip label="Yes, delete my account" onPress={async () => { setBusy(true); const r = await deleteAccount(); if (r.ok) { await signOut(); finish('Your account was deleted.'); } else finish(r.message); }} /><Chip label="Cancel" onPress={() => setStep('')} /></View></View>)
-          : <View style={{ marginTop: 12, alignItems: 'flex-start' }}><Chip label="Delete my account" onPress={() => setStep('account')} /></View>)}
+        {step === 'local' ? (<View style={{ marginTop: 8 }}><Text style={type.caption}>This erases everything on this phone: profile, workouts, habits, journal, chats and reminders. It cannot be undone. Export first if you might want it.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button size="sm" variant="danger" label="Yes, delete it" onPress={wipe} /><Button size="sm" label="Cancel" onPress={() => setStep('')} /></View></View>)
+          : <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Button size="sm" variant="danger" label="Delete data on this phone" onPress={() => setStep('local')} /></View>}
+        {signed && (step === 'cloud' ? (<View style={{ marginTop: 12 }}><Text style={type.caption}>This deletes your saved copy in the cloud and turns cloud sync off. Data on this phone stays.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button size="sm" variant="danger" label="Yes, delete cloud copy" onPress={async () => { setBusy(true); const r = await deleteCloudRow(session!.user.id); if (r.ok) { set({ cloudSync: false }); finish('Your cloud copy was deleted and sync is off.'); } else finish(r.message); }} /><Button size="sm" label="Cancel" onPress={() => setStep('')} /></View></View>)
+          : <View style={{ marginTop: 12, alignItems: 'flex-start' }}><Button size="sm" variant="danger" label="Delete my cloud copy" onPress={() => setStep('cloud')} /></View>)}
+        {signed && (step === 'account' ? (<View style={{ marginTop: 12 }}><Text style={type.caption}>This permanently deletes your account and your cloud data, and logs you out. Data on this phone stays unless you delete it too.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button size="sm" variant="danger" label="Yes, delete my account" onPress={async () => { setBusy(true); const r = await deleteAccount(); if (r.ok) { await signOut(); finish('Your account was deleted.'); } else finish(r.message); }} /><Button size="sm" label="Cancel" onPress={() => setStep('')} /></View></View>)
+          : <View style={{ marginTop: 12, alignItems: 'flex-start' }}><Button size="sm" variant="danger" label="Delete my account" onPress={() => setStep('account')} /></View>)}
       </Card>
       {msg ? <Text style={[type.caption, { color: colors.text, marginTop: 12 }]} accessibilityLiveRegion="polite">{msg}</Text> : null}
       <Text style={[type.caption, { marginTop: 12 }]}>FITSMEN is free. There are no ads, no subscriptions and no tracking. The AI coach only receives what it needs to answer you (never your journal).</Text>

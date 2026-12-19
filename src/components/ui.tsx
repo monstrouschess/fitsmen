@@ -131,7 +131,7 @@ export function Group({ children, style }: { children: React.ReactNode; style?: 
   const items = React.Children.toArray(children).filter(Boolean);
   return (
     <View style={[s.group, style]}>
-      {items.map((c, i) => <View key={i} style={i > 0 ? s.divider : undefined}>{c}</View>)}
+      {items.map((c, i) => <React.Fragment key={i}>{i > 0 ? <View style={s.divider} /> : null}{c}</React.Fragment>)}
     </View>
   );
 }
@@ -252,7 +252,7 @@ const s = StyleSheet.create({
   heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 },
   link: { color: colors.purpleBright, fontFamily: font.semibold, fontSize: 14 },
   group: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderStrong, marginLeft: 16 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.borderStrong, marginLeft: 16 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 16, paddingVertical: 10, gap: 12 },
   rowIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center' },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 6, paddingRight: 8 },

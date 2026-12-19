@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, Chip, Field, Pill, PrimaryButton, Screen } from '../components/ui';
+import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { useToday } from '../lib/useToday';
@@ -35,20 +35,20 @@ export default function Journal({ visible, onClose }: { visible: boolean; onClos
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <View style={{ paddingHorizontal: space.md, paddingTop: space.sm }}>
-          <View style={s.row}><Text style={type.display}>Journal</Text><Chip label="Close" onPress={onClose} /></View>
+          <View style={s.row}><Text style={type.display}>Journal</Text><Button size="sm" label="Close" onPress={onClose} /></View>
           <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 12 }}><Chip label={editing ? 'Editing' : 'Write'} on={tab === 'write'} onPress={() => setTab('write')} /><Chip label={`History (${list.length})`} on={tab === 'history'} onPress={() => { setTab('history'); setMsg(''); }} /></View>
         </View>
         <ScrollView contentContainerStyle={{ padding: space.md, paddingTop: 0, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
           {tab === 'write' && (<View>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{(['reflection', 'gratitude', 'note'] as EntryKind[]).map((k) => <Chip key={k} label={KIND_LABEL[k]} on={kind === k} onPress={() => setKind(k)} />)}</View>
-            {prompt && <Card style={{ marginTop: 12 }}><Text style={type.title}>{prompt}</Text>{kind === 'reflection' && !editing && <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Chip label="Another prompt" onPress={() => setPi(pi + 1)} /></View>}</Card>}
+            {prompt && <Card style={{ marginTop: 12 }}><Text style={type.title}>{prompt}</Text>{kind === 'reflection' && !editing && <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Button size="sm" label="Another prompt" onPress={() => setPi(pi + 1)} /></View>}</Card>}
             <TextInput value={text} onChangeText={setText} multiline maxLength={MAX_TEXT} placeholder={kind === 'note' ? 'Write whatever you like…' : 'Write a few lines, as much or as little as you want…'} placeholderTextColor={colors.textDim}
               accessibilityLabel="Journal entry" style={{ marginTop: 12, minHeight: 170, textAlignVertical: 'top', color: colors.text, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 14, fontSize: 16 }} />
             <Text style={[type.caption, { marginTop: 14, marginBottom: 8 }]}>How are you feeling? (optional, you can skip this)</Text>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>{MOODS.map((m) => <Chip key={m.v} label={`${m.emoji} ${m.label}`} on={mood === m.v} onPress={() => setMood(mood === m.v ? undefined : m.v)} />)}</View>
             {msg ? <Text style={[type.caption, { color: colors.text, marginTop: 12 }]} accessibilityLiveRegion="polite">{msg}</Text> : null}
             <View style={{ marginTop: space.md }}><PrimaryButton label={editing ? 'Save changes' : 'Save entry'} onPress={save} /></View>
-            {editing && <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Chip label="Cancel editing" onPress={() => { clear(); setMsg(''); }} /></View>}
+            {editing && <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Button size="sm" label="Cancel editing" onPress={() => { clear(); setMsg(''); }} /></View>}
             <PrivacyCard signedIn={!!session} sync={data.journalSync} setSync={(v) => set({ journalSync: v })} />
           </View>)}
 
@@ -66,7 +66,7 @@ export default function Journal({ visible, onClose }: { visible: boolean; onClos
                   <Pressable key={i} style={s.cell} onPress={() => setSel(sel === d ? null : d)} accessibilityRole="button" accessibilityLabel={`${nice(d)}${has.has(d) ? ', has entries' : ''}`}>
                     <View style={[s.day, has.has(d) && { backgroundColor: colors.purple }, sel === d && { borderWidth: 2, borderColor: colors.text }]}><Text style={{ color: colors.text, fontSize: 12 }}>{Number(d.slice(8))}</Text></View></Pressable>) : <View key={i} style={s.cell} />)}
               </View>
-              {sel && <View style={{ alignItems: 'flex-start' }}><Chip label={`Showing ${nice(sel)}. Show all`} onPress={() => setSel(null)} /></View>}
+              {sel && <View style={{ alignItems: 'flex-start' }}><Button size="sm" label={`Showing ${nice(sel)}. Show all`} onPress={() => setSel(null)} /></View>}
             </Card>
             <View style={{ marginTop: space.md }}>
               {results.length === 0 && <Card><Text style={type.title}>{list.length === 0 ? 'No entries yet' : 'Nothing found'}</Text><Text style={[type.caption, { marginTop: 6 }]}>{list.length === 0 ? 'Your private entries will appear here. There is no right or wrong way to write.' : 'Try different words, or clear the filters.'}</Text></Card>}
@@ -75,8 +75,8 @@ export default function Journal({ visible, onClose }: { visible: boolean; onClos
                   <View style={s.row}><Text style={type.caption}>{nice(e.date)}</Text><View style={{ flexDirection: 'row', gap: 6 }}><Pill label={KIND_LABEL[e.kind]} />{e.mood ? <Pill label={`${MOODS.find((m) => m.v === e.mood)!.emoji} ${moodLabel(e.mood)}`} /> : null}</View></View>
                   {e.prompt ? <Text style={[type.caption, { marginTop: 8, fontStyle: 'italic' }]}>{e.prompt}</Text> : null}
                   {e.text ? <Text style={[type.body, { marginTop: 6 }]}>{e.text}</Text> : null}
-                  {confirm === e.id ? (<View style={{ marginTop: 10 }}><Text style={type.caption}>Delete this entry for good? This cannot be undone.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Chip label="Delete" onPress={() => { journalAction((l) => deleteEntry(l, e.id)); setConfirm(null); }} /><Chip label="Keep it" onPress={() => setConfirm(null)} /></View></View>)
-                    : <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}><Chip label="Edit" onPress={() => startEdit(e)} /><Chip label="Delete" onPress={() => setConfirm(e.id)} /></View>}
+                  {confirm === e.id ? (<View style={{ marginTop: 10 }}><Text style={type.caption}>Delete this entry for good? This cannot be undone.</Text><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button size="sm" variant="danger" label="Delete" onPress={() => { journalAction((l) => deleteEntry(l, e.id)); setConfirm(null); }} /><Button size="sm" label="Keep it" onPress={() => setConfirm(null)} /></View></View>)
+                    : <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}><Button size="sm" label="Edit" onPress={() => startEdit(e)} /><Button size="sm" variant="danger" label="Delete" onPress={() => setConfirm(e.id)} /></View>}
                 </Card>))}
             </View>
             <PrivacyCard signedIn={!!session} sync={data.journalSync} setSync={(v) => set({ journalSync: v })} />

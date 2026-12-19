@@ -2,7 +2,7 @@ import React, { useEffect, useReducer, useRef } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Card, Chip, PrimaryButton, Screen } from '../components/ui';
+import { Card, Chip, PrimaryButton, Screen, Button } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { DURATIONS, PATTERNS, initial, patternOf, phaseAt, reduce, remainingMs, scaleAt, totalMs } from '../lib/breathing';
 
@@ -24,7 +24,7 @@ export default function Breathing({ visible, onClose }: { visible: boolean; onCl
     <Modal visible={visible} animationType="slide" onRequestClose={() => { dispatch({ t: 'stop', now: Date.now() }); onClose(); }}>
       <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 60, flexGrow: 1 }}>
-          <View style={s2.row}><Text style={type.display}>Breathe</Text><Chip label="Close" onPress={onClose} /></View>
+          <View style={s2.row}><Text style={type.display}>Breathe</Text><Button size="sm" label="Close" onPress={onClose} /></View>
 
           {s.status === 'idle' && (<View style={{ marginTop: space.md }}>
             <Text style={type.caption}>A few slow breaths. Breathe comfortably, never strain, and stop whenever you like.</Text>
@@ -43,8 +43,8 @@ export default function Breathing({ visible, onClose }: { visible: boolean; onCl
             <Text style={[type.title, { color: colors.textDim, marginTop: 4 }]}>{s.status === 'paused' ? 'Take your time' : `${ph.secondsLeft}`}</Text>
             <Text style={[type.caption, { marginTop: space.md }]}>{mmss(remainingMs(s))} left · {p.name}</Text>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: space.xl }}>
-              {s.status === 'running' ? <Chip label="Pause" onPress={() => dispatch({ t: 'pause', now: Date.now() })} /> : <Chip label="Resume" onPress={() => dispatch({ t: 'resume', now: Date.now() })} />}
-              <Chip label="Finish now" onPress={() => dispatch({ t: 'stop', now: Date.now() })} />
+              {s.status === 'running' ? <Button size="sm" label="Pause" onPress={() => dispatch({ t: 'pause', now: Date.now() })} /> : <Button size="sm" label="Resume" onPress={() => dispatch({ t: 'resume', now: Date.now() })} />}
+              <Button size="sm" label="Finish now" onPress={() => dispatch({ t: 'stop', now: Date.now() })} />
             </View>
             <Text style={[type.caption, { marginTop: space.lg, textAlign: 'center' }]}>If you feel dizzy or uncomfortable, stop and breathe normally.</Text>
           </View>)}
@@ -53,7 +53,7 @@ export default function Breathing({ visible, onClose }: { visible: boolean; onCl
             <Text style={{ fontSize: 56 }}>🌿</Text>
             <Text style={[type.display, { marginTop: space.md, textAlign: 'center' }]}>{s.status === 'finished' ? 'Well done' : 'That is okay'}</Text>
             <Text style={[type.caption, { textAlign: 'center', marginVertical: space.md }]}>{s.status === 'finished' ? `You breathed slowly for ${s.minutes} minute${s.minutes === 1 ? '' : 's'}. Notice how you feel.` : `You stopped after ${mmss(s.elapsedMs)}. Even a few slow breaths count. Come back any time.`}</Text>
-            <View style={{ width: '100%', gap: 10 }}><PrimaryButton label="Done" onPress={onClose} /><Chip label="Breathe again" onPress={() => dispatch({ t: 'reset' })} /></View>
+            <View style={{ width: '100%', gap: 10 }}><PrimaryButton label="Done" onPress={onClose} /><Button size="sm" label="Breathe again" onPress={() => dispatch({ t: 'reset' })} /></View>
           </View>)}
         </ScrollView>
       </SafeAreaView></Screen>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Screen, Card, PrimaryButton, Field, Chip } from '../components/ui';
+import { Screen, Card, PrimaryButton, Field, Chip, Button } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { supabase } from '../lib/supabase';
 import { useStore } from '../store';
@@ -52,13 +52,13 @@ export default function AuthScreen() {
         {msg ? <Text style={[type.caption, { marginBottom: 12, color: colors.text }]}>{msg}</Text> : null}
         <PrimaryButton label={busy ? 'Please wait…' : { login: 'Log in', signup: 'Sign up', forgot: 'Send reset code', reset: 'Update password' }[mode]} onPress={supabase && !busy ? run : undefined} />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: space.lg }}>
-          {mode !== 'login' && <Chip label="Log in" onPress={() => setMode('login')} />}
-          {mode !== 'signup' && <Chip label="Sign up" onPress={() => setMode('signup')} />}
-          {mode !== 'forgot' && <Chip label="Forgot password" onPress={() => setMode('forgot')} />}
+          {mode !== 'login' && <Button size="sm" label="Log in" onPress={() => setMode('login')} />}
+          {mode !== 'signup' && <Button size="sm" label="Sign up" onPress={() => setMode('signup')} />}
+          {mode !== 'forgot' && <Button size="sm" label="Forgot password" onPress={() => setMode('forgot')} />}
         </View>
         <View style={{ marginTop: space.xl }}>
           <Text style={[type.caption, { marginBottom: 8 }]}>No account yet? You can try the app on this phone only. Your data is kept on the device and is not backed up.</Text>
-          <Chip label="Continue without an account" onPress={() => set({ localOnly: true })} />
+          <Button size="sm" label="Continue without an account" onPress={() => set({ localOnly: true })} />
         </View>
       </ScrollView>
     </SafeAreaView></Screen>

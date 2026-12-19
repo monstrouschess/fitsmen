@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, Pill, Chip } from '../components/ui';
-import { colors, space, type } from '../theme';
+import { Screen, Card, Pill, Button, Group, Row, Meter, Empty, SubHeader, Heading } from '../components/ui';
+import { colors, font, radius, space, type } from '../theme';
 import { useStore, WorkoutRecord } from '../store';
 import HabitsHub from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
@@ -12,13 +12,13 @@ import { ACHIEVEMENTS, bests, dateStr, describeRecord, levelInfo, rankFor, stats
 const L = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const nice = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 
-function Bars({ values, labels, max }: { values: number[]; labels: string[]; max: number }) {
+function Bars({ values, labels, max, highlight }: { values: number[]; labels: string[]; max: number; highlight?: number }) {
   return (
     <View style={s.bars}>{values.map((v, i) => (
-      <View key={i} style={{ alignItems: 'center', flex: 1 }}>
-        <Text style={type.caption}>{v || ''}</Text>
-        <View style={s.track}><View style={[s.fill, { height: `${Math.max(v / Math.max(max, 1), v ? 0.06 : 0.02) * 100}%`, opacity: v ? 1 : 0.2 }]} /></View>
-        <Text style={[type.caption, { marginTop: 6 }]}>{labels[i]}</Text>
+      <View key={i} style={{ alignItems: 'center', flex: 1 }} accessibilityLabel={`${labels[i]}: ${v}`}>
+        <Text style={[type.small, { color: v ? colors.text : 'transparent' }]}>{v || 0}</Text>
+        <View style={s.track}><View style={[s.fill, { height: `${Math.max(v / Math.max(max, 1), v ? 0.08 : 0) * 100}%`, backgroundColor: i === highlight ? colors.purpleBright : colors.purple }]} /></View>
+        <Text style={[type.small, { marginTop: 6 }, i === highlight && { color: colors.text }]}>{labels[i]}</Text>
       </View>))}
     </View>
   );
@@ -26,21 +26,22 @@ function Bars({ values, labels, max }: { values: number[]; labels: string[]; max
 
 function Detail({ r, back }: { r: WorkoutRecord; back: () => void }) {
   return (
-    <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 130 }}>
-      <Chip label="Back to progress" onPress={back} />
-      <Text style={[type.display, { marginTop: space.md }]}>{r.name}</Text>
+    <ScrollView contentContainerStyle={s.page}>
+      <SubHeader onBack={back} backLabel="Progress" title={r.name} />
       <Text style={type.caption}>{nice(r.date)}</Text>
       <View style={{ flexDirection: 'row', gap: 8, marginVertical: space.md, flexWrap: 'wrap' }}>
-        <Pill label={r.status === 'completed' ? 'Completed' : 'Partial'} tone={r.status === 'completed' ? 'success' : 'purple'} />
-        <Pill label={`+${r.xp} XP`} /><Pill label={`${Math.max(1, Math.round(r.durationSec / 60))} min`} />
+        <Pill label={r.status === 'completed' ? 'Completed' : 'Partial'} tone={r.status === 'completed' ? 'success' : 'neutral'} />
+        <Pill label={`+${r.xp} XP`} /><Pill label={`${Math.max(1, Math.round(r.durationSec / 60))} min`} tone="neutral" />
       </View>
       <Text style={type.caption}>{r.setsCompleted} of {r.plannedSets} planned sets done</Text>
-      {r.prs.length > 0 && <Card style={{ marginTop: 10 }}><Text style={type.body}>Personal record on {r.exercises.filter((e) => r.prs.includes(e.id)).map((e) => e.name).join(', ')}</Text></Card>}
-      {r.exercises.map((e) => (
-        <Card key={e.id} style={{ marginTop: 10 }}>
-          <Text style={type.title}>{e.name}</Text>
-          {e.sets.map((x) => <Text key={x.set} style={[type.caption, { marginTop: 4 }]}>Set {x.set}: {x.reps !== undefined ? `${x.reps} reps` : `${x.seconds} seconds`}</Text>)}
-        </Card>))}
+      {r.prs.length > 0 && <Card tone="accent" style={{ marginTop: 12 }}><Text style={type.body}>Personal record on {r.exercises.filter((e) => r.prs.includes(e.id)).map((e) => e.name).join(', ')}</Text></Card>}
+      <Group style={{ marginTop: 12 }}>
+        {r.exercises.map((e) => (
+          <View key={e.id} style={{ padding: 16 }}>
+            <Text style={type.title}>{e.name}</Text>
+            {e.sets.map((x) => <Text key={x.set} style={[type.caption, { marginTop: 4 }]}>Set {x.set}: {x.reps !== undefined ? `${x.reps} reps` : `${x.seconds} seconds`}</Text>)}
+          </View>))}
+      </Group>
     </ScrollView>
   );
 }
@@ -51,6 +52,7 @@ export default function ProgressScreen() {
   const [mo, setMo] = useState(0);
   const [hub, setHub] = useState(false);
   const [tool, setTool] = useState<Tool | null>(null);
+  const [allHistory, setAllHistory] = useState(false);
   const w = data.workouts;
   const rec = w.find((r) => r.id === open);
   if (rec) return <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}><Detail r={rec} back={() => setOpen(null)} /></SafeAreaView></Screen>;
@@ -64,91 +66,122 @@ export default function ProgressScreen() {
   const dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const cells = [...Array((first.getDay() + 6) % 7).fill(null), ...Array.from({ length: dim }, (_, i) => i + 1)];
   const mark = (d: number) => { const k = dateStr(new Date(first.getFullYear(), first.getMonth(), d).getTime()); const rs = w.filter((r) => r.date === k); return rs.some((r) => r.status === 'completed') ? 'done' : rs.length ? 'part' : ''; };
+  const b = xpBreakdown(data);
+  const history = [...w].sort((a, z) => z.startedAt - a.startedAt);
+  const shown = allHistory ? history : history.slice(0, 20);
+  const unlocked = Object.keys(data.achievements).length;
+  const todayIdx = (now.getDay() + 6) % 7;
 
   return (
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
-      <ScrollView contentContainerStyle={{ padding: space.md, paddingBottom: 130 }}>
+      <ScrollView contentContainerStyle={s.page}>
         <Text style={type.display}>Progress</Text>
-        <Card style={{ marginTop: space.lg }}>
-          <Text style={type.title}>Level {lv.level} · {rankFor(lv.level)}</Text>
-          <View style={s.xp}><View style={[s.xpFill, { width: `${lv.pct * 100}%` }]} /></View>
-          <Text style={type.caption}>{lv.into} / {lv.needed} XP to level {lv.level + 1} · {xp} XP total</Text>
-        </Card>
 
-        <Card style={{ marginTop: 12 }}>
-          <Text style={type.title}>Where your XP comes from</Text>
-          {(() => { const b = xpBreakdown(data); return (<View>
-            <View style={s.row}><Text style={[type.body, { marginTop: 6 }]}>Workouts</Text><Text style={[type.body, { marginTop: 6 }]}>{b.workouts} XP</Text></View>
-            <View style={s.row}><Text style={type.body}>Habits</Text><Text style={type.body}>{b.habits} XP</Text></View>
-            <View style={s.row}><Text style={type.body}>Routines</Text><Text style={type.body}>{b.routines} XP</Text></View>
-          </View>); })()}
-          <View style={{ marginTop: 10, alignItems: 'flex-start' }}><View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Chip label="Habit history" onPress={() => setHub(true)} /><Chip label="Personal records" onPress={() => setTool('records')} /></View></View>
-        </Card>
+        <View style={s.levelBlock}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
+            <Text style={s.levelBig}>{lv.level}</Text>
+            <View style={{ paddingBottom: 10, flex: 1 }}>
+              <Text style={type.caption}>Level</Text>
+              <Text style={[type.title, { color: colors.purpleBright }]}>{rankFor(lv.level)}</Text>
+            </View>
+          </View>
+          <Meter value={lv.pct} style={{ marginTop: 6 }} />
+          <Text style={[type.small, { marginTop: 8 }]}>{lv.into} of {lv.needed} XP to level {lv.level + 1}. {xp} XP in total.</Text>
+        </View>
+
+        <Heading title="Where your XP comes from" style={{ marginTop: space.lg }} />
+        <Group>
+          <View style={s.xpRow}><View style={s.icon}><Ionicons name="barbell-outline" size={18} color={colors.purpleBright} /></View><Text style={[type.body, { flex: 1 }]}>Workouts</Text><Text style={type.label}>{b.workouts} XP</Text></View>
+          <View style={s.xpRow}><View style={s.icon}><Ionicons name="checkmark-done-outline" size={18} color={colors.purpleBright} /></View><Text style={[type.body, { flex: 1 }]}>Habits</Text><Text style={type.label}>{b.habits} XP</Text></View>
+          <View style={s.xpRow}><View style={s.icon}><Ionicons name="list-outline" size={18} color={colors.purpleBright} /></View><Text style={[type.body, { flex: 1 }]}>Routines</Text><Text style={type.label}>{b.routines} XP</Text></View>
+          <Row icon="calendar-outline" title="Habit history" onPress={() => setHub(true)} />
+          <Row icon="trophy-outline" title="Personal records" onPress={() => setTool('records')} />
+        </Group>
 
         {w.length === 0 ? (
-          <Card style={{ marginTop: 12 }}>
-            <Text style={type.title}>No workouts yet</Text>
-            <Text style={[type.caption, { marginTop: 6 }]}>Finish a session in the Train tab and your history, weekly activity, records and XP will appear here. Rest days and breaks never count against you.</Text>
-          </Card>
-        ) : (<View>
-          <Card style={{ marginTop: 12 }}>
-            <Text style={type.title}>This week</Text>
-            <Bars values={week.map((d) => d.sets)} labels={L} max={Math.max(...week.map((d) => d.sets))} />
-            <Text style={type.caption}>Sets completed per day · {week.reduce((a, d) => a + d.workouts, 0)} workout{week.reduce((a, d) => a + d.workouts, 0) === 1 ? '' : 's'} this week</Text>
-          </Card>
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-            {[[st.completed, 'Completed'], [st.sets, 'Sets'], [st.minutes, 'Minutes'], [st.weeksTrained, 'Weeks']].map(([n, l]) => (
-              <Card key={l as string} style={{ flex: 1, alignItems: 'center', paddingHorizontal: 6 }}><Text style={type.title}>{n}</Text><Text style={type.caption}>{l}</Text></Card>))}
+          <View style={{ marginTop: space.lg }}>
+            <Empty icon="stats-chart-outline" title="No workouts yet" body="Finish a session in the Train tab and your history, weekly activity, records and XP will appear here. Rest days and breaks never count against you." />
           </View>
-          <Card style={{ marginTop: 12 }}>
-            <Text style={type.title}>Consistency, last 8 weeks</Text>
-            <Bars values={weeks.map((x) => x.count)} labels={weeks.map((x) => x.start.slice(5).replace('-', '/'))} max={Math.max(...weeks.map((x) => x.count))} />
+        ) : (<View>
+          <View style={s.stats}>
+            {[[st.completed, 'completed'], [st.sets, 'sets'], [st.minutes, 'minutes'], [st.weeksTrained, 'weeks active']].map(([n, l], i) => (
+              <View key={l as string} style={[{ flex: 1 }, i > 0 && { borderLeftWidth: 1, borderLeftColor: colors.border, paddingLeft: 12 }]}>
+                <Text style={type.number}>{n}</Text><Text style={type.small}>{l}</Text>
+              </View>))}
+          </View>
+
+          <Heading title="This week" style={{ marginTop: space.lg }} />
+          <Card>
+            <Bars values={week.map((d) => d.sets)} labels={L} max={Math.max(...week.map((d) => d.sets))} highlight={todayIdx} />
+            <Text style={type.caption}>Sets completed per day. {week.reduce((a, d) => a + d.workouts, 0)} workout{week.reduce((a, d) => a + d.workouts, 0) === 1 ? '' : 's'} this week.</Text>
+          </Card>
+
+          <Heading title="Last 8 weeks" style={{ marginTop: space.lg }} />
+          <Card>
+            <Bars values={weeks.map((x) => x.count)} labels={weeks.map((x) => x.start.slice(5).replace('-', '/'))} max={Math.max(...weeks.map((x) => x.count))} highlight={7} />
             <Text style={type.caption}>Completed workouts per week. Quiet weeks are normal.</Text>
           </Card>
-          <Card style={{ marginTop: 12 }}>
-            <View style={s.row}><Pressable onPress={() => setMo(mo - 1)} accessibilityLabel="Previous month" hitSlop={10}><Ionicons name="chevron-back" size={22} color={colors.text} /></Pressable>
+
+          <Card style={{ marginTop: space.lg }}>
+            <View style={s.monthRow}>
+              <Pressable onPress={() => setMo(mo - 1)} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={10} style={s.monthBtn}><Ionicons name="chevron-back" size={20} color={colors.text} /></Pressable>
               <Text style={type.title}>{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
-              <Pressable onPress={() => mo < 0 && setMo(mo + 1)} accessibilityLabel="Next month" hitSlop={10}><Ionicons name="chevron-forward" size={22} color={mo < 0 ? colors.text : colors.border} /></Pressable></View>
-            <View style={s.grid}>{L.map((x, i) => <Text key={i} style={[s.cell, type.caption]}>{x}</Text>)}{cells.map((d, i) => { const m = d ? mark(d) : '';
-              return <View key={i} style={s.cell}>{d ? <View style={[s.day, m === 'done' && { backgroundColor: colors.purple }, m === 'part' && { borderWidth: 1, borderColor: colors.purple }]}><Text style={{ color: colors.text, fontSize: 12 }}>{d}</Text></View> : null}</View>; })}</View>
-            <Text style={type.caption}>Filled = completed workout · outlined = partial</Text>
+              <Pressable onPress={() => mo < 0 && setMo(mo + 1)} disabled={mo >= 0} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={10} style={[s.monthBtn, mo >= 0 && { opacity: 0.3 }]}><Ionicons name="chevron-forward" size={20} color={colors.text} /></Pressable>
+            </View>
+            <View style={s.grid}>{L.map((x, i) => <Text key={i} style={[s.cell, type.small]}>{x}</Text>)}{cells.map((d, i) => { const m = d ? mark(d) : '';
+              return <View key={i} style={s.cell}>{d ? <View style={[s.day, m === 'done' && { backgroundColor: colors.purple }, m === 'part' && { borderWidth: 1.5, borderColor: colors.purple }]}><Text style={{ color: m ? colors.text : colors.textDim, fontSize: 13, fontFamily: font.medium }}>{d}</Text></View> : null}</View>; })}</View>
+            <View style={{ flexDirection: 'row', gap: 16 }}>
+              <View style={s.legend}><View style={[s.legendDot, { backgroundColor: colors.purple }]} /><Text style={type.small}>Completed</Text></View>
+              <View style={s.legend}><View style={[s.legendDot, { borderWidth: 1.5, borderColor: colors.purple }]} /><Text style={type.small}>Partial</Text></View>
+            </View>
           </Card>
-          {pbs.length > 0 && <Card style={{ marginTop: 12 }}>
-            <Text style={type.title}>Best recorded set</Text>
-            {pbs.map((b) => <View key={b.id} style={[s.row, { marginTop: 8 }]}><Text style={type.body}>{b.name}</Text><Text style={type.caption}>{b.value} {b.unit} · {nice(b.date)}</Text></View>)}
-          </Card>}
+
+          {pbs.length > 0 && <>
+            <Heading title="Best recorded set" style={{ marginTop: space.lg }} />
+            <Group>{pbs.map((p) => <Row key={p.id} title={p.name} subtitle={nice(p.date)} value={`${p.value} ${p.unit}`} />)}</Group>
+          </>}
         </View>)}
 
-        <Text style={[type.title, { marginTop: space.lg, marginBottom: 8 }]}>Achievements ({Object.keys(data.achievements).length} of {ACHIEVEMENTS.length})</Text>
-        {ACHIEVEMENTS.map((a) => { const got = data.achievements[a.id]; return (
-          <Card key={a.id} style={{ marginBottom: 8, flexDirection: 'row', gap: 12, alignItems: 'center', opacity: got ? 1 : 0.5, borderColor: got ? colors.purple + '88' : colors.border }}>
-            <Ionicons name={(got ? a.icon : 'lock-closed') as any} size={24} color={got ? colors.purple : colors.textDim} />
-            <View style={{ flex: 1 }}><Text style={type.body}>{a.name}</Text><Text style={type.caption}>{got ? `Unlocked ${nice(got)}` : a.desc}</Text></View>
-          </Card>); })}
+        <Heading title={`Achievements, ${unlocked} of ${ACHIEVEMENTS.length}`} style={{ marginTop: space.lg }} />
+        <View style={s.badges}>
+          {ACHIEVEMENTS.map((a) => { const got = data.achievements[a.id]; return (
+            <View key={a.id} style={[s.badge, got && { borderColor: 'rgba(139,92,246,0.45)' }]} accessibilityLabel={`${a.name}, ${got ? 'unlocked' : 'locked'}. ${a.desc}`}>
+              <View style={[s.badgeIcon, got && { backgroundColor: colors.purpleSoft }]}><Ionicons name={(got ? a.icon : 'lock-closed-outline') as any} size={20} color={got ? colors.purpleBright : colors.textFaint} /></View>
+              <Text style={[type.label, { marginTop: 8 }, !got && { color: colors.textDim }]} numberOfLines={2}>{a.name}</Text>
+              <Text style={[type.small, { marginTop: 2 }]} numberOfLines={3}>{got ? `Unlocked ${nice(got)}` : a.desc}</Text>
+            </View>); })}
+        </View>
 
         {w.length > 0 && <View>
-          <Text style={[type.title, { marginTop: space.lg, marginBottom: 8 }]}>Workout history</Text>
-          {[...w].sort((a, b) => b.startedAt - a.startedAt).map((r) => (
-            <Pressable key={r.id} onPress={() => setOpen(r.id)} accessibilityRole="button" accessibilityLabel={`Open ${r.name}, ${nice(r.date)}`}>
-              <Card style={{ marginBottom: 8 }}>
-                <View style={s.row}><Text style={type.title}>{r.name}</Text><Pill label={`+${r.xp} XP`} /></View>
-                <Text style={type.caption}>{nice(r.date)} · {r.status === 'completed' ? 'Completed' : 'Partial'} · {r.setsCompleted} sets</Text>
-                <Text style={[type.caption, { marginTop: 4 }]} numberOfLines={2}>{describeRecord(r)}</Text>
-              </Card>
-            </Pressable>))}
+          <Heading title="Workout history" style={{ marginTop: space.lg }} />
+          <Group>
+            {shown.map((r) => (
+              <Row key={r.id} title={r.name} subtitle={`${nice(r.date)}, ${r.status === 'completed' ? 'completed' : 'partial'}, ${r.setsCompleted} sets`} value={`+${r.xp} XP`} onPress={() => setOpen(r.id)} />))}
+          </Group>
+          {history.length > 20 && !allHistory && <Button label={`Show all ${history.length} workouts`} size="sm" variant="ghost" onPress={() => setAllHistory(true)} style={{ marginTop: 8 }} />}
         </View>}
       </ScrollView>
     </SafeAreaView><HabitsHub visible={hub} initialTab="history" onClose={() => setHub(false)} /><ToolsHost tool={tool} onClose={() => setTool(null)} /></Screen>
   );
 }
 const s = StyleSheet.create({
-  bars: { flexDirection: 'row', height: 130, marginVertical: 12, gap: 4 },
-  track: { width: 24, flex: 1, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.06)', justifyContent: 'flex-end', overflow: 'hidden', marginTop: 2 },
-  fill: { backgroundColor: colors.purple, borderRadius: 8 },
-  xp: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: 12, overflow: 'hidden' },
-  xpFill: { height: 8, backgroundColor: colors.purple },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginVertical: 10 },
+  page: { paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl },
+  levelBlock: { marginTop: space.md },
+  levelBig: { fontFamily: font.display, fontSize: 88, lineHeight: 92, color: colors.text, fontVariant: ['tabular-nums'] },
+  xpRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56 },
+  icon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center' },
+  stats: { flexDirection: 'row', marginTop: space.lg, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
+  bars: { flexDirection: 'row', height: 140, marginBottom: 12, gap: 6 },
+  track: { width: '70%', maxWidth: 26, flex: 1, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.05)', justifyContent: 'flex-end', overflow: 'hidden', marginTop: 4 },
+  fill: { borderRadius: 6 },
+  monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  monthBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginVertical: 12 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', paddingVertical: 3, textAlign: 'center' },
-  day: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  day: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  badge: { width: '31.4%', padding: 12, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  badgeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.04)' },
 });

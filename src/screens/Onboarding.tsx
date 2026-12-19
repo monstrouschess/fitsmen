@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Screen, Card, PrimaryButton, Field, Chip } from '../components/ui';
+import { Screen, Card, PrimaryButton, Field, Chip, Button } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { Data, Programme, useStore } from '../store';
 import { userApproval } from '../lib/programmeGuard';
@@ -105,7 +105,7 @@ export default function Onboarding() {
 
         {err ? <Text style={{ color: colors.warning, marginTop: 12 }}>{err}</Text> : null}
         {step < 7 && <View style={{ marginTop: space.lg }}><PrimaryButton label="Continue" onPress={next} /></View>}
-        {step > 0 && <View style={{ marginTop: 14, alignItems: 'flex-start' }}><Chip label="Back" onPress={() => setStep(step - 1)} /></View>}
+        {step > 0 && <View style={{ marginTop: 14, alignItems: 'flex-start' }}><Button size="sm" label="Back" onPress={() => setStep(step - 1)} /></View>}
       </ScrollView>
     </SafeAreaView></Screen>
   );

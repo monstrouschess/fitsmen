@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Linking } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { Card, Chip, Field, PrimaryButton, Pill } from '../components/ui';
+import { Card, Chip, Field, PrimaryButton, Pill, Button } from '../components/ui';
 import { colors, space, type } from '../theme';
 import { useStore } from '../store';
 import { useReminders } from '../store/reminders';
@@ -27,8 +27,8 @@ export default function FocusSettings() {
         <Pill label={perm === 'granted' ? 'Allowed' : perm === 'denied' ? 'Blocked in phone settings' : perm === 'undetermined' ? 'Not asked yet' : 'Checking…'} tone={perm === 'granted' ? 'success' : 'warning'} />
         <Text style={[type.caption, { marginTop: 8 }]}>FITSMEN sends a notification at each workout time. Tapping it opens the full-screen reminder. Your phone decides whether a notification can wake the screen.</Text>
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-          {perm !== 'granted' && <Chip label={perm === 'denied' ? 'Open phone settings' : 'Allow notifications'} onPress={async () => { if (perm === 'denied') Linking.openSettings(); else { setMsg(await scheduleFromData(data, true)); check(); } }} />}
-          <Chip label="Preview reminder screen" onPress={() => openReminder(idx >= 0 ? idx : 0, true)} />
+          {perm !== 'granted' && <Button size="sm" label={perm === 'denied' ? 'Open phone settings' : 'Allow notifications'} onPress={async () => { if (perm === 'denied') Linking.openSettings(); else { setMsg(await scheduleFromData(data, true)); check(); } }} />}
+          <Button size="sm" label="Preview reminder screen" onPress={() => openReminder(idx >= 0 ? idx : 0, true)} />
         </View>
         {msg ? <Text style={[type.caption, { marginTop: 8 }]}>{msg}</Text> : null}
       </Card>
@@ -49,7 +49,7 @@ export default function FocusSettings() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {apps.map((a) => <Chip key={a.id} label={`${a.on ? '✓ ' : ''}${a.name}`} on={a.on} onPress={() => upd(apps.map((x) => (x.id === a.id ? { ...x, on: !x.on } : x)))} />)}
       </View>
-      {apps.some((a) => a.custom) && <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{apps.filter((a) => a.custom).map((a) => <Chip key={a.id} label={`Remove ${a.name}`} onPress={() => upd(apps.filter((x) => x.id !== a.id))} />)}</View>}
+      {apps.some((a) => a.custom) && <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{apps.filter((a) => a.custom).map((a) => <Button size="sm" variant="danger" key={a.id} label={`Remove ${a.name}`} onPress={() => upd(apps.filter((x) => x.id !== a.id))} />)}</View>}
       <Text style={[type.caption, { marginTop: 10 }]}>Add other apps by their Android package name (for example com.reddit.frontpage).</Text>
       <View style={{ marginTop: 10 }}>
         <Field label="Add another app (name)" value={name} onChangeText={setName} maxLength={30} />
@@ -58,7 +58,7 @@ export default function FocusSettings() {
       </View>
 
       {flow.snooze && <Card style={{ marginTop: space.lg }}><Text style={type.body}>A snooze is running.</Text>
-        <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Chip label="Cancel snooze and release lock" onPress={() => act({ t: 'cancelAll' })} /></View></Card>}
+        <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Button size="sm" label="Cancel snooze and release lock" onPress={() => act({ t: 'cancelAll' })} /></View></Card>}
     </View>
   );
 }

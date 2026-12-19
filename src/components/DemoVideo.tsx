@@ -3,7 +3,7 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'rea
 import { useEvent } from 'expo';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
-import { Chip } from './ui';
+import { Chip, Button } from './ui';
 import { colors, radius, type } from '../theme';
 import { POSTERS, VIDEOS } from '../data/videos';
 
@@ -40,7 +40,7 @@ function Inner({ id, source, note, retry }: { id: string; source: number; note: 
           <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: 'rgba(8,5,13,0.92)' }]}>
             <Ionicons name="alert-circle-outline" size={34} color={colors.warning} />
             <Text style={[type.body, { marginVertical: 8 }]}>The video could not be loaded.</Text>
-            <Chip label="Try again" onPress={retry} />
+            <Button size="sm" label="Try again" onPress={retry} />
           </View>
         )}
       </View>
