@@ -19,7 +19,7 @@ function Glow() {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => { const l = Animated.loop(Animated.sequence([Animated.timing(a, { toValue: 1, duration: 2600, useNativeDriver: true }), Animated.timing(a, { toValue: 0, duration: 2600, useNativeDriver: true })])); l.start(); return () => l.stop(); }, [a]);
   return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) }]}>
-    <LinearGradient colors={['rgba(124,58,237,0.75)', 'rgba(76,29,149,0.35)', 'transparent']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.7 }} style={StyleSheet.absoluteFill} /></Animated.View>;
+    <LinearGradient colors={['rgba(91,61,245,0.14)', 'rgba(91,61,245,0.04)', 'transparent']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 0.7 }} style={StyleSheet.absoluteFill} /></Animated.View>;
 }
 const Ghost = ({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) => (
   <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[s.ghost, danger && { borderColor: colors.warning + '88' }]}><Text style={[type.title, { fontSize: 16 }]}>{label}</Text></Pressable>
@@ -93,5 +93,5 @@ const s = StyleSheet.create({
   center: { alignItems: 'center' },
   actions: { width: '100%', gap: 12, marginTop: space.xl },
   card: { marginTop: 10, width: '100%' },
-  ghost: { alignItems: 'center', paddingVertical: 16, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: 'rgba(255,255,255,0.05)' },
+  ghost: { alignItems: 'center', paddingVertical: 16, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
 });

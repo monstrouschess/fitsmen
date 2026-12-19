@@ -1,17 +1,14 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ViewStyle, Pressable, TextInput, TextInputProps, ActivityIndicator, BackHandler, StyleProp } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, radius, space, type } from '../theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-/** Page background: black, with one soft violet glow at the top edge. */
+/** Page background: the quiet canvas. (`glow` is accepted for old call sites and ignored.) */
 export function Screen({ children, glow = true }: { children: React.ReactNode; glow?: boolean }) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      {glow && <LinearGradient pointerEvents="none" colors={[colors.purpleGlow, 'rgba(109,64,230,0.06)', 'transparent']} locations={[0, 0.45, 1]}
-        style={s.glow} start={{ x: 0.2, y: 0 }} end={{ x: 0.5, y: 1 }} />}
       {children}
     </View>
   );
@@ -51,7 +48,7 @@ export function useModalBack(handler: () => void, enabled: boolean) {
 }
 
 type Tone = 'default' | 'accent' | 'warning' | 'success' | 'danger';
-const toneBorder: Record<Tone, string> = { default: colors.border, accent: 'rgba(139,92,246,0.45)', warning: 'rgba(245,165,36,0.45)', success: 'rgba(52,211,153,0.4)', danger: 'rgba(248,113,113,0.45)' };
+const toneBorder: Record<Tone, string> = { default: colors.border, accent: 'rgba(91,61,245,0.3)', warning: 'rgba(143,82,8,0.3)', success: 'rgba(10,115,64,0.28)', danger: 'rgba(180,35,24,0.3)' };
 
 export function Card({ children, style, tone = 'default' }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; tone?: Tone }) {
   return <View style={[s.card, { borderColor: toneBorder[tone] }, style]}>{children}</View>;
@@ -71,7 +68,7 @@ export function Notice({ text, tone = 'warning', icon, children }: { text: strin
 export function Pill({ label, tone = 'purple' }: { label: string; tone?: 'purple' | 'success' | 'warning' | 'neutral' }) {
   const c = tone === 'success' ? colors.success : tone === 'warning' ? colors.warning : tone === 'neutral' ? colors.textDim : colors.purpleBright;
   return (
-    <View style={[s.pill, { backgroundColor: tone === 'neutral' ? 'rgba(255,255,255,0.06)' : c + '1F' }]}>
+    <View style={[s.pill, { backgroundColor: tone === 'neutral' ? 'rgba(12,12,20,0.06)' : c + '14' }]}>
       <Text style={{ color: c, fontSize: 12, fontFamily: font.semibold, lineHeight: 16 }}>{label}</Text>
     </View>
   );
@@ -105,16 +102,16 @@ export function Button({ label, onPress, variant = 'secondary', size = 'md', ico
   const { press, busy } = useGuardedPress(onPress);
   const off = disabled || !onPress;
   const spin = loading || busy;
-  const fg = variant === 'primary' ? '#FFFFFF' : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.purpleBright : colors.text;
-  const bg = variant === 'primary' ? colors.purpleFill : variant === 'danger' ? 'rgba(248,113,113,0.1)' : variant === 'ghost' ? 'transparent' : colors.surfaceHigh;
+  const fg = variant === 'primary' ? colors.onInk : variant === 'danger' ? colors.danger : variant === 'ghost' ? colors.purpleBright : colors.text;
+  const bg = variant === 'primary' ? colors.ink : variant === 'danger' ? 'rgba(180,35,24,0.07)' : variant === 'ghost' ? 'transparent' : colors.surface;
   const h = size === 'sm' ? 44 : 54;
   return (
     <Pressable onPress={off || spin ? undefined : press} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off, busy: spin }}
       style={({ pressed }) => [
         { height: h, borderRadius: radius.pill, backgroundColor: bg, paddingHorizontal: size === 'sm' ? 16 : 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, alignSelf: full === false ? 'flex-start' : full ? 'stretch' : size === 'sm' ? 'flex-start' : 'stretch' },
-        variant === 'secondary' && { borderWidth: 1, borderColor: colors.border },
+        variant === 'secondary' && { borderWidth: 1, borderColor: colors.borderStrong },
         variant === 'ghost' && { paddingHorizontal: 4 },
-        off && { opacity: 0.4 },
+        off && { opacity: 0.35 },
         pressed && !off && { opacity: 0.8, transform: [{ scale: 0.985 }] },
         style,
       ]}>
@@ -133,8 +130,8 @@ export function IconButton({ icon, label, onPress, size = 44, tone = 'default' }
   const { press } = useGuardedPress(onPress);
   return (
     <Pressable onPress={press} accessibilityRole="button" accessibilityLabel={label} hitSlop={6}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'accent' ? colors.purpleFill : colors.surfaceHigh, borderWidth: tone === 'accent' ? 0 : 1, borderColor: colors.border }, pressed && { opacity: 0.75 }]}>
-      <Ionicons name={icon} size={Math.round(size * 0.45)} color={colors.text} />
+      style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'accent' ? colors.ink : colors.surface, borderWidth: tone === 'accent' ? 0 : 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.75 }]}>
+      <Ionicons name={icon} size={Math.round(size * 0.45)} color={tone === 'accent' ? colors.onInk : colors.text} />
     </Pressable>
   );
 }
@@ -181,7 +178,7 @@ export function Row({ icon, title, subtitle, value, onPress, chevron, danger, ri
 export function Meter({ value, tone = 'accent', height = 6, style }: { value: number; tone?: 'accent' | 'success'; height?: number; style?: StyleProp<ViewStyle> }) {
   const pct = Math.max(0, Math.min(1, value || 0));
   return (
-    <View style={[{ height, borderRadius: height / 2, backgroundColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' }, style]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}>
+    <View style={[{ height, borderRadius: height / 2, backgroundColor: 'rgba(12,12,20,0.08)', overflow: 'hidden' }, style]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}>
       <View style={{ width: `${pct * 100}%`, height, borderRadius: height / 2, backgroundColor: tone === 'success' ? colors.success : colors.purple }} />
     </View>
   );
@@ -234,7 +231,7 @@ export function avatarIcon(v: string): IconName | null {
 export function Avatar({ value, name, size = 48, ring }: { value: string; name?: string; size?: number; ring?: string }) {
   const icon = avatarIcon(value);
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.surfaceHigh, borderWidth: ring ? Math.max(2, size / 28) : 1, borderColor: ring ?? colors.border, alignItems: 'center', justifyContent: 'center' }}
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.surfaceHigh, borderWidth: ring ? Math.max(2, size / 28) : 1, borderColor: ring ?? colors.borderStrong, alignItems: 'center', justifyContent: 'center' }}
       accessibilityLabel="Your avatar">
       {icon ? <Ionicons name={icon} size={size * 0.46} color={colors.text} /> : <Text style={{ fontFamily: font.display, fontSize: size * 0.44, color: colors.text }}>{(name || '?').slice(0, 1).toUpperCase()}</Text>}
     </View>
@@ -250,7 +247,7 @@ export function Field(p: TextInputProps & { label: string; error?: string; hint?
       <Text style={[type.label, { color: colors.textDim, marginBottom: 6 }]}>{label}</Text>
       <TextInput placeholderTextColor={colors.textFaint} accessibilityLabel={label} selectionColor={colors.purple} {...rest}
         onFocus={(e) => { setFocus(true); rest.onFocus?.(e); }} onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }}
-        style={[s.input, rest.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 14 }, focus && { borderColor: colors.purple }, !!error && { borderColor: colors.danger }, style]} />
+        style={[s.input, rest.multiline && { minHeight: 96, textAlignVertical: 'top', paddingTop: 14 }, focus && { borderColor: colors.ink }, !!error && { borderColor: colors.danger }, style]} />
       {error ? <Text style={[type.small, { color: colors.danger, marginTop: 6 }]}>{error}</Text> : hint ? <Text style={[type.small, { marginTop: 6 }]}>{hint}</Text> : null}
     </View>
   );
@@ -277,14 +274,13 @@ export function Chip({ label, on, onPress, disabled, icon }: { label: string; on
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on, disabled }}
       style={({ pressed }) => [s.chip, on && s.chipOn, disabled && { opacity: 0.35 }, pressed && { opacity: 0.8 }]}>
-      {on ? <Ionicons name="checkmark" size={15} color={colors.text} /> : icon ? <Ionicons name={icon} size={15} color={colors.textDim} /> : null}
-      <Text style={{ color: on ? colors.text : colors.textDim, fontFamily: font.medium, fontSize: 14, lineHeight: 19 }}>{label}</Text>
+      {on ? <Ionicons name="checkmark" size={15} color={colors.onInk} /> : icon ? <Ionicons name={icon} size={15} color={colors.textDim} /> : null}
+      <Text style={{ color: on ? colors.onInk : colors.text, fontFamily: font.medium, fontSize: 14, lineHeight: 19 }}>{label}</Text>
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 360 },
   card: { backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.lg, padding: space.md },
   notice: { flexDirection: 'row', gap: 10, backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.md, padding: 14 },
   pill: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start' },
@@ -297,10 +293,10 @@ const s = StyleSheet.create({
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 6, paddingRight: 8 },
   empty: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.lg, alignItems: 'flex-start' },
   emptyIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center' },
-  input: { color: colors.text, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, fontFamily: font.regular },
-  seg: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, padding: 4 },
+  input: { color: colors.text, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, fontFamily: font.regular },
+  seg: { flexDirection: 'row', backgroundColor: colors.surfaceHigh, borderRadius: radius.pill, padding: 4 },
   segItem: { flex: 1, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  segOn: { backgroundColor: colors.surfaceHigher },
+  segOn: { backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 44, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  chipOn: { borderColor: colors.purple, backgroundColor: colors.purpleSoft },
+  chipOn: { borderColor: colors.ink, backgroundColor: colors.ink },
 });

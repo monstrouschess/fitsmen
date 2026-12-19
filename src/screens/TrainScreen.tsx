@@ -15,6 +15,7 @@ import { loadCameraCounter } from '../lib/loadCamera';
 import { isCameraExercise } from '../lib/repCounter';
 import ExerciseDetail from './ExerciseDetail';
 import ExerciseLibrary from './ExerciseLibrary';
+import { setWorkoutFocus } from '../lib/workoutFocus';
 
 type Phase = 'idle' | 'work' | 'rest' | 'done';
 
@@ -89,6 +90,8 @@ export default function TrainScreen() {
   useEffect(() => { if (!flow.startRequested) return; if (phase === 'idle' && list.length) start(); act({ t: 'consumeStart' }); }, [flow.startRequested]);
 
   const inWorkout = phase === 'work' || phase === 'rest';
+  useEffect(() => { setWorkoutFocus(inWorkout); }, [inWorkout]);
+  useEffect(() => () => setWorkoutFocus(false), []);   // never leave the tab bar hidden
   // Android Back during a workout asks first instead of dropping the session.
   useHardwareBack(() => { if (run.current.logs.length) { stopTimer(); setConfirmEnd(true); } else leave(); }, inWorkout && !confirmEnd && guideId === null && !camOpen);
 
@@ -148,7 +151,7 @@ export default function TrainScreen() {
     return (
       <Screen><SafeAreaView style={{ flex: 1 }}><ScrollView contentContainerStyle={[s.page, { paddingTop: 56 }]}>
         <Animated.View style={{ transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }], opacity: pop.interpolate({ inputRange: [0, 1], outputRange: [full ? 0 : 1, 1] }) }}>
-          <View style={[s.doneIcon, { backgroundColor: full ? 'rgba(52,211,153,0.14)' : colors.purpleSoft }]}>
+          <View style={[s.doneIcon, { backgroundColor: full ? 'rgba(10,115,64,0.1)' : colors.purpleSoft }]}>
             <Ionicons name={full ? 'checkmark' : 'bookmark'} size={44} color={full ? colors.success : colors.purpleBright} />
           </View>
         </Animated.View>
@@ -246,15 +249,15 @@ const s = StyleSheet.create({
   page: { paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl },
   headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   exRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 64, paddingVertical: 10 },
-  exIndex: { width: 22, fontFamily: font.displayMedium, fontSize: 20, color: colors.textFaint },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.border },
+  exIndex: { width: 22, fontFamily: font.displayMedium, fontSize: 17, color: colors.textFaint, fontVariant: ['tabular-nums'] },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   segments: { flexDirection: 'row', gap: 4, marginTop: space.md },
-  segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.1)' },
+  segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
   center: { alignItems: 'center', marginTop: space.lg, marginBottom: space.lg },
-  big: { fontFamily: font.display, fontSize: 132, lineHeight: 140, color: colors.text, fontVariant: ['tabular-nums'] },
+  big: { fontFamily: font.display, fontSize: 128, lineHeight: 136, letterSpacing: -5, color: colors.text, fontVariant: ['tabular-nums'] },
   doneIcon: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },
   doneStats: { flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: space.lg, paddingVertical: space.md, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
   statDivider: { width: 1, height: 30, backgroundColor: colors.borderStrong },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.surfaceHigh, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, paddingBottom: space.xl, borderWidth: 1, borderColor: colors.border },
+  overlay: { flex: 1, backgroundColor: 'rgba(12,12,20,0.45)', justifyContent: 'flex-end' },
+  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, paddingBottom: space.xl, borderWidth: 1, borderColor: colors.border },
 });

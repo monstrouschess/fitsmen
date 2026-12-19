@@ -24,8 +24,7 @@
     "preview:web:friends": "cross-env FITSMEN_WEB_PREVIEW=1 FITSMEN_PREVIEW_FRIENDS=1 EXPO_NO_WEB_SETUP=1 expo start --web"
   },
   "dependencies": {
-    "@expo-google-fonts/barlow": "^0.4.1",
-    "@expo-google-fonts/barlow-condensed": "^0.4.1",
+    "@expo-google-fonts/geist": "^0.4.2",
     "@expo/vector-icons": "^15.0.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-ml-kit/text-recognition": "^2.0.0",

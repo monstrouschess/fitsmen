@@ -4,8 +4,8 @@
     "slug": "fitsmen",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#000000",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F4F4F6",
     "scheme": "fitsmen",
     "platforms": [
       "android"
@@ -61,7 +61,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 180,
           "resizeMode": "contain",
-          "backgroundColor": "#000000"
+          "backgroundColor": "#F4F4F6"
         }
       ]
     ],

@@ -67,6 +67,6 @@ export default function AuthScreen() {
   );
 }
 const s = StyleSheet.create({
-  wordmark: { fontFamily: font.display, fontSize: 30, letterSpacing: 2, color: colors.text },
+  wordmark: { fontFamily: font.display, fontSize: 22, letterSpacing: 3, color: colors.text },
   local: { marginTop: space.xl, paddingTop: space.lg, borderTopWidth: 1, borderTopColor: colors.border },
 });

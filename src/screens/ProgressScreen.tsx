@@ -145,7 +145,7 @@ export default function ProgressScreen() {
         <Heading title={`Achievements, ${unlocked} of ${ACHIEVEMENTS.length}`} style={{ marginTop: space.lg }} />
         <View style={s.badges}>
           {ACHIEVEMENTS.map((a) => { const got = data.achievements[a.id]; return (
-            <View key={a.id} style={[s.badge, got && { borderColor: 'rgba(139,92,246,0.45)' }]} accessibilityLabel={`${a.name}, ${got ? 'unlocked' : 'locked'}. ${a.desc}`}>
+            <View key={a.id} style={[s.badge, got && { borderColor: 'rgba(91,61,245,0.35)' }]} accessibilityLabel={`${a.name}, ${got ? 'unlocked' : 'locked'}. ${a.desc}`}>
               <View style={[s.badgeIcon, got && { backgroundColor: colors.purpleSoft }]}><Ionicons name={(got ? a.icon : 'lock-closed-outline') as any} size={20} color={got ? colors.purpleBright : colors.textFaint} /></View>
               <Text style={[type.label, { marginTop: 8 }, !got && { color: colors.textDim }]} numberOfLines={2}>{a.name}</Text>
               <Text style={[type.small, { marginTop: 2 }]} numberOfLines={3}>{got ? `Unlocked ${nice(got)}` : a.desc}</Text>
@@ -167,12 +167,12 @@ export default function ProgressScreen() {
 const s = StyleSheet.create({
   page: { paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl },
   levelBlock: { marginTop: space.md },
-  levelBig: { fontFamily: font.display, fontSize: 88, lineHeight: 92, color: colors.text, fontVariant: ['tabular-nums'] },
+  levelBig: { fontFamily: font.display, fontSize: 84, lineHeight: 88, letterSpacing: -4, color: colors.text, fontVariant: ['tabular-nums'] },
   xpRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56 },
   icon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center' },
   stats: { flexDirection: 'row', marginTop: space.lg, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
   bars: { flexDirection: 'row', height: 140, marginBottom: 12, gap: 6 },
-  track: { width: '70%', maxWidth: 26, flex: 1, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.05)', justifyContent: 'flex-end', overflow: 'hidden', marginTop: 4 },
+  track: { width: '70%', maxWidth: 26, flex: 1, borderRadius: 6, backgroundColor: 'rgba(12,12,20,0.05)', justifyContent: 'flex-end', overflow: 'hidden', marginTop: 4 },
   fill: { borderRadius: 6 },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   monthBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
@@ -183,5 +183,5 @@ const s = StyleSheet.create({
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   badge: { width: '31.4%', padding: 12, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  badgeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.04)' },
+  badgeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
 });

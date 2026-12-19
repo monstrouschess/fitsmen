@@ -284,7 +284,7 @@ function HistoryTab({ today, jump }: { today: string; jump: (d: string) => void 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 8 },
-  track: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: 10, overflow: 'hidden' },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.borderStrong, marginVertical: 10, overflow: 'hidden' },
   fill: { height: 8, backgroundColor: colors.purple },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginVertical: 10 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', paddingVertical: 3, textAlign: 'center' },

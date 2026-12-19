@@ -117,7 +117,7 @@ export default function CameraCounter(p: Props) {
 }
 const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  panel: { backgroundColor: 'rgba(10,7,16,0.88)', borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: 'rgba(139,92,246,0.4)' },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  panel: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: colors.borderStrong },
   big: { fontSize: 64, fontWeight: '700', color: colors.text },
 });

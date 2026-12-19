@@ -9,6 +9,7 @@ import CoachScreen from '../screens/CoachScreen';
 import ProgressScreen from '../screens/ProgressScreen';
 import TrainScreen from '../screens/TrainScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import { useWorkoutFocus } from '../lib/workoutFocus';
 
 const Tab = createBottomTabNavigator();
 const icons: Record<string, [string, string]> = {
@@ -19,17 +20,18 @@ const icons: Record<string, [string, string]> = {
 /** Flush bottom bar that sits above the Android gesture/nav area (never covers content). */
 export default function Tabs() {
   const insets = useSafeAreaInsets();
+  const focus = useWorkoutFocus();
   return (
     <Tab.Navigator screenOptions={({ route }) => ({
       headerShown: false,
       tabBarHideOnKeyboard: true,
       tabBarActiveTintColor: colors.text,
       tabBarInactiveTintColor: colors.textFaint,
-      tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11, marginTop: 2 },
-      tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border, borderTopWidth: 1, height: 70 + insets.bottom, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10), elevation: 0 },
+      tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 11, marginTop: 2 },
+      tabBarStyle: focus ? { display: 'none' } : { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: 1, height: 70 + insets.bottom, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10), elevation: 0 },
       tabBarIcon: ({ focused, color }) => (
-        <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.purpleSoft : 'transparent' }}>
-          <Ionicons name={(focused ? icons[route.name][0] : icons[route.name][1]) as any} size={21} color={focused ? colors.purpleBright : color} />
+        <View style={{ width: 56, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name={(focused ? icons[route.name][0] : icons[route.name][1]) as any} size={22} color={color} />
         </View>
       ),
     })}>

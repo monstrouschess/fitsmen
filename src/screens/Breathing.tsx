@@ -37,7 +37,7 @@ export default function Breathing({ visible, onClose }: { visible: boolean; onCl
 
           {live && (<View style={{ alignItems: 'center', marginTop: space.lg }}>
             <View style={{ height: 270, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`${ph.phase === 'inhale' ? 'Breathe in' : 'Breathe out'}, ${ph.secondsLeft} seconds`}>
-              <LinearGradient colors={['rgba(139,92,246,0.55)', 'rgba(76,29,149,0.25)']} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: 'rgba(139,92,246,0.6)' }} />
+              <LinearGradient colors={['rgba(91,61,245,0.22)', 'rgba(91,61,245,0.07)']} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: 'rgba(91,61,245,0.35)' }} />
             </View>
             <Text style={[type.display, { marginTop: space.md }]}>{s.status === 'paused' ? 'Paused' : ph.phase === 'inhale' ? 'Breathe in' : 'Breathe out'}</Text>
             <Text style={[type.title, { color: colors.textDim, marginTop: 4 }]}>{s.status === 'paused' ? 'Take your time' : `${ph.secondsLeft}`}</Text>

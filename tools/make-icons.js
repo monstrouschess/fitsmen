@@ -48,7 +48,7 @@ function markDist(x, y) {
 /* ---------- layers ---------- */
 const VIOLET = [109, 64, 230], BRIGHT = [185, 162, 255], WHITE = [245, 244, 248];
 
-function draw(file, { glow, mark, scale = 1, monochrome = false, transparent = false }) {
+function draw(file, { glow, mark, scale = 1, monochrome = false, transparent = false, ink = false }) {
   const buf = Buffer.alloc(S * S * 4);
   const px = 1000 / (S * 0.55 * scale);           // letter-box units per pixel
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
@@ -65,9 +65,9 @@ function draw(file, { glow, mark, scale = 1, monochrome = false, transparent = f
       const cov = 1 - smooth(-px, px, d);          // anti-aliased coverage
       if (cov > 0) {
         const t = clamp((y + 280) / 560, 0, 1);    // top white, bottom a touch of lilac
-        const mr = monochrome ? 255 : WHITE[0] + (BRIGHT[0] - WHITE[0]) * t * 0.6;
-        const mg = monochrome ? 255 : WHITE[1] + (BRIGHT[1] - WHITE[1]) * t * 0.6;
-        const mb = monochrome ? 255 : WHITE[2] + (BRIGHT[2] - WHITE[2]) * t * 0.6;
+        const mr = ink ? 11 : monochrome ? 255 : WHITE[0] + (BRIGHT[0] - WHITE[0]) * t * 0.6;
+        const mg = ink ? 11 : monochrome ? 255 : WHITE[1] + (BRIGHT[1] - WHITE[1]) * t * 0.6;
+        const mb = ink ? 15 : monochrome ? 255 : WHITE[2] + (BRIGHT[2] - WHITE[2]) * t * 0.6;
         if (transparent && !glow) { r = mr; g = mg; b = mb; a = cov; }
         else { r = r + (mr - r) * cov; g = g + (mg - g) * cov; b = b + (mb - b) * cov; }
       }
@@ -84,4 +84,4 @@ draw('icon.png', { glow: true, mark: true, scale: 1.35 });                      
 draw('adaptive-background.png', { glow: true, mark: false });                             // glow only
 draw('adaptive-foreground.png', { glow: false, mark: true, scale: 1.25, transparent: true }); // fits inside the 66% safe zone
 draw('adaptive-monochrome.png', { glow: false, mark: true, scale: 1.25, transparent: true, monochrome: true });
-draw('splash-icon.png', { glow: false, mark: true, scale: 1.1, transparent: true });
+draw('splash-icon.png', { glow: false, mark: true, scale: 1.1, transparent: true, ink: true });   // black mark on the light canvas

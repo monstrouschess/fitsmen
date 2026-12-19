@@ -133,7 +133,7 @@ export default function CoachScreen() {
             )}
             {messages.map((m) => (
               <View key={m.id}>
-                <View style={[s.bubble, m.role === 'user' ? s.user : s.coach]}><Text style={type.body}>{m.text}</Text>
+                <View style={[s.bubble, m.role === 'user' ? s.user : s.coach]}><Text style={[type.body, m.role === 'user' && { color: colors.onInk }]}>{m.text}</Text>
                   {m.role === 'coach' && voice.enabled && speechAvailable() && (
                     <Pressable onPress={() => { if (speakingId === m.id) { stopSpeaking(); setSpeakingId(null); } else { setSpeakingId(m.id); if (!speak(m.text, voice, data.coach, () => setSpeakingId(null))) setSpeakingId(null); } }} accessibilityRole="button" accessibilityLabel={speakingId === m.id ? 'Stop speaking' : 'Read this aloud'} hitSlop={8} style={{ marginTop: 8, alignSelf: 'flex-start' }}>
                       <Ionicons name={speakingId === m.id ? 'stop-circle-outline' : 'volume-high-outline'} size={22} color={colors.textDim} /></Pressable>)}
@@ -177,7 +177,7 @@ export default function CoachScreen() {
           <TextInput value={input} onChangeText={setInput} editable={connected && !busy} placeholder={connected ? 'Message your coach' : 'Coach not connected'} placeholderTextColor={colors.textFaint}
             style={s.input} multiline maxLength={1000} onSubmitEditing={() => send(input)} accessibilityLabel="Message the coach" selectionColor={colors.purple} />
           <Pressable onPress={() => send(input)} disabled={!connected || busy || !input.trim()} accessibilityRole="button" accessibilityLabel="Send"
-            style={[s.send, (!connected || busy || !input.trim()) && { opacity: 0.35 }]}><Ionicons name="arrow-up" size={20} color="#fff" /></Pressable>
+            style={[s.send, (!connected || busy || !input.trim()) && { opacity: 0.35 }]}><Ionicons name="arrow-up" size={20} color={colors.onInk} /></Pressable>
         </View>}
       </KeyboardAvoidingView>
     </SafeAreaView></Screen>
@@ -189,10 +189,10 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.md },
   dot: { width: 7, height: 7, borderRadius: 4 },
   bubble: { paddingHorizontal: 14, paddingVertical: 11, borderRadius: 20, marginBottom: 10, maxWidth: '86%' },
-  user: { alignSelf: 'flex-end', backgroundColor: colors.purpleDeep, borderBottomRightRadius: 6 },
-  coach: { alignSelf: 'flex-start', backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 6 },
+  user: { alignSelf: 'flex-end', backgroundColor: colors.ink, borderBottomRightRadius: 6 },
+  coach: { alignSelf: 'flex-start', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 6 },
   change: { marginTop: 10, borderLeftWidth: 2, borderLeftColor: colors.purple, paddingLeft: 10 },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
-  input: { flex: 1, maxHeight: 120, color: colors.text, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, fontFamily: font.regular },
-  send: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.purpleFill, alignItems: 'center', justifyContent: 'center' },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface },
+  input: { flex: 1, maxHeight: 120, color: colors.text, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 22, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, fontSize: 16, fontFamily: font.regular },
+  send: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
 });

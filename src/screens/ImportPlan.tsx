@@ -112,5 +112,5 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
 }
 const s = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  item: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, marginBottom: 10, backgroundColor: 'rgba(255,255,255,0.03)' },
+  item: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 12, marginBottom: 10, backgroundColor: colors.surfaceHigh },
 });

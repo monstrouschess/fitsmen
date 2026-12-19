@@ -51,7 +51,7 @@ export default function Onboarding() {
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingTop: space.md }}>
         {step > 0 ? <IconButton icon="chevron-back" label="Back to the previous step" size={40} onPress={() => { setErr(''); setStep(step - 1); }} /> : <View style={{ width: 40, height: 40 }} />}
         <View style={{ flex: 1, flexDirection: 'row', gap: 4 }}>
-          {TITLES.map((_, i) => <View key={i} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: i < step ? colors.purple : i === step ? colors.purpleBright : 'rgba(255,255,255,0.1)' }} />)}
+          {TITLES.map((_, i) => <View key={i} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: i < step ? colors.purple : i === step ? colors.purpleBright : colors.borderStrong }} />)}
         </View>
         <Text style={[type.small, { width: 40, textAlign: 'right' }]}>{step + 1}/{TITLES.length}</Text>
       </View>
