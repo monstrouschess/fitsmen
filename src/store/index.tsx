@@ -10,6 +10,7 @@ import { Daily, Out, emptyDaily, dailyAchievements, ymd } from '../lib/daily';
 import type { Entry, JOut } from '../lib/journal';
 import { VoiceSettings, defaultVoice } from '../lib/voice';
 import { cloudPayload } from '../lib/privacy';
+import type { Meal, MealOut } from '../lib/meals';
 import { AppState } from 'react-native';
 import { emptyMeta, stamp, syncOnce, syncStatus, type SyncMeta, type SyncResult } from '../lib/sync';
 
@@ -22,7 +23,7 @@ export type WorkoutRecord = WorkoutDraft & { date: string; durationSec: number; 
 export type SaveResult = { record: WorkoutRecord; levelBefore: number; levelAfter: number; newAchievements: string[] };
 export type LockApp = { id: string; name: string; on: boolean; custom?: boolean; pkg?: string };
 export type Data = {
-  daily: Daily; journal: Entry[]; journalSync: boolean; cloudSync: boolean; voice: VoiceSettings;
+  daily: Daily; journal: Entry[]; meals: Meal[]; journalSync: boolean; cloudSync: boolean; voice: VoiceSettings;
   focus: { enabled: boolean; apps: LockApp[] };
   workouts: WorkoutRecord[]; achievements: Record<string, string>;
   onboarded: boolean; localOnly: boolean; username: string; avatar: string; border: number; coach: number;
@@ -32,7 +33,7 @@ export type Data = {
   reminders: (string | null)[]; programme: Programme | null; programmeBackup: Programme | null;
 };
 export const empty: Data = {
-  daily: emptyDaily, journal: [], journalSync: true, cloudSync: true, voice: defaultVoice,
+  daily: emptyDaily, journal: [], meals: [], journalSync: true, cloudSync: true, voice: defaultVoice,
   focus: { enabled: false, apps: [
     { id: 'instagram', name: 'Instagram', on: true, pkg: 'com.instagram.android' }, { id: 'tiktok', name: 'TikTok', on: true, pkg: 'com.zhiliaoapp.musically' },
     { id: 'snapchat', name: 'Snapchat', on: true, pkg: 'com.snapchat.android' }, { id: 'youtube', name: 'YouTube', on: true, pkg: 'com.google.android.youtube' } ] },
@@ -43,7 +44,7 @@ export const empty: Data = {
 };
 const KEY = 'fitsmen:v1';
 const META_KEY = 'fitsmen:sync-meta';
-type Ctx = { data: Data; set: (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => void; activateProgramme: (p: Programme, a?: Approval) => Activation; restoreProgramme: (a?: Approval) => Activation; ready: boolean; session: Session | null; signOut: () => Promise<void>; today: () => Exercise[] | null; todayPlan: () => { index: number; title: string } | null; completeWorkout: (d: WorkoutDraft) => SaveResult | null; dailyAction: (fn: (d: Daily) => Out) => Out & { levelUp?: { from: number; to: number } }; journalAction: (fn: (l: Entry[]) => JOut) => JOut; resetAll: () => void; cloud: string };
+type Ctx = { data: Data; set: (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => void; activateProgramme: (p: Programme, a?: Approval) => Activation; restoreProgramme: (a?: Approval) => Activation; ready: boolean; session: Session | null; signOut: () => Promise<void>; today: () => Exercise[] | null; todayPlan: () => { index: number; title: string } | null; completeWorkout: (d: WorkoutDraft) => SaveResult | null; dailyAction: (fn: (d: Daily) => Out) => Out & { levelUp?: { from: number; to: number } }; journalAction: (fn: (l: Entry[]) => JOut) => JOut; mealAction: (fn: (l: Meal[]) => MealOut) => MealOut; resetAll: () => void; cloud: string };
 const C = createContext<Ctx>(null as unknown as Ctx);
 export const useStore = () => useContext(C);
 
@@ -122,6 +123,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [session?.user.id]);
 
   const journalAction = (fn: (l: Entry[]) => JOut): JOut => { const cur = dataRef.current; const r = fn(cur.journal ?? []); if (!r.ok) return r; const next = { ...cur, journal: r.entries }; dataRef.current = next; setData(next); return r; };
+  const mealAction = (fn: (l: Meal[]) => MealOut): MealOut => { const cur = dataRef.current; const r = fn(cur.meals ?? []); if (!r.ok) return r; const next = { ...cur, meals: r.meals }; dataRef.current = next; setData(next); return r; };
   const resetAll = () => { metaRef.current = emptyMeta(); prevRef.current = empty; dataRef.current = empty; setData(empty); };
   const set = (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => setData((d) => ({ ...d, ...stripProgramme(p) }));   // can never change the programme
   const activateProgramme = (p: Programme, a?: Approval): Activation => { const r = applyActivation(dataRef.current, p, a); if (r.ok) { dataRef.current = r.data; setData(r.data); } return r; };
@@ -151,5 +153,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dataRef.current = next; setData(next);
     return { ...r, levelUp: to > from ? { from, to } : undefined };
   };
-  return <C.Provider value={{ data, set, journalAction, resetAll, activateProgramme, restoreProgramme, ready, session, signOut, today, todayPlan, completeWorkout, dailyAction, cloud }}>{children}</C.Provider>;
+  return <C.Provider value={{ data, set, journalAction, mealAction, resetAll, activateProgramme, restoreProgramme, ready, session, signOut, today, todayPlan, completeWorkout, dailyAction, cloud }}>{children}</C.Provider>;
 }

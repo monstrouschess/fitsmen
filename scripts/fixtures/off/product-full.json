@@ -1,0 +1,37 @@
+{
+  "status": 1,
+  "status_verbose": "product found",
+  "product": {
+    "code": "4006381333931",
+    "product_name": "Oat bar",
+    "product_name_en": "Oat & honey bar",
+    "brands": "ExampleCo, Other Brand",
+    "quantity": "4 x 45 g",
+    "serving_size": "45 g",
+    "nutriments": {
+      "energy-kcal_100g": 420,
+      "energy-kj_100g": 1757,
+      "proteins_100g": 8.5,
+      "carbohydrates_100g": 58,
+      "sugars_100g": 21,
+      "fat_100g": 16,
+      "saturated-fat_100g": 4.2,
+      "fiber_100g": 6.1,
+      "salt_100g": 0.3,
+      "energy-kcal_serving": 189,
+      "proteins_serving": 3.8,
+      "carbohydrates_serving": 26.1,
+      "fat_serving": 7.2
+    },
+    "allergens_tags": [
+      "en:gluten",
+      "en:oats",
+      "en:milk"
+    ],
+    "traces_tags": [
+      "en:nuts"
+    ],
+    "ingredients_text_en": "Oats (52%), honey (14%), vegetable oils (sunflower, rapeseed), milk powder, salt.",
+    "image_front_small_url": "https://images.openfoodfacts.org/x.jpg"
+  }
+}

@@ -17,6 +17,7 @@ import { isUserOwned, userApproval } from '../lib/programmeGuard';
 import type { Programme } from '../store';
 import app from '../../app.json';
 import FriendsHub from './Friends';
+import NutritionHub from './Nutrition';
 
 const borders = [
   { name: 'Plain', color: colors.borderStrong, level: 1 }, { name: 'Violet', color: colors.purple, level: 1 },
@@ -41,6 +42,7 @@ export default function ProfileScreen() {
   const [tool, setTool] = useState<Tool | null>(null);
   const [name, setName] = useState(data.username);
   const [friendsOpen, setFriendsOpen] = useState(false);
+  const [foodOpen, setFoodOpen] = useState(false);
   const tryActivate = (p: Programme, confirmed = false) => { const r = activateProgramme(p, userApproval(confirmed)); if (r.ok) { setPending(null); setSub('main'); scheduleFromData(r.data, false); } else if (r.error === 'confirm_replace_required') setPending(p); else setNote('That plan could not be activated.'); };
   const lv = levelInfo(xpTotal(data)).level;
   const go = (x: Sub) => { setNote(''); setSub(x); };
@@ -154,6 +156,7 @@ export default function ProfileScreen() {
         <Group>
           <Row icon="book-outline" title="Journal" subtitle="Private. Never sent to the coach." onPress={() => setTool('journal')} />
           <Row icon="leaf-outline" title="Breathing" onPress={() => setTool('breathing')} />
+          <Row icon="nutrition-outline" title="Food and nutrition" subtitle="Learn, look up foods, optional meal notes" onPress={() => setFoodOpen(true)} />
           <Row icon="trophy-outline" title="Personal records" onPress={() => setTool('records')} />
         </Group>
 
@@ -181,6 +184,7 @@ export default function ProfileScreen() {
       </ScrollView>
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
       <FriendsHub visible={friendsOpen} onClose={() => setFriendsOpen(false)} />
+      <NutritionHub visible={foodOpen} onClose={() => setFoodOpen(false)} />
     </SafeAreaView></Screen>
   );
 }

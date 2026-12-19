@@ -14,6 +14,7 @@ import HabitsHub, { Check, type HubTab } from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
 import { latestRecords, fmtValue } from '../lib/records';
 import FriendsHub, { ChallengeCard } from './Friends';
+import NutritionHub from './Nutrition';
 import { readCache, type Challenge } from '../lib/friendsApi';
 import { useInvite } from '../lib/inviteLink';
 
@@ -35,6 +36,7 @@ function nextReminder(reminders: (string | null)[]): string | null {
 export default function HomeScreen() {
   const { data, today, todayPlan, dailyAction, session } = useStore();
   const [friendsOpen, setFriendsOpen] = useState(false);
+  const [foodOpen, setFoodOpen] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [invite, clearInvite] = useInvite();
   useEffect(() => { if (invite) setFriendsOpen(true); }, [invite]);
@@ -108,7 +110,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={s.tools}>
-            {([['sparkles', 'Coach', () => nav.navigate('Coach')], ['book-outline', 'Journal', () => setTool('journal')], ['leaf-outline', 'Breathe', () => setTool('breathing')], ['people-outline', 'Friends', () => setFriendsOpen(true)]] as const).map(([icon, label, go]) => (
+            {([['sparkles', 'Coach', () => nav.navigate('Coach')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => setFoodOpen(true)], ['leaf-outline', 'Breathe', () => setTool('breathing')], ['people-outline', 'Friends', () => setFriendsOpen(true)]] as const).map(([icon, label, go]) => (
               <Pressable key={label} onPress={go} style={({ pressed }) => [s.tool, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button" accessibilityLabel={label === 'Coach' ? 'Ask your AI coach' : label}>
                 <Ionicons name={icon as any} size={20} color={colors.purpleBright} />
                 <Text style={[type.small, { color: colors.text, marginTop: 6 }]}>{label}</Text>
@@ -183,6 +185,7 @@ export default function HomeScreen() {
       </SafeAreaView>
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
       <HabitsHub visible={hub !== null} initialTab={hub ?? 'today'} onClose={() => setHub(null)} />
+      <NutritionHub visible={foodOpen} onClose={() => setFoodOpen(false)} />
       <FriendsHub visible={friendsOpen} invite={invite} onClose={() => { setFriendsOpen(false); clearInvite(); }} />
     </Screen>
   );
@@ -197,7 +200,7 @@ const s = StyleSheet.create({
   todayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 24 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: space.md, marginBottom: space.md },
   metaDivider: { width: 1, height: 28, backgroundColor: colors.borderStrong },
-  tools: { flexDirection: 'row', gap: 10, marginTop: space.md },
+  tools: { flexDirection: 'row', gap: 8, marginTop: space.md },
   tool: { flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   hrow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 52 },
   week: { flexDirection: 'row', justifyContent: 'space-between' },

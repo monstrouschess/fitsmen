@@ -1,0 +1,39 @@
+// Optional meal notes: what you ate, nothing more. No totals, no targets, no scores. Stored on the phone and synced
+// with the rest of the profile (deletions are remembered so another phone cannot bring a deleted meal back).
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'other';
+export type MealFood = { name: string; code?: string; amount?: string };
+export type Meal = { id: string; date: string; slot: MealSlot; foods: MealFood[]; note: string; createdAt: number; updatedAt: number };
+export const SLOT_LABEL: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', other: 'Other' };
+export const MAX_FOODS = 20, MAX_NOTE = 1000, MAX_NAME = 80;
+export type MealErr = 'empty' | 'bad_date' | 'bad_slot' | 'too_many' | 'too_long' | 'not_found';
+export type MealOut = { ok: true; meals: Meal[]; id: string } | { ok: false; error: MealErr };
+export const MEAL_ERROR: Record<MealErr, string> = {
+  empty: 'Add a food or write a note.', bad_date: 'That date is not valid.', bad_slot: 'Pick a meal.', too_many: `Up to ${MAX_FOODS} foods per meal.`,
+  too_long: 'That is a bit long. Keep it shorter.', not_found: 'That meal no longer exists.',
+};
+const dateOk = (d: string) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false; const [y, m, day] = d.split('-').map(Number); const dt = new Date(y, m - 1, day, 12); return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === day; };
+export type MealDraft = { id?: string; date: string; slot: MealSlot; foods: MealFood[]; note: string };
+
+export function saveMeal(list: Meal[], d: MealDraft, now: number, idGen: () => string = () => Math.random().toString(36).slice(2, 10) + now.toString(36)): MealOut {
+  if (!dateOk(d.date)) return { ok: false, error: 'bad_date' };
+  if (!(d.slot in SLOT_LABEL)) return { ok: false, error: 'bad_slot' };
+  const foods = (d.foods ?? []).map((f) => ({ name: (f.name ?? '').trim(), ...(f.code ? { code: String(f.code).replace(/\D/g, '').slice(0, 14) } : {}), ...(f.amount?.trim() ? { amount: f.amount.trim().slice(0, 30) } : {}) })).filter((f) => f.name);
+  const note = (d.note ?? '').trim();
+  if (!foods.length && !note) return { ok: false, error: 'empty' };
+  if (foods.length > MAX_FOODS) return { ok: false, error: 'too_many' };
+  if (note.length > MAX_NOTE || foods.some((f) => f.name.length > MAX_NAME)) return { ok: false, error: 'too_long' };
+  if (d.id) {
+    const cur = list.find((m) => m.id === d.id); if (!cur) return { ok: false, error: 'not_found' };
+    return { ok: true, id: cur.id, meals: list.map((m) => (m.id === cur.id ? { ...m, date: d.date, slot: d.slot, foods, note, updatedAt: now } : m)) };
+  }
+  const id = idGen();
+  return { ok: true, id, meals: [...list, { id, date: d.date, slot: d.slot, foods, note, createdAt: now, updatedAt: now }] };
+}
+export const deleteMeal = (list: Meal[], id: string): MealOut => (list.some((m) => m.id === id) ? { ok: true, id, meals: list.filter((m) => m.id !== id) } : { ok: false, error: 'not_found' });
+const ORDER: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack', 'other'];
+/** Days newest first, meals in a natural order within each day. */
+export function mealsByDay(list: Meal[]): { date: string; meals: Meal[] }[] {
+  const m = new Map<string, Meal[]>();
+  for (const x of list) m.set(x.date, [...(m.get(x.date) ?? []), x]);
+  return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([date, meals]) => ({ date, meals: meals.sort((a, b) => ORDER.indexOf(a.slot) - ORDER.indexOf(b.slot) || a.createdAt - b.createdAt) }));
+}

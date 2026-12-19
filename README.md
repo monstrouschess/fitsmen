@@ -141,6 +141,12 @@ Friends needs the Supabase setup above, including migration `0002_social.sql`. N
 - Honest limits: shared numbers are computed on your phone and sent by the app, so a modified app could send made-up numbers. The server caps them to sensible ranges. Reports are stored in the `reports` table for whoever runs the Supabase project to read; there is no moderation dashboard.
 - Design preview with demo friends (no server): `npm run preview:web:friends`.
 
+## Food and nutrition
+- **Learn:** protein, carbohydrates, fats, fibre, hydration. Education only: no targets, no "good" or "bad" foods, no diets (checked by tests).
+- **Look up:** search Open Food Facts by name, scan a barcode (camera, full build only) or type the digits. Values show only when the product lists them; anything missing says "Not listed", and kcal worked out from kJ is labelled. Ingredients, allergens and "may contain" are shown when available. Needs internet; nothing about you is sent.
+- **My meals:** optional notes of what you ate. No counting, no totals. Stored on the phone and in your own cloud copy if sync is on; deletable.
+- **Not included:** recognising food from a photo. Doing it well needs a paid service, so the app says so instead.
+
 ## Known limits
 - Never tested with a real AI key or on a phone yet. Please test and report what looks wrong.
 - Rate limiting (20 messages per 10 minutes per user) is per server instance, so it is a safety net, not exact.
