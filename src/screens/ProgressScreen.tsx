@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, Pill, Button, Group, Row, Meter, Empty, SubHeader, Heading, RankCard, RankBadge } from '../components/ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TIERS, xpForLevel } from '../lib/ranks';
+import { LADDER } from '../lib/progress';
 import { colors, font, game, radius, space, type } from '../theme';
 import { useStore, WorkoutRecord } from '../store';
 import HabitsHub from './HabitsHub';
@@ -52,9 +53,9 @@ function Detail({ r, back }: { r: WorkoutRecord; back: () => void }) {
 function TierLadder({ level }: { level: number }) {
   return (
     <View style={s.ladder} accessibilityLabel="Rank tiers">
-      {TIERS.map((t) => { const reached = level >= t.from; return (
-        <View key={t.tier} style={{ alignItems: 'center', opacity: reached ? 1 : 0.35, width: 44 }} accessibilityLabel={`${t.tier}, ${t.rank}, from level ${t.from}, ${reached ? 'reached' : `${xpForLevel(t.from)} XP`}`}>
-          <RankBadge level={t.from} size={34} />
+      {TIERS.map((t) => { const reached = level - 1 >= t.fromRank; return (
+        <View key={t.tier} style={{ alignItems: 'center', opacity: reached ? 1 : 0.35, width: 40 }} accessibilityLabel={`${t.tier} tier, from rank ${t.fromRank} ${LADDER[t.fromRank]}, ${reached ? 'reached' : `at ${xpForLevel(t.fromRank + 1)} XP`}`}>
+          <RankBadge level={t.fromRank + 1} size={32} />
           <Text style={[type.small, { marginTop: 2, fontSize: 11 }]} numberOfLines={1}>{t.tier}</Text>
         </View>); })}
     </View>

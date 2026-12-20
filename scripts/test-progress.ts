@@ -14,7 +14,7 @@ const save = (d: any, w: any) => applyWorkout(d, w);
 
 // Empty states
 const e0: any = { ...empty };
-ok('empty: zero XP, level 1, rank Couch Gremlin', totalXp(e0.workouts) === 0 && levelInfo(0).level === 1 && rankFor(1) === 'Couch Gremlin');
+ok('empty: zero XP, level 1, rank 0 Dog', totalXp(e0.workouts) === 0 && levelInfo(0).level === 1 && rankFor(1) === 'Dog');
 ok('empty: stats are all zero, no records or bests', JSON.stringify(stats([])) === JSON.stringify({ completed: 0, partial: 0, sets: 0, minutes: 0, weeksTrained: 0, xp: 0 }) && bests([]).length === 0);
 ok('empty: weekly bars all zero', weekActivity([], '2026-01-05').every((d) => d.sets === 0) && weeklyCounts([], '2026-01-07').every((w) => w.count === 0));
 ok('empty: no achievements', evaluateAchievements([], e0).length === 0);
@@ -35,7 +35,7 @@ ok('partial workout does not unlock First Workout', Object.keys(save(e0, draft('
 // Levels
 ok('level thresholds: 0->1, 100->2, 250->3, 450->4', levelInfo(99).level === 1 && levelInfo(100).level === 2 && levelInfo(249).level === 2 && levelInfo(250).level === 3 && levelInfo(450).level === 4);
 ok('level progress bar values', levelInfo(175).into === 75 && levelInfo(175).needed === 150 && Math.abs(levelInfo(175).pct - 0.5) < 1e-9);
-ok('rank names progress with level', rankFor(3) === 'Gym Rookie' && rankFor(20) === 'Final Boss');
+ok('rank names progress with level, 0 to 20, Dog to GOAT', rankFor(3) === 'Rabbit' && rankFor(20) === 'Titan' && rankFor(21) === 'GOAT' && rankFor(99) === 'GOAT');
 const r2 = save(r1.data, draft('w-2', at(2026, 1, 6)))!;
 ok('level-up reported (70 XP -> 140 XP crosses level 2)', r2.result.levelBefore === 1 && r2.result.levelAfter === 2);
 

@@ -8,8 +8,11 @@ export function levelInfo(xp: number) {
   while (xp >= floor + need(level)) { floor += need(level); level++; }
   return { level, into: xp - floor, needed: need(level), pct: (xp - floor) / need(level) };
 }
-const RANKS: [number, string][] = [[1, 'Couch Gremlin'], [3, 'Gym Rookie'], [5, 'Rep Goblin'], [8, 'Iron Enjoyer'], [12, 'Gym Menace'], [16, 'Certified Unit'], [20, 'Final Boss']];
-export const rankFor = (level: number) => [...RANKS].reverse().find((r) => level >= r[0])![1];
+/** 21 ranks, numbered 0 to 20: one per level until level 21, after which you stay GOAT. Ranks never go down. */
+export const LADDER = ['Dog', 'Alley Cat', 'Rabbit', 'Fox', 'Wolf Pup', 'Wolf', 'Boar', 'Panther', 'Bull', 'Rhino', 'Bear', 'Gorilla', 'Tiger', 'Lion', 'Mammoth', 'Kraken', 'Griffin', 'Phoenix', 'Dragon', 'Titan', 'GOAT'];
+export const MAX_RANK = LADDER.length - 1;
+export const rankNumber = (level: number) => Math.max(0, Math.min(MAX_RANK, Math.floor(level) - 1));
+export const rankFor = (level: number) => LADDER[rankNumber(level)];
 export const totalXp = (w: WorkoutRecord[]) => w.reduce((a, r) => a + r.xp, 0); // workout XP only
 /** All XP: workouts plus habits and routines. Kept as separate sources so history can tell them apart. */
 export const xpTotal = (d: { workouts: WorkoutRecord[]; daily?: Data['daily'] }) => totalXp(d.workouts) + habitXp(d.daily);

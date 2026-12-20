@@ -1,30 +1,33 @@
 // Ranks, tiers and leaderboards. Pure logic (tested with tsx).
 // Ranks only ever go up: XP is never removed, so resting or a quiet week never costs anyone a rank.
-import { levelInfo, rankFor } from './progress';
+import { levelInfo, rankFor, rankNumber, LADDER, MAX_RANK } from './progress';
 
-export type Tier = { rank: string; tier: string; from: number; colors: [string, string]; ink: string; icon: string; onTier: string };
-/** One tier per rank. `colors` paint badges and bars on dark cards; `ink` is the readable text shade on dark. */
+export type Tier = { tier: string; fromRank: number; colors: [string, string]; ink: string; icon: string; onTier: string };
+/** Ranks are grouped into colour tiers. `colors` paint badges and bars on dark cards; `ink` is the readable text shade on dark. */
 export const TIERS: Tier[] = [
-  { rank: 'Couch Gremlin', tier: 'Iron', from: 1, colors: ['#6B7280', '#9AA1AC'], ink: '#9AA1AC', icon: 'shield-outline', onTier: '#0B0B0F' },
-  { rank: 'Gym Rookie', tier: 'Bronze', from: 3, colors: ['#9A5A2B', '#D08A4E'], ink: '#D08A4E', icon: 'shield-half', onTier: '#FFFFFF' },
-  { rank: 'Rep Goblin', tier: 'Silver', from: 5, colors: ['#7D8899', '#B9C3D1'], ink: '#B9C3D1', icon: 'shield', onTier: '#0B0B0F' },
-  { rank: 'Iron Enjoyer', tier: 'Gold', from: 8, colors: ['#C98A12', '#F2B93B'], ink: '#F2B93B', icon: 'medal', onTier: '#0B0B0F' },
-  { rank: 'Gym Menace', tier: 'Platinum', from: 12, colors: ['#159C86', '#3CCFB4'], ink: '#3CCFB4', icon: 'diamond-outline', onTier: '#0B0B0F' },
-  { rank: 'Certified Unit', tier: 'Diamond', from: 16, colors: ['#2F6FE0', '#5B9BFF'], ink: '#5B9BFF', icon: 'diamond', onTier: '#FFFFFF' },
-  { rank: 'Final Boss', tier: 'Legend', from: 20, colors: ['#7C3AED', '#EC4899'], ink: '#B58CFF', icon: 'flame', onTier: '#FFFFFF' },
+  { tier: 'Iron', fromRank: 0, colors: ['#6B7280', '#9AA1AC'], ink: '#9AA1AC', icon: 'shield-outline', onTier: '#0B0B0F' },
+  { tier: 'Bronze', fromRank: 3, colors: ['#9A5A2B', '#D08A4E'], ink: '#D08A4E', icon: 'shield-half', onTier: '#FFFFFF' },
+  { tier: 'Silver', fromRank: 6, colors: ['#7D8899', '#B9C3D1'], ink: '#B9C3D1', icon: 'shield', onTier: '#0B0B0F' },
+  { tier: 'Gold', fromRank: 9, colors: ['#C98A12', '#F2B93B'], ink: '#F2B93B', icon: 'medal', onTier: '#0B0B0F' },
+  { tier: 'Platinum', fromRank: 12, colors: ['#159C86', '#3CCFB4'], ink: '#3CCFB4', icon: 'diamond-outline', onTier: '#0B0B0F' },
+  { tier: 'Diamond', fromRank: 15, colors: ['#2F6FE0', '#5B9BFF'], ink: '#5B9BFF', icon: 'diamond', onTier: '#FFFFFF' },
+  { tier: 'Legend', fromRank: 18, colors: ['#7C3AED', '#C084FC'], ink: '#C9A8FF', icon: 'flame', onTier: '#FFFFFF' },
+  { tier: 'GOAT', fromRank: 20, colors: ['#F59E0B', '#EC4899'], ink: '#FFC857', icon: 'trophy', onTier: '#FFFFFF' },
 ];
-export const tierFor = (level: number): Tier => [...TIERS].reverse().find((t) => level >= t.from) ?? TIERS[0];
+export const tierForRank = (rank: number): Tier => [...TIERS].reverse().find((t) => rank >= t.fromRank) ?? TIERS[0];
+export const tierFor = (level: number): Tier => tierForRank(rankNumber(level));
 
 /** XP needed in total to reach a level (level 1 = 0 XP). */
 export function xpForLevel(level: number): number { let xp = 0; for (let l = 1; l < level; l++) xp += 100 + 50 * (l - 1); return xp; }
 
-/** Where someone stands: level, rank, tier, progress to the next level and to the next rank. */
+/** Where someone stands: level, rank (0 to 20), tier, progress to the next level, the next rank and the next tier. */
 export function standing(xp: number) {
-  const lv = levelInfo(xp); const tier = tierFor(lv.level);
-  const next = TIERS.find((t) => t.from > lv.level) ?? null;
+  const lv = levelInfo(xp); const rankNo = rankNumber(lv.level); const tier = tierForRank(rankNo);
+  const nextTier = TIERS.find((t) => t.fromRank > rankNo) ?? null;
   return {
-    ...lv, rank: rankFor(lv.level), tier,
-    nextRank: next ? { rank: next.rank, tier: next.tier, level: next.from, xpToGo: Math.max(0, xpForLevel(next.from) - xp) } : null,
+    ...lv, rank: rankFor(lv.level), rankNo, tier,
+    nextRank: rankNo < MAX_RANK ? { rank: LADDER[rankNo + 1], rankNo: rankNo + 1, level: lv.level + 1, xpToGo: Math.max(0, xpForLevel(lv.level + 1) - xp) } : null,
+    nextTier: nextTier ? { tier: nextTier.tier, rankNo: nextTier.fromRank, xpToGo: Math.max(0, xpForLevel(nextTier.fromRank + 1) - xp) } : null,
   };
 }
 

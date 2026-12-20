@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ViewStyle, Pressable, TextInput, TextInputProps
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { standing, tierFor } from '../lib/ranks';
+import { rankNumber } from '../lib/progress';
 import { colors, font, game, radius, space, type } from '../theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -225,13 +226,14 @@ export function Empty({ icon, title, body, children }: { icon: IconName; title: 
 
 /* ---------- game pieces: rank emblem, XP bar, rank card ---------- */
 /** Tier-coloured diamond with the level number. */
+/** Tier-coloured diamond with the rank number (0 to 20). */
 export function RankBadge({ level, size = 44 }: { level: number; size?: number }) {
-  const t = tierFor(level);
+  const t = tierFor(level); const n = rankNumber(level);
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Level ${level}, ${t.tier} tier`}>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Rank ${n}, ${t.tier} tier`}>
       <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
         style={{ position: 'absolute', width: size * 0.72, height: size * 0.72, borderRadius: size * 0.16, transform: [{ rotate: '45deg' }] }} />
-      <Text style={{ fontFamily: font.display, fontSize: size * (level >= 100 ? 0.26 : 0.34), color: t.onTier, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{level}</Text>
+      <Text style={{ fontFamily: font.display, fontSize: size * 0.34, color: t.onTier, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{n}</Text>
     </View>
   );
 }
@@ -255,17 +257,17 @@ export function RankCard({ xp, onPress, title }: { xp: number; onPress?: () => v
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: font.semibold, fontSize: 13, color: t.ink }}>{title ?? `${t.tier} tier`}</Text>
           <Text style={{ fontFamily: font.display, fontSize: 24, lineHeight: 28, letterSpacing: -0.6, color: game.text }} numberOfLines={1}>{s.rank}</Text>
-          <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim, marginTop: 2 }}>Level {s.level}, {xp.toLocaleString()} XP total</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim, marginTop: 2 }}>Rank {s.rankNo} of 20, {xp.toLocaleString()} XP total</Text>
         </View>
       </View>
       <View style={{ marginTop: 16 }}><XpBar value={s.pct} level={s.level} /></View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-        <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim, fontVariant: ['tabular-nums'] }}>{s.into} / {s.needed} XP to level {s.level + 1}</Text>
-        {s.nextRank ? <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim }}>{s.nextRank.rank} at level {s.nextRank.level}</Text> : <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: t.ink }}>Top rank reached</Text>}
+        <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim, fontVariant: ['tabular-nums'] }}>{s.nextRank ? `${s.into} / ${s.needed} XP to rank ${s.nextRank.rankNo}` : `${xp.toLocaleString()} XP`}</Text>
+        {s.nextRank ? <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim }}>Next: {s.nextRank.rank}</Text> : <Text style={{ fontFamily: font.semibold, fontSize: 12.5, color: t.ink }}>GOAT. Top rank.</Text>}
       </View>
     </View>
   );
-  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${s.rank}, level ${s.level}, ${t.tier} tier. Open progress`} style={({ pressed }) => pressed && { opacity: 0.92 }}>{body}</Pressable> : body;
+  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${s.rank}, rank ${s.rankNo} of 20, ${t.tier} tier. Open progress`} style={({ pressed }) => pressed && { opacity: 0.92 }}>{body}</Pressable> : body;
 }
 /** A dark card for game content (challenges, leaderboard). */
 export function GameCard({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
