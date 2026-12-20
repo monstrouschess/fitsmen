@@ -3,7 +3,7 @@ import type { Data } from '../store';
 import { validBedtime } from './lockLogic';
 
 export type StepId = 'welcome' | 'name' | 'username' | 'age' | 'height' | 'weight' | 'experience' | 'limitations' | 'goals' | 'place' | 'equipment'
-  | 'days' | 'rest' | 'length' | 'likes' | 'reminders' | 'bedtime' | 'programme';
+  | 'days' | 'rest' | 'length' | 'likes' | 'reminders' | 'bedtime' | 'apps' | 'programme';
 
 /** skip: what Skip clears (only optional questions have it). */
 export const STEPS: { id: StepId; title: string; sub?: string; skip?: Partial<Data> }[] = [
@@ -24,6 +24,7 @@ export const STEPS: { id: StepId; title: string; sub?: string; skip?: Partial<Da
   { id: 'likes', title: 'Exercises you love or hate?', skip: { preferences: '' } },
   { id: 'reminders', title: 'When should we remind you?' },
   { id: 'bedtime', title: 'When do you go to sleep?', sub: 'Your apps lock at bedtime and open again in the morning. Sleep is when your muscles recover.' },
+  { id: 'apps', title: 'Which apps lock at night?', sub: 'Instagram, TikTok and YouTube always lock at bedtime. Add any others that keep you up.' },
   { id: 'programme', title: 'Your programme', sub: 'Choose how to build your first week. You approve it before it starts.' },
 ];
 

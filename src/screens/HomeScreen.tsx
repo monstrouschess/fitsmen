@@ -68,7 +68,7 @@ export default function HomeScreen() {
           <View style={s.top}>
             <View style={{ flex: 1 }}>
               <Text style={type.caption}>{h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}</Text>
-              <Text style={[type.display, { marginTop: 2 }]} numberOfLines={1}>{data.username || 'Welcome'}</Text>
+              <Text style={[type.display, { marginTop: 2 }]} numberOfLines={1}>{data.name?.trim() || data.username || 'Welcome'}</Text>
             </View>
             <Pressable onPress={() => nav.navigate('Profile')} accessibilityRole="button" accessibilityLabel="Open your profile" hitSlop={6}>
               <Avatar value={data.avatar} name={data.username} size={48} ring={colors.purple} />
@@ -102,8 +102,8 @@ export default function HomeScreen() {
           </View>
 
           <View style={s.tools}>
-            {([['sparkles', 'Coach', () => nav.navigate('Coach')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => setFoodOpen(true)], ['leaf-outline', 'Breathe', () => setTool('breathing')], ['people-outline', 'Friends', () => nav.navigate('Friends')]] as const).map(([icon, label, go]) => (
-              <Pressable key={label} onPress={go} style={({ pressed }) => [s.tool, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button" accessibilityLabel={label === 'Coach' ? 'Ask your AI coach' : label}>
+            {([['trophy-outline', 'Record', () => nav.navigate('Friends')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => setFoodOpen(true)], ['leaf-outline', 'Breathe', () => setTool('breathing')]] as const).map(([icon, label, go]) => (
+              <Pressable key={label} onPress={go} style={({ pressed }) => [s.tool, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button" accessibilityLabel={label === 'Record' ? 'Set a record with friends' : label}>
                 <Ionicons name={icon as any} size={20} color={colors.purpleBright} />
                 <Text style={[type.small, { color: colors.text, marginTop: 6 }]}>{label}</Text>
               </Pressable>))}

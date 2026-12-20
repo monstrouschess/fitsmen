@@ -42,3 +42,19 @@ export function clock(min: number): string {
 }
 /** Hours of sleep the window allows, e.g. 8.5. */
 export const sleepHours = (b: { bed: number; wake: number }) => (1440 - b.bed + b.wake) / 60;
+
+/* ---------------- Always-locked apps ---------------- */
+// Instagram, TikTok and YouTube are always locked (at bedtime and in focus locks); people add any others they lose time on.
+export const ALWAYS_LOCKED = [
+  { id: 'instagram', name: 'Instagram', pkgs: ['com.instagram.android'] },
+  { id: 'tiktok', name: 'TikTok', pkgs: ['com.zhiliaoapp.musically', 'com.ss.android.ugc.trill'] },
+  { id: 'youtube', name: 'YouTube', pkgs: ['com.google.android.youtube'] },
+];
+const ALWAYS_PKGS = ALWAYS_LOCKED.flatMap((a) => a.pkgs);
+export const isAlwaysLocked = (a: Pick<LockApp, 'id' | 'pkg'>) => ALWAYS_LOCKED.some((x) => x.id === a.id) || (!!a.pkg && ALWAYS_PKGS.includes(a.pkg));
+/** Everything to lock: the three always-locked apps plus whatever the person switched on. */
+export const lockList = (apps: LockApp[]): string[] => [...new Set([...ALWAYS_PKGS, ...packagesToLock(apps)])];
+/** Turning an always-locked app off does nothing. */
+export const toggleApp = (apps: LockApp[], id: string): LockApp[] => apps.map((x) => (x.id === id && !isAlwaysLocked(x) ? { ...x, on: !x.on } : x));
+/** Names to show, always-locked first. */
+export const lockedNames = (apps: LockApp[]): string[] => [...ALWAYS_LOCKED.map((a) => a.name), ...apps.filter((a) => a.on && !isAlwaysLocked(a)).map((a) => a.name)];

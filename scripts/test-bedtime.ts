@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import { BED_TIMES, WAKE_TIMES, validBedtime, clock, sleepHours, DEFAULT_BEDTIME } from '../src/lib/lockLogic';
+import { BED_TIMES, WAKE_TIMES, validBedtime, clock, sleepHours, DEFAULT_BEDTIME, lockList, toggleApp, isAlwaysLocked, lockedNames } from '../src/lib/lockLogic';
 import { STEPS, checkStep } from '../src/lib/onboardingSteps';
 import { empty } from './emptyData';
 
@@ -34,6 +34,18 @@ const block = src('modules/fitsmen-focus-lock/android/src/main/java/expo/modules
 ok('the lock screen says get some sleep, and why', /Get some sleep/.test(block) && /Sleep is when your muscles recover/.test(block) && /Emergency unlock/.test(block));
 const manifest = src('modules/fitsmen-focus-lock/android/src/main/AndroidManifest.xml');
 ok('the restart receiver is registered and not exported', /BedtimeReceiver" android:exported="false"/.test(manifest) && /RECEIVE_BOOT_COMPLETED/.test(manifest));
+
+// Always-locked apps
+const apps: any[] = [{ id: 'instagram', name: 'Instagram', on: false, pkg: 'com.instagram.android' }, { id: 'tiktok', name: 'TikTok', on: true, pkg: 'com.zhiliaoapp.musically' },
+  { id: 'snapchat', name: 'Snapchat', on: false, pkg: 'com.snapchat.android' }, { id: 'i-com.reddit.frontpage', name: 'Reddit', on: true, pkg: 'com.reddit.frontpage' }];
+const list = lockList(apps);
+ok('Instagram, TikTok and YouTube are always locked, even if switched off', ['com.instagram.android', 'com.zhiliaoapp.musically', 'com.ss.android.ugc.trill', 'com.google.android.youtube'].every((p) => list.includes(p)));
+ok('other apps lock only when picked', list.includes('com.reddit.frontpage') && !list.includes('com.snapchat.android'));
+ok('the always-locked apps cannot be switched off', toggleApp(apps, 'instagram')[0].on === false && toggleApp(apps, 'tiktok')[1].on === true && isAlwaysLocked({ id: 'x', pkg: 'com.google.android.youtube' }));
+ok('other apps can be switched on and off', toggleApp(apps, 'snapchat')[2].on === true && toggleApp(apps, 'i-com.reddit.frontpage')[3].on === false);
+ok('names shown: the three first, then picked ones', lockedNames(apps).join(', ') === 'Instagram, TikTok, YouTube, Reddit');
+ok('setup asks which apps lock, after the bedtime', STEPS.findIndex((s) => s.id === 'apps') === STEPS.findIndex((s) => s.id === 'bedtime') + 1 && !STEPS.find((s) => s.id === 'apps')!.skip);
+ok('the phone gets the full list, always-locked included', /lockList\(data\.focus\.apps\)/.test(app));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

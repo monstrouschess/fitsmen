@@ -9,7 +9,7 @@ import AuthScreen from './src/screens/AuthScreen';
 import Onboarding from './src/screens/Onboarding';
 import BedtimeSetup from './src/screens/BedtimeSetup';
 import { setBedtime } from './src/lib/focusLock';
-import { packagesToLock, validBedtime } from './src/lib/lockLogic';
+import { lockList, validBedtime } from './src/lib/lockLogic';
 import { StoreProvider, useStore } from './src/store';
 import { colors } from './src/theme';
 import { ReminderProvider } from './src/store/reminders';
@@ -24,7 +24,7 @@ const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c
 /** Keeps the phone's nightly bedtime alarm in step with the saved bedtime and chosen apps. */
 function BedtimeSync() {
   const { data } = useStore();
-  const b = data.bedtime; const pkgs = packagesToLock(data.focus.apps).join(',');
+  const b = data.bedtime; const pkgs = lockList(data.focus.apps).join(',');
   React.useEffect(() => { if (b && validBedtime(b)) setBedtime(b.bed, b.wake, pkgs ? pkgs.split(',') : []); }, [b?.bed, b?.wake, pkgs]);
   return null;
 }

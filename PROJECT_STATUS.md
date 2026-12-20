@@ -98,5 +98,8 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 ## Latest (2026-12-21)
 - Coach is a tab in the bottom menu (centre). Friends opens on **Records**: Set a record (push-ups, squats, sit-ups) with the camera or by hand; everyone is listed, friends who have not tried show 00; camera-counted scores are marked. Rank sets new-plan intensity (+10/20/30% reps at ranks 5/10/15) and is sent to the coach.
 - **Bedtime lock**: required in setup (and once for people who finished setup before). Bedtime 9:00 pm to 12:00 am, unlock 6:00 am to 9:00 am. An Android alarm starts it nightly even with FITSMEN closed, re-set after reboot or update. Emulator test: started by itself in the window, blocked YouTube with "Get some sleep", next night's alarm set (10-minute window without the alarm permission), emergency unlock ended tonight only. Not tested: a real night on a phone, reboots.
-- `npm test`: 20 suites, 857 tests, all passing.
-- **Open:** `supabase/migrations/0004_records.sql` not run and the `friends` function not redeployed yet (Supabase dashboard was signed out), so the Records board is empty and saving a record fails until then. New APK not yet installed on the phone.
+- Setup asks which apps lock at night: Instagram, TikTok and YouTube are always locked (cannot be switched off, here or in Distraction Lock); others are picked from the apps installed on the phone.
+- Friends: four tabs (Records, Ranks, Weekly, Friends); friend requests sit at the top of the Friends tab. Home greets by the coach name and has a Record shortcut. Screenshots 19-24 in docs/screenshots (Friends from the web preview with demo people; setup from the emulator).
+- `npm test`: 20 suites, 864 tests, all passing.
+- Supabase: `0004_records.sql` ran (Success); the `friends` function is redeployed with `setRecord`. From outside, the records table refuses reads and writes without a login, and the function answers 401. **Not tested:** saving a real record with a real account.
+- New APK is in `release/`; not installed on the owner's phone (they asked not to keep plugging it in).

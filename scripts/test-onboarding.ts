@@ -14,7 +14,7 @@ const base: any = { ...empty, name: 'Sam', username: 'sam', age: '16', days: 5, 
   // One short question per screen
   const ids = STEPS.map((s) => s.id);
   ok('setup asks name, username, age, height, weight on separate screens, in that order', ids.slice(1, 6).join(',') === 'name,username,age,height,weight');
-  ok('setup has 18 short screens (bedtime included) and ends with the programme', STEPS.length === 18 && ids[ids.length - 1] === 'programme' && ids[0] === 'welcome');
+  ok('setup has 19 short screens (bedtime and apps included) and ends with the programme', STEPS.length === 19 && ids[ids.length - 1] === 'programme' && ids[0] === 'welcome');
   ok('every question is a short title (under 40 characters)', STEPS.every((s) => s.title.length < 40));
   ok('name asks what the coach should call you', STEPS[1].title === 'What should your coach call you?');
   ok('only optional questions can be skipped', STEPS.filter((s) => s.skip).map((s) => s.id).join(',') === 'height,weight,limitations,likes');

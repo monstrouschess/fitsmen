@@ -8,7 +8,8 @@ import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { useReminders } from '../store/reminders';
 import { capability, status as lockStatus, openUsageAccessSettings, openOverlaySettings, installedApps, activate, release, type LockStatus } from '../lib/focusLock';
-import { LOCK_MINUTES, lockEnd, packagesToLock, mergeInstalled, remaining, PKG_RE } from '../lib/lockLogic';
+import { LOCK_MINUTES, lockEnd, mergeInstalled, remaining, PKG_RE, lockList, lockedNames } from '../lib/lockLogic';
+import { AppPicker } from '../components/AppPicker';
 import { scheduleFromData } from '../lib/notify';
 import { BedtimePicker } from '../components/BedtimePicker';
 import { DEFAULT_BEDTIME, clock } from '../lib/lockLogic';
@@ -70,7 +71,7 @@ function LockPanel() {
   // Offer the apps installed on this phone (the native list already leaves out calls, Settings and the home screen).
   useEffect(() => { if (st.available) { const merged = mergeInstalled(data.focus.apps, installedApps()); if (merged.length !== data.focus.apps.length) set({ focus: { ...data.focus, apps: merged } }); } }, [st.available]);
   const apps = data.focus.apps;
-  const chosen = packagesToLock(apps);
+  const chosen = lockList(apps);
   const ready = st.available && st.usageAccess && st.overlay;
   const shown = useMemo(() => apps.filter((a) => a.pkg && (!q.trim() || a.name.toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => Number(b.on) - Number(a.on) || a.name.localeCompare(b.name)), [apps, q]);
   const toggle = (id: string) => set({ focus: { ...data.focus, apps: apps.map((x) => (x.id === id ? { ...x, on: !x.on } : x)) } });
@@ -118,15 +119,11 @@ function LockPanel() {
       {!st.available && <View style={{ marginTop: space.md }}><Notice text={capability().detail} tone="accent" /></View>}
 
       <Heading title={`Bedtime lock, every night ${clock((data.bedtime ?? DEFAULT_BEDTIME).bed)} to ${clock((data.bedtime ?? DEFAULT_BEDTIME).wake)}`} style={{ marginTop: space.lg }} />
-      <BedtimePicker value={data.bedtime ?? DEFAULT_BEDTIME} onChange={(v) => set({ bedtime: v })} apps={apps.filter((a) => a.on && a.pkg && chosen.includes(a.pkg)).map((a) => a.name)} />
+      <BedtimePicker value={data.bedtime ?? DEFAULT_BEDTIME} onChange={(v) => set({ bedtime: v })} apps={lockedNames(apps)} />
       {st.available && bedtimeStatus()?.exactAlarms === false && <View style={{ marginTop: 10 }}><Notice text="Android may start the bedtime lock a few minutes late. Allow alarms for FITSMEN to make it start on time." tone="accent"><Button label="Allow alarms" size="sm" variant="ghost" onPress={openExactAlarmSettings} style={{ marginTop: 6 }} /></Notice></View>}
 
-      <Heading title={`Apps to lock (${chosen.length} chosen)`} style={{ marginTop: space.lg }} />
-      {st.available && apps.filter((a) => a.pkg).length > 8 && <Field label="Search apps" value={q} onChangeText={setQ} placeholder="e.g. TikTok" />}
-      <Group>{shown.slice(0, 80).map((a) => (
-        <Row key={a.id} title={a.name} subtitle={a.pkg} right={<Switch value={a.on} onValueChange={() => toggle(a.id)} trackColor={{ true: colors.ink, false: colors.surfaceHigher }} thumbColor="#FFFFFF" accessibilityLabel={`Lock ${a.name}`} />} />))}
-      </Group>
-      <Text style={[type.small, { marginTop: 8 }]}>Never locked: phone calls, emergency, contacts, Settings, your home screen and FITSMEN itself.</Text>
+      <Heading title={`Apps to lock`} style={{ marginTop: space.lg }} />
+      <AppPicker apps={apps} onChange={(next) => set({ focus: { ...data.focus, apps: next } })} />
       {!st.available && (<View style={{ marginTop: space.md }}>
         <Field label="Add another app (name)" value={name} onChangeText={setName} maxLength={30} />
         <Field label="Android package name" value={pkg} onChangeText={setPkg} autoCapitalize="none" placeholder="com.reddit.frontpage" error={pkg && !PKG_RE.test(pkg.trim()) ? 'That does not look like a package name.' : undefined} />

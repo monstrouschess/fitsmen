@@ -101,7 +101,7 @@ export default function FriendsScreen() {
       onStart={(kind, ids) => act(async () => { const r = await call<{ id: string }>('createChallenge', { kind, friendIds: ids }); await call('challengeProgress', { challengeId: r.id, value: valueFor(kind, data) }); }, 'Challenge started. It runs until Sunday.', () => { setTab('challenges'); back(); })} />;
     else body = (
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => refresh(true)} tintColor={colors.purple} colors={[colors.purple]} />}>
-        <View style={{ marginBottom: space.md }}><Segmented options={[['records', 'Records'], ['board', 'Ranks'], ['friends', `Friends`], ['requests', `Inbox${state.incoming.length ? ` ${state.incoming.length}` : ''}`], ['challenges', 'Weekly']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
+        <View style={{ marginBottom: space.md }}><Segmented options={[['records', 'Records'], ['board', 'Ranks'], ['challenges', 'Weekly'], ['friends', state.incoming.length ? 'Friends •' : 'Friends']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
         {err ? <View style={{ marginBottom: space.md }}><Notice text={`${errorText(err)} Showing what was loaded ${ago(state.loadedAt)}.`}><Button label="Try again" size="sm" variant="ghost" icon="refresh" onPress={() => refresh(true)} style={{ marginTop: 6 }} /></Notice></View> : null}
         {note ? <View style={{ marginBottom: space.md }}><Notice text={note} tone="accent" /></View> : null}
 
@@ -115,6 +115,17 @@ export default function FriendsScreen() {
         {tab === 'board' && <Leaderboard state={state} data={data} busy={busy} onOpen={(id) => setView({ v: 'friend', id })} onAdd={() => setView({ v: 'add' })}
           onJoin={() => act(() => call('setProfile', { username: me.username, avatar: me.avatar, border: me.border, shareLevel: me.shareLevel, shareXp: true, shareWorkouts: me.shareWorkouts, shareRecords: me.shareRecords }).then(() => call('publishStats', statsPayload(data, Date.now()))), 'You joined the leaderboard. Friends who joined can see your weekly XP.')} />}
 
+        {tab === 'friends' && (state.incoming.length > 0 || state.outgoing.length > 0) && (<View style={{ marginBottom: space.lg }}>
+          {state.incoming.length > 0 && <><Heading title="Asking to be your friend" /><Group>{state.incoming.map((r) => (
+            <View key={r.id} style={s.reqRow}>
+              <Avatar value={r.user?.avatar ?? 'person'} name={r.user?.username} size={40} />
+              <Text style={[type.body, { flex: 1 }]} numberOfLines={1}>{r.user?.username ?? 'Someone'}</Text>
+              <Button label="Accept" size="sm" variant="primary" disabled={busy} onPress={() => act(() => call('respond', { requestId: r.id, accept: true }), `You and ${r.user?.username ?? 'they'} are now friends.`)} />
+              <Button label="Decline" size="sm" disabled={busy} onPress={() => act(() => call('respond', { requestId: r.id, accept: false }), 'Declined. They are not told why.')} />
+            </View>))}</Group></>}
+          {state.outgoing.length > 0 && <><Heading title="Waiting for an answer" style={{ marginTop: state.incoming.length ? space.lg : 0 }} /><Group>{state.outgoing.map((r) => (
+            <Row key={r.id} title={r.user?.username ?? 'Pending request'} subtitle="Sent" right={<Button label="Cancel" size="sm" variant="ghost" disabled={busy} onPress={() => act(() => call('remove', { userId: r.userId }), 'Request cancelled.')} />} />))}</Group></>}
+        </View>)}
         {tab === 'friends' && (state.friends.length === 0 ? (
           <Empty icon="people-outline" title="No friends yet" body="Add friends by username or send them your invite code. Friends only see what you choose to share.">
             <Button label="Add a friend" icon="person-add-outline" onPress={() => setView({ v: 'add' })} />
@@ -133,18 +144,6 @@ export default function FriendsScreen() {
           </Group>
         ))}
 
-        {tab === 'requests' && (<>
-          {state.incoming.length === 0 && state.outgoing.length === 0 && <Empty icon="mail-outline" title="No requests" body="Friend requests you send or receive show up here." />}
-          {state.incoming.length > 0 && <><Heading title="Asking to be your friend" /><Group>{state.incoming.map((r) => (
-            <View key={r.id} style={s.reqRow}>
-              <Avatar value={r.user?.avatar ?? 'person'} name={r.user?.username} size={40} />
-              <Text style={[type.body, { flex: 1 }]} numberOfLines={1}>{r.user?.username ?? 'Someone'}</Text>
-              <Button label="Accept" size="sm" variant="primary" disabled={busy} onPress={() => act(() => call('respond', { requestId: r.id, accept: true }), `You and ${r.user?.username ?? 'they'} are now friends.`)} />
-              <Button label="Decline" size="sm" disabled={busy} onPress={() => act(() => call('respond', { requestId: r.id, accept: false }), 'Declined. They are not told why.')} />
-            </View>))}</Group></>}
-          {state.outgoing.length > 0 && <><Heading title="Waiting for an answer" style={{ marginTop: space.lg }} /><Group>{state.outgoing.map((r) => (
-            <Row key={r.id} title={r.user?.username ?? 'Pending request'} subtitle="Sent" right={<Button label="Cancel" size="sm" variant="ghost" disabled={busy} onPress={() => act(() => call('remove', { userId: r.userId }), 'Request cancelled.')} />} />))}</Group></>}
-        </>)}
 
         {tab === 'challenges' && (<>
           {state.challenges.length === 0 ? (

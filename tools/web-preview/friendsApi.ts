@@ -21,9 +21,22 @@ let state: FriendsState = {
   challenges: [{ id: 'c1', kind: 'workouts', weekStart: '2026-12-14', active: true, total: 11, entries: [
     { userId: 'f4', username: 'jo_moves', avatar: 'rocket', value: 4, you: false }, { userId: 'f1', username: 'maya_runs', avatar: 'leaf', value: 3, you: false },
     { userId: 'f2', username: 'sam_lifts', avatar: 'barbell', value: 0, you: false }, { userId: ME, username: 'zaid', avatar: 'flash', value: 4, you: true }] }],
+  records: [
+    { userId: 'f4', exercise: 'pushup', value: 42, source: 'camera', setAt: '2026-12-20' }, { userId: ME, exercise: 'pushup', value: 30, source: 'camera', setAt: '2026-12-21' },
+    { userId: 'f1', exercise: 'pushup', value: 18, source: 'manual', setAt: '2026-12-19' }, { userId: 'f4', exercise: 'squat', value: 55, source: 'camera', setAt: '2026-12-20' },
+  ],
   loadedAt: now,
 };
-export async function call(): Promise<any> { await new Promise((r) => setTimeout(r, 300)); return { ok: true, id: 'c2' }; }
+export async function call(action?: string, body: any = {}): Promise<any> {
+  await new Promise((r) => setTimeout(r, 300));
+  if (action === 'setRecord') {
+    const old = state.records?.find((r) => r.userId === ME && r.exercise === body.exercise);
+    if (old && old.value >= body.value) return { ok: true, improved: false, best: old.value };
+    state = { ...state, records: [...(state.records ?? []).filter((r) => !(r.userId === ME && r.exercise === body.exercise)), { userId: ME, exercise: body.exercise, value: body.value, source: body.source, setAt: '2026-12-21' }] };
+    return { ok: true, improved: true, best: body.value, previous: old?.value ?? null };
+  }
+  return { ok: true, id: 'c2' };
+}
 export async function loadState(): Promise<FriendsState> { await new Promise((r) => setTimeout(r, 300)); return { ...state, loadedAt: Date.now() }; }
 export async function syncMine() {}
 export async function readCache() { return state; }

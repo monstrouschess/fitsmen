@@ -4,8 +4,26 @@
     {
       "name": "fitsmen-web-preview",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "preview:web", "--", "--port", "8081"],
+      "runtimeArgs": [
+        "run",
+        "preview:web",
+        "--",
+        "--port",
+        "8081"
+      ],
       "port": 8081
+    },
+    {
+      "name": "fitsmen-web-friends",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview:web:friends",
+        "--",
+        "--port",
+        "8082"
+      ],
+      "port": 8082
     }
   ]
 }

@@ -7,7 +7,7 @@ import { Avatar, Button, Card, Chip, Field, Group, Notice, PrimaryButton } from 
 import { colors, font, space, type } from '../theme';
 import { RECORD_EXERCISES, RecordExercise, recordBoard, toBeat, recordMessage } from '../lib/friendsLogic';
 import type { FriendsState } from '../lib/friendsApi';
-import CameraCounter from './CameraCounter';
+import { loadCameraCounter } from '../lib/loadCamera';
 
 type Saved = { improved: boolean; best: number; previous?: number | null };
 
@@ -24,6 +24,8 @@ export default function RecordsBoard({ state, data, busy, onSave, onAdd }: {
   const board = recordBoard(ex, { id: me.id, username: me.username, avatar: me.avatar }, state.friends, state.records ?? []);
   const beat = toBeat(board);
   const mine = board.find((e) => e.you)!;
+  // The camera is loaded only when opened; without it (Expo Go, web preview) people enter reps by hand.
+  const CamC = attempt === 'camera' ? loadCameraCounter() : null;
   const exName = RECORD_EXERCISES.find((e) => e.id === ex)!.name;
 
   const save = async (value: number, source: 'camera' | 'manual') => {
@@ -54,9 +56,11 @@ export default function RecordsBoard({ state, data, busy, onSave, onAdd }: {
           <Avatar value={e.avatar} name={e.username} size={38} />
           <View style={{ flex: 1 }}>
             <Text style={type.body} numberOfLines={1}>{e.you ? `${e.username} (you)` : e.username}</Text>
-            <Text style={type.small}>{!e.tried ? 'Not tried yet' : e.source === 'camera' ? 'Counted by camera' : 'Entered by hand'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {e.source === 'camera' && <Ionicons name="videocam" size={12} color={colors.success} />}
+              <Text style={[type.small, e.source === 'camera' && { color: colors.success }]}>{!e.tried ? 'Not tried yet' : e.source === 'camera' ? 'Counted by camera' : 'Entered by hand'}</Text>
+            </View>
           </View>
-          {e.source === 'camera' && <Ionicons name="videocam" size={14} color={colors.success} style={{ marginRight: 4 }} />}
           <Text style={[s.value, !e.tried && { color: colors.textFaint }]}>{String(e.value).padStart(2, '0')}</Text>
         </View>))}
       </Group>
@@ -72,7 +76,7 @@ export default function RecordsBoard({ state, data, busy, onSave, onAdd }: {
           <Card style={{ marginTop: space.md }}><Text style={type.caption}>Warm up first. Count only full, controlled reps, and stop when your form breaks or anything hurts.</Text></Card>
           {attempt === 'choose' ? (
             <View style={{ marginTop: space.lg, gap: 10 }}>
-              <PrimaryButton label="Count with the camera" icon="videocam-outline" onPress={() => { reps.current = 0; setAttempt('camera'); }} />
+              <PrimaryButton label="Count with the camera" icon="videocam-outline" onPress={() => { reps.current = 0; setAttempt(loadCameraCounter() ? 'camera' : 'manual'); }} />
               <Button label="Enter my reps by hand" icon="create-outline" onPress={() => setAttempt('manual')} />
             </View>
           ) : (
@@ -84,10 +88,10 @@ export default function RecordsBoard({ state, data, busy, onSave, onAdd }: {
         </ScrollView></SafeAreaView>
       </Modal>
 
-      {attempt === 'camera' && (
-        <CameraCounter exercise={ex} name={exName} set={1} sets={1} target={500} startReps={0} voice={data.voice} personality={data.coach}
+      {attempt === 'camera' && CamC && (
+        <CamC exercise={ex} name={exName} set={1} sets={1} target={500} startReps={0} voice={data.voice} personality={data.coach}
           record={{ toBeat: beat }}
-          onCount={(n) => { reps.current = n; }}
+          onCount={(n: number) => { reps.current = n; }}
           onFinish={() => save(reps.current, 'camera')}
           onManual={() => { setTyped(reps.current ? String(reps.current) : ''); setAttempt('manual'); }}
           onExit={() => setAttempt(null)} />
