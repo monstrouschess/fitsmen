@@ -78,7 +78,7 @@ export function Pill({ label, tone = 'purple' }: { label: string; tone?: 'purple
 }
 
 /** Wraps a press handler so a double tap cannot run it twice; async handlers lock until they settle. */
-function useGuardedPress(onPress?: () => unknown) {
+export function useGuardedPress(onPress?: () => unknown) {
   const [busy, setBusy] = useState(false);
   const last = useRef(0);
   const mounted = useRef(true);

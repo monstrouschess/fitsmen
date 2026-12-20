@@ -117,6 +117,12 @@ DONE = works. UNTESTED = written, type-checked, not yet run on a phone. DEMO = s
 | Habit XP and achievements (modest, once only, separate from workout XP) | TESTED (logic) |
 | Coach voice, food lookup and plate scan, Friends and leaderboards, PR Zone, journaling and breathing | Built, logic TESTED (see PROJECT_STATUS.md). Screens UNTESTED on a phone. Plate scan, recipes and Friends need Supabase and the AI key |
 
+## Google sign-in setup (optional)
+1. Google Cloud console (needs 2-step verification on your Google account): create a project, set up the OAuth consent screen (External), then Credentials → Create OAuth client ID → **Web application**, with authorized redirect URI `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`.
+2. Supabase → Authentication → Sign In / Providers → Google: turn it on and paste the client ID and client secret.
+3. Supabase → Authentication → URL Configuration: Site URL `fitsmen://auth-callback`, and add `fitsmen://auth-callback` to Redirect URLs.
+No app change is needed; the button is already there.
+
 ## AI coach setup (needed before the coach works)
 The AI key never goes in the app. It lives in a Supabase server function.
 1. Finish the Supabase setup above (the coach needs a logged-in account).
