@@ -29,6 +29,7 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 - Free-tier Gemini: Google may use coach messages to improve its products. Noted in the README. The journal is never sent.
 - **Open:** no AI key yet (`COACH_API_KEY` and `COACH_PROVIDER=gemini` secrets), so the coach, plate scan and recipe ideas answer "not configured".
 - **Open:** Supabase's built-in email sender is heavily rate-limited, and email templates can only be edited with your own SMTP. Fine for a few testers; for more sign-ups set up custom SMTP.
+- First real phone (2026-12-20): the test APK installed over USB on an OPPO CPH2333 (Android 13, arm64) and opened to the login screen without crashing. Nothing else has been tried on it yet.
 - Not tested yet: signing up, sync, Friends or the coach with a real account.
 
 ## Done (code + tests) — not phone-tested
