@@ -1,0 +1,30 @@
+FITSMEN privacy policy
+Last updated: 20 December 2026
+
+FITSMEN is a free fitness app for Android, shared among a small group of friends. It has no ads, no subscriptions, no in-app purchases and no tracking or analytics.
+
+WITHOUT AN ACCOUNT
+Everything stays on your phone. Nothing is sent anywhere except a food search or barcode lookup (see below).
+
+WITH AN ACCOUNT
+- Sign-in: your email address, or your Google name and email if you use "Continue with Google". Google sign-in only asks for your name and email address.
+- Backup: your profile, programme, workouts, achievements, daily habits, journal and meals are copied to the app's database (Supabase) so they survive a new phone. Only you can read your copy.
+- Friends: friends always see your username and avatar, and your rank unless you switch it off. Your weekly XP, workout count and best sets are shown only if you choose to share them, plus your progress in challenges you join. Friends never see your journal, meals or profile details.
+
+THE AI COACH, PLATE SCAN AND RECIPE IDEAS
+- When you use them, your message (or meal photo) and your saved training profile (age, goals, equipment, limitations, programme) go through the app's server to Google's Gemini AI to write a reply.
+- Gemini's free tier may use what is sent to improve Google's products. Do not put private details in coach chats.
+- Your journal is never sent to the coach.
+- Chats are kept on your phone only.
+
+FOOD LOOKUP
+Searches and barcodes are looked up in Open Food Facts. Nothing about you is sent with them.
+
+CAMERA AND FOCUS LOCK
+Camera rep counting runs on your phone; video is never uploaded or saved. The focus lock only compares the app on screen with your own list, on the phone; nothing about your app use is stored or sent.
+
+DELETING YOUR DATA
+In the app: Profile > Data & privacy. You can export your data, delete the copy on the phone, delete the cloud copy, or delete your account and everything linked to it.
+
+WHO RUNS IT
+FITSMEN is a personal project, not a company. Questions: ask the person who shared the app with you, or use the support email shown on the Google sign-in screen.

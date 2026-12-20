@@ -1,0 +1,7 @@
+FITSMEN
+
+A free fitness app for Android: training programmes, rep counting, an AI coach, food lookup, habits and a focus lock. No ads, no subscriptions, no tracking.
+
+It is a personal project shared among friends, not sold anywhere. Ask the person who shared it with you for the app.
+
+Privacy policy: https://wqkauswvqjlidaffjplz.supabase.co/storage/v1/object/public/site/privacy.txt
