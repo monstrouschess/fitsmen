@@ -5,7 +5,7 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 
 ## Checks at this point
 - `npx tsc --noEmit`: clean.
-- `npm test`: 16 suites, 746 tests, all passing (coach 33, progress 35, reminders 44, camera 56, library 56, daily 109, import 89, wellbeing 82, design 26, friends-db 58, friends 36, sync 23, nutrition 56, ranks 11, plate 20, lock 12).
+- `npm test`: 16 suites, 758 tests, all passing (coach 42, progress 35, reminders 44, camera 56, library 56, daily 109, import 89, wellbeing 82, design 26, friends-db 58, friends 36, sync 23, nutrition 56, ranks 11, plate 23, lock 12).
 - `npm run lint` (ESLint, expo config): 0 errors, 49 warnings (unused imports and hook-dependency hints).
 - `friends-db` runs the real migrations on a real Postgres (PGlite, Postgres compiled to WebAssembly, in-process) set up like Supabase (anon/authenticated/service_role, auth.uid() from JWT claims, Supabase's default grants), and checks RLS by acting as each user. Mutation-checked: removing the function revokes or the block clause in a policy makes tests fail.
 - `expo prebuild --platform android --clean`: succeeds (re-run 2026-12-20 with the new icon/splash config). Microphone and storage permissions are marked `tools:node="remove"`; adaptive icon has background, foreground and monochrome layers. **Gradle release build: succeeds** (2026-12-20, JDK 17 + Android SDK installed locally; steps and Windows workarounds in README). Output `release/FITSMEN-0.1.0-test.apk` (git-ignored, ~115 MB, arm64-v8a + x86_64, signed with the debug key, so not for the Play Store). The final manifest has no microphone or storage permission; it adds Usage access, overlay and foreground-service permissions for the Distraction Lock.
@@ -25,7 +25,9 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 - Functions `coach`, `friends`, `delete-account` deployed from the dashboard editor. From outside, all three refuse calls with only the anon key or a forged token (401), and the anon key reads no profile rows.
 - `.env` (git-ignored) holds the project URL and the public anon key; the APK in `release/` is built with them and the app now detects the server ("Friends needs an account" instead of "not connected").
 - The project signs logins with an ECC key, which the gateway's legacy "Verify JWT" switch cannot check, so that switch is **off** on all three functions (owner approved, 2026-12-20). Each function checks the login with Supabase Auth itself. Re-tested after the change: no login, the anon key alone and a forged token all get 401 "not_signed_in" from the functions' own code.
-- **Open:** no AI key yet (`COACH_API_KEY` secret), so the coach, plate scan and recipe ideas answer "not configured".
+- Coach supports Google Gemini (2026-12-20): `COACH_PROVIDER=gemini` plus `COACH_API_KEY` is all it needs (default model `gemini-helium`, free tier, `reasoning_effort: low`, 2500-token limit so thinking can't cut replies short). Deployed to the `coach` function and checked after reload; from outside it still answers 401 without a login. Tested with a fake server only: no real Gemini call has been made.
+- Free-tier Gemini: Google may use coach messages to improve its products. Noted in the README. The journal is never sent.
+- **Open:** no AI key yet (`COACH_API_KEY` and `COACH_PROVIDER=gemini` secrets), so the coach, plate scan and recipe ideas answer "not configured".
 - **Open:** Supabase's built-in email sender is heavily rate-limited, and email templates can only be edited with your own SMTP. Fine for a few testers; for more sign-ups set up custom SMTP.
 - Not tested yet: signing up, sync, Friends or the coach with a real account.
 

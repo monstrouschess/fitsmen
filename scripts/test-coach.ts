@@ -53,6 +53,23 @@ const reply = (text: string) => async () => new Response(JSON.stringify({ conten
   r = await call({ messages: msgs, context: ctx, personality: 2 }, { COACH_PROVIDER: 'openai', COACH_API_KEY: 'k', COACH_BASE_URL: 'http://p/v1', COACH_MODEL: 'm' },
     async (u: any, i: any) => new Response(JSON.stringify({ choices: [{ message: { content: `via ${u}` } }] }), { status: 200 })); ok('openai-compatible provider works', (await r.json()).reply === 'via http://p/v1/chat/completions');
 
+  // Gemini (Google free tier): only the key is needed
+  const gem = { COACH_PROVIDER: 'gemini', COACH_API_KEY: 'gem-key' };
+  r = await call({ action: 'status' }, gem, reply('x')); ok('gemini with only a key -> configured', (await r.json()).configured === true);
+  r = await call({ action: 'status' }, { COACH_PROVIDER: 'gemini' }, reply('x')); ok('gemini without a key -> not configured', (await r.json()).configured === false);
+  let gUrl = '', gInit: any = null;
+  const gFetch = async (u: any, i: any) => { gUrl = u; gInit = i; return new Response(JSON.stringify({ choices: [{ message: { content: 'Good question.' } }] }), { status: 200 }); };
+  r = await call({ messages: msgs, context: ctx, personality: 0 }, gem, gFetch);
+  const gBody = JSON.parse(gInit.body);
+  ok('gemini calls Google OpenAI-compatible endpoint', gUrl === 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' && (await r.json()).reply === 'Good question.');
+  ok('gemini sends key as Bearer and default free model', gInit.headers.Authorization === 'Bearer gem-key' && gBody.model === 'gemini-helium');
+  ok('gemini keeps thinking low with room for the reply', gBody.reasoning_effort === 'low' && gBody.max_tokens >= 2000);
+  ok('gemini gets the system prompt as first message', gBody.messages[0].role === 'system' && gBody.messages[0].content.includes('Never encourage training through pain'));
+  await call({ messages: msgs, context: ctx, personality: 0 }, { ...gem, COACH_MODEL: 'gemini-4-hydrogen' }, gFetch);
+  ok('COACH_MODEL overrides the gemini model', JSON.parse(gInit.body).model === 'gemini-4-hydrogen');
+  ok('plain openai provider sends no reasoning_effort', await (async () => { let b: any; await call({ messages: msgs, context: ctx, personality: 0 }, { COACH_PROVIDER: 'openai', COACH_API_KEY: 'k', COACH_BASE_URL: 'http://p/v1', COACH_MODEL: 'm' }, async (_u: any, i: any) => { b = JSON.parse(i.body); return gFetch('', i); }); return !('reasoning_effort' in b) && b.max_tokens === 900; })());
+  ok('every personality is told: professional, no slang or emojis', systems.every((s) => s.includes('no slang') && s.includes('no emojis')));
+
   // Programme-change proposals
   const days = data.programme.days.map((d: any) => d && { title: d.title, items: [{ id: 'squat', sets: 2, reps: 10 }] });
   const good = 'Lighter week.\n```proposal\n' + JSON.stringify({ summary: 'Lighter week', reason: 'You said you are tired', days }) + '\n```';

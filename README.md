@@ -120,15 +120,17 @@ DONE = works. UNTESTED = written, type-checked, not yet run on a phone. DEMO = s
 ## AI coach setup (needed before the coach works)
 The AI key never goes in the app. It lives in a Supabase server function.
 1. Finish the Supabase setup above (the coach needs a logged-in account).
-2. Get an API key from an AI provider (for example console.anthropic.com). **This is the one real cost in the project**: providers charge per message. For a few friends it is usually small, but set a spending limit in the provider's dashboard.
+2. Get an API key. **Free option: Google Gemini.** Sign in at aistudio.google.com, choose "Get API key" and create one. The free tier costs nothing (it has daily limits), but on the free tier **Google may use what is sent to the coach to improve its products**, so do not put private details in coach chats. The journal is never sent to the coach. Paid options (Gemini paid tier, Anthropic, OpenAI) are not used for training but charge per message; set a spending limit if you use one.
 3. In the project folder run these (replace the values):
    - `npx supabase login`
    - `npx supabase link --project-ref YOUR_PROJECT_REF` (the ref is in your Supabase URL)
-   - `npx supabase secrets set COACH_API_KEY=your-key COACH_PROVIDER=anthropic`
+   - `npx supabase secrets set COACH_API_KEY=your-key COACH_PROVIDER=gemini` (or `COACH_PROVIDER=anthropic` for a Claude key)
    - `npx supabase functions deploy coach`
+   Without the command line: Supabase dashboard → Edge Functions → Secrets → add `COACH_API_KEY` and `COACH_PROVIDER` there. The coach code already in the project picks them up; no redeploy needed.
 4. Open the app, log in, open Coach. The status under the title says "Online" when the server has a key.
 
-Server settings (secrets, never in the app): `COACH_API_KEY` (required), `COACH_PROVIDER` (`anthropic` default, or `openai` for any OpenAI-compatible service), `COACH_MODEL` (optional for anthropic; required for openai), `COACH_BASE_URL` (openai only, e.g. https://api.openai.com/v1).
+Server settings (secrets, never in the app): `COACH_API_KEY` (required), `COACH_PROVIDER` (`anthropic` default; `gemini` for Google, which needs nothing else and uses the free-tier model `gemini-helium` with low thinking; or `openai` for any OpenAI-compatible service), `COACH_MODEL` (optional for anthropic and gemini; required for openai), `COACH_BASE_URL` (openai only, e.g. https://api.openai.com/v1).
+Every coach personality is told to write clear, professional English: no slang, text-speak or emojis.
 To switch AI provider later, change these secrets and redeploy. No app update needed.
 
 Privacy: to personalise replies, the saved profile (age, goals, equipment, physical limitations, programme) is sent through your server to the AI provider. Chats are stored only on the phone and are cleared if you delete them or the app.
