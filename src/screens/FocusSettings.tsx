@@ -1,17 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, Linking } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { View, Text, Linking, Switch, AppState, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
-import { Card, Chip, Field, PrimaryButton, Pill, Button } from '../components/ui';
-import { colors, space, type } from '../theme';
+import { Card, Chip, Field, PrimaryButton, Pill, Button, Group, Row, Notice, Heading } from '../components/ui';
+import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { useReminders } from '../store/reminders';
-import { capability } from '../lib/focusLock';
+import { capability, status as lockStatus, openUsageAccessSettings, openOverlaySettings, installedApps, activate, release, type LockStatus } from '../lib/focusLock';
+import { LOCK_MINUTES, lockEnd, packagesToLock, mergeInstalled, remaining, PKG_RE } from '../lib/lockLogic';
 import { scheduleFromData } from '../lib/notify';
 
 export default function FocusSettings() {
   const { data, set } = useStore();
   const { openReminder, flow, act } = useReminders();
-  const cap = capability();
   const [perm, setPerm] = useState('checking');
   const [msg, setMsg] = useState('');
   const [name, setName] = useState(''); const [pkg, setPkg] = useState('');
@@ -33,28 +35,12 @@ export default function FocusSettings() {
         {msg ? <Text style={[type.caption, { marginTop: 8 }]}>{msg}</Text> : null}
       </Card>
 
-      <Text style={[type.title, { marginTop: space.lg, marginBottom: 8 }]}>Distraction Lock</Text>
-      <Card style={{ borderColor: colors.warning + '77' }}>
-        <Pill label={cap.available ? 'Available' : 'Needs native setup'} tone={cap.available ? 'success' : 'warning'} />
-        <Text style={[type.title, { marginTop: 8 }]}>{cap.headline}</Text>
-        <Text style={[type.caption, { marginTop: 4 }]}>{cap.detail}</Text>
-        <Text style={[type.caption, { marginTop: 8 }]}>You can still choose your apps and use the snooze countdown. Nothing is restricted until the setup in the README is done.</Text>
-      </Card>
-      <Text style={[type.caption, { marginTop: 12 }]}>It only ever starts after you tap Snooze and confirm. Starting a workout never activates it. You can always release it early, and emergency calls are never restricted.</Text>
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-        <Chip label="Lock on" on={data.focus.enabled} onPress={() => upd(apps, true)} /><Chip label="Lock off" on={!data.focus.enabled} onPress={() => upd(apps, false)} />
-      </View>
+      <LockPanel />
 
-      <Text style={[type.title, { marginTop: space.lg, marginBottom: 8 }]}>Apps to restrict</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {apps.map((a) => <Chip key={a.id} label={`${a.on ? '✓ ' : ''}${a.name}`} on={a.on} onPress={() => upd(apps.map((x) => (x.id === a.id ? { ...x, on: !x.on } : x)))} />)}
-      </View>
-      {apps.some((a) => a.custom) && <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{apps.filter((a) => a.custom).map((a) => <Button size="sm" variant="danger" key={a.id} label={`Remove ${a.name}`} onPress={() => upd(apps.filter((x) => x.id !== a.id))} />)}</View>}
-      <Text style={[type.caption, { marginTop: 10 }]}>Add other apps by their Android package name (for example com.reddit.frontpage).</Text>
-      <View style={{ marginTop: 10 }}>
-        <Field label="Add another app (name)" value={name} onChangeText={setName} maxLength={30} />
-        <Field label="Package name (optional now, needed to restrict it)" value={pkg} onChangeText={setPkg} autoCapitalize="none" />
-        <PrimaryButton label="Add app" onPress={name.trim() ? () => { upd([...apps, { id: `c-${Date.now()}`, name: name.trim(), on: true, custom: true, pkg: pkg.trim() || undefined }]); setName(''); setPkg(''); } : undefined} />
+      <Text style={[type.title, { marginTop: space.lg, marginBottom: 8 }]}>Also lock during a snooze</Text>
+      <Text style={[type.caption, { marginBottom: 8 }]}>When you snooze a workout reminder, your chosen apps can stay locked until the reminder comes back. It only starts after you tap Snooze and confirm. Starting a workout never locks anything.</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Chip label="Lock during snooze" on={data.focus.enabled} onPress={() => upd(apps, true)} /><Chip label="Off" on={!data.focus.enabled} onPress={() => upd(apps, false)} />
       </View>
 
       {flow.snooze && <Card style={{ marginTop: space.lg }}><Text style={type.body}>A snooze is running.</Text>
@@ -62,3 +48,87 @@ export default function FocusSettings() {
     </View>
   );
 }
+
+
+/** Distraction Lock: permissions, "lock now" focus session, and which apps to lock. */
+function LockPanel() {
+  const { data, set } = useStore();
+  const [st, setSt] = useState<LockStatus>(lockStatus());
+  const [now, setNow] = useState(Date.now());
+  const [minutes, setMinutes] = useState(30);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState('');
+  const [name, setName] = useState(''); const [pkg, setPkg] = useState('');
+  const refresh = useCallback(() => setSt(lockStatus()), []);
+  // Re-check when coming back from Android Settings, and tick the countdown while a lock runs.
+  useEffect(() => { const s = AppState.addEventListener('change', (a) => { if (a === 'active') refresh(); }); return () => s.remove(); }, [refresh]);
+  useEffect(() => { if (!st.active) return; const i = setInterval(() => { setNow(Date.now()); if (Date.now() >= st.endsAt) refresh(); }, 1000); return () => clearInterval(i); }, [st.active, st.endsAt, refresh]);
+  // Offer the apps installed on this phone (the native list already leaves out calls, Settings and the home screen).
+  useEffect(() => { if (st.available) { const merged = mergeInstalled(data.focus.apps, installedApps()); if (merged.length !== data.focus.apps.length) set({ focus: { ...data.focus, apps: merged } }); } }, [st.available]);
+  const apps = data.focus.apps;
+  const chosen = packagesToLock(apps);
+  const ready = st.available && st.usageAccess && st.overlay;
+  const shown = useMemo(() => apps.filter((a) => a.pkg && (!q.trim() || a.name.toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => Number(b.on) - Number(a.on) || a.name.localeCompare(b.name)), [apps, q]);
+  const toggle = (id: string) => set({ focus: { ...data.focus, apps: apps.map((x) => (x.id === id ? { ...x, on: !x.on } : x)) } });
+  const start = async () => {
+    const end = lockEnd(Date.now(), minutes); if (!end || busy) return;
+    setBusy(true); setMsg('');
+    const r = await activate(chosen, end);
+    setBusy(false); refresh();
+    setMsg(r.ok ? '' : r.reason === 'permission_denied' ? 'Turn on both permissions first. Settings opened for you; come back here afterwards.' : r.reason === 'no_apps' ? 'Pick at least one app to lock.' : r.reason === 'unavailable' ? 'App locking is not in this build.' : 'The lock could not start. Check the permissions and try again.');
+  };
+  const pill = !st.available ? 'Not in this build' : st.active ? `Locked for ${remaining(st.endsAt, now)}` : ready ? 'Ready' : 'Permissions needed';
+  return (
+    <View>
+      <View style={s.hero}>
+        <LinearGradient pointerEvents="none" colors={['rgba(91,61,245,0.4)', 'rgba(236,72,153,0.12)', 'transparent']} locations={[0, 0.55, 1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={s.heroIcon}><Ionicons name={st.active ? 'lock-closed' : 'lock-open-outline'} size={20} color="#FFFFFF" /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: font.display, fontSize: 20, color: game.text }}>Distraction Lock</Text>
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: st.active ? '#FFC857' : ready ? '#7EE2B8' : game.dim }}>{pill}</Text>
+          </View>
+        </View>
+        {st.active ? (<>
+          <Text style={{ fontFamily: font.display, fontSize: 44, color: game.text, marginTop: 12, letterSpacing: -1.5, fontVariant: ['tabular-nums'] }}>{remaining(st.endsAt, now)}</Text>
+          <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>{chosen.length} app{chosen.length === 1 ? '' : 's'} locked. Opening one shows the lock screen instead.</Text>
+          <View style={{ marginTop: 14 }}><Button label="Emergency release" icon="lock-open-outline" variant="danger" onPress={async () => { await release(); refresh(); }} /></View>
+        </>) : (<>
+          <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 8 }}>Lock the apps that pull you away, for a set time. When the time is up they unlock by themselves, even if FITSMEN is closed.</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+            {LOCK_MINUTES.map((m) => <Chip key={m} label={`${m} min`} on={minutes === m} onPress={() => setMinutes(m)} />)}
+          </View>
+          <View style={{ marginTop: 14 }}><Button label={busy ? 'Starting…' : `Lock ${chosen.length || ''} app${chosen.length === 1 ? '' : 's'} for ${minutes} min`.replace('  ', ' ')} icon="lock-closed" variant="primary" onPress={ready && chosen.length && !busy ? start : undefined} /></View>
+        </>)}
+      </View>
+      {msg ? <View style={{ marginTop: space.md }}><Notice text={msg} /></View> : null}
+
+      {st.available && (<>
+        <Heading title="Permissions" style={{ marginTop: space.lg }} />
+        <Group>
+          <Row icon="stats-chart-outline" title="Usage access" subtitle="Lets FITSMEN see which app is open. Nothing is recorded or sent." right={st.usageAccess ? <Ionicons name="checkmark-circle" size={22} color={colors.success} /> : <Button label="Turn on" size="sm" onPress={openUsageAccessSettings} />} />
+          <Row icon="layers-outline" title="Display over other apps" subtitle="Lets the lock screen appear over a locked app." right={st.overlay ? <Ionicons name="checkmark-circle" size={22} color={colors.success} /> : <Button label="Turn on" size="sm" onPress={openOverlaySettings} />} />
+        </Group>
+        {!ready && <Text style={[type.small, { marginTop: 8 }]}>In Settings, find FITSMEN in the list and switch it on, then come back. This screen updates by itself.</Text>}
+      </>)}
+      {!st.available && <View style={{ marginTop: space.md }}><Notice text={capability().detail} tone="accent" /></View>}
+
+      <Heading title={`Apps to lock (${chosen.length} chosen)`} style={{ marginTop: space.lg }} />
+      {st.available && apps.filter((a) => a.pkg).length > 8 && <Field label="Search apps" value={q} onChangeText={setQ} placeholder="e.g. TikTok" />}
+      <Group>{shown.slice(0, 80).map((a) => (
+        <Row key={a.id} title={a.name} subtitle={a.pkg} right={<Switch value={a.on} onValueChange={() => toggle(a.id)} trackColor={{ true: colors.ink, false: colors.surfaceHigher }} thumbColor="#FFFFFF" accessibilityLabel={`Lock ${a.name}`} />} />))}
+      </Group>
+      <Text style={[type.small, { marginTop: 8 }]}>Never locked: phone calls, emergency, contacts, Settings, your home screen and FITSMEN itself.</Text>
+      {!st.available && (<View style={{ marginTop: space.md }}>
+        <Field label="Add another app (name)" value={name} onChangeText={setName} maxLength={30} />
+        <Field label="Android package name" value={pkg} onChangeText={setPkg} autoCapitalize="none" placeholder="com.reddit.frontpage" error={pkg && !PKG_RE.test(pkg.trim()) ? 'That does not look like a package name.' : undefined} />
+        <Button label="Add app" size="sm" onPress={name.trim() && PKG_RE.test(pkg.trim()) ? () => { set({ focus: { ...data.focus, apps: [...apps, { id: `c-${Date.now()}`, name: name.trim(), on: true, custom: true, pkg: pkg.trim() }] } }); setName(''); setPkg(''); } : undefined} />
+      </View>)}
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  hero: { backgroundColor: game.bg, borderRadius: radius.lg, padding: space.md, overflow: 'hidden' },
+  heroIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+});

@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { useStore } from './index';
 import { Action, FlowState, Snooze, initialFlow, reduce, Effect } from '../lib/reminderFlow';
 import * as lock from '../lib/focusLock';
+import { packagesToLock } from '../lib/lockLogic';
 import { currentSignature, expoApi, scheduleFromData } from '../lib/notify';
 import { navRef } from '../navigation/ref';
 
@@ -26,7 +27,7 @@ export function ReminderProvider({ children }: { children: React.ReactNode }) {
     if (e === 'schedule_return' && sn) expoApi.scheduleOnce({ id: 'snooze-return', at: sn.endsAt, title: 'Snooze is over.', body: 'Your workout is waiting.', data: { type: 'snooze_return', dayIndex: sn.dayIndex } }).catch(() => {});
     if (e === 'cancel_return') expoApi.cancel('snooze-return').catch(() => {});
     if (e === 'release_lock') lock.release();
-    if (e === 'activate_lock' && sn) lock.activate(dataRef.current.focus.apps.filter((a) => a.on && a.pkg).map((a) => a.pkg!), sn.endsAt).then((r) => dispatch({ t: 'lockResult', ok: r.ok }));
+    if (e === 'activate_lock' && sn) lock.activate(packagesToLock(dataRef.current.focus.apps), sn.endsAt).then((r) => dispatch({ t: 'lockResult', ok: r.ok }));
   }, []);
   const act = useCallback((a: Action) => {
     const r = reduce(ref.current, a); ref.current = r.state; setFlow(r.state);
@@ -36,7 +37,7 @@ export function ReminderProvider({ children }: { children: React.ReactNode }) {
   const lockWanted = () => dataRef.current.focus.enabled && dataRef.current.focus.apps.some((a) => a.on);
   const openReminder = (dayIndex: number, preview = false) => act({ t: 'open', dayIndex, preview });
   const startWorkout = () => { act({ t: 'start' }); if (navRef.isReady()) navRef.navigate('Train'); };
-  const confirmSnooze = () => act({ t: 'confirm', now: Date.now(), lockWanted: lockWanted(), lockAvailable: lock.capability().available });
+  const confirmSnooze = () => act({ t: 'confirm', now: Date.now(), lockWanted: lockWanted(), lockAvailable: lock.status().available && lock.status().usageAccess && lock.status().overlay });
 
   // Recover a snooze that was running when the app closed or the phone restarted (uses wall-clock time, not timers).
   useEffect(() => { AsyncStorage.getItem(SNOOZE_KEY).then((r) => { if (r) act({ t: 'recover', now: Date.now(), snooze: JSON.parse(r) as Snooze }); }).catch(() => {}); }, [act]);

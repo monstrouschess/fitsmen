@@ -163,7 +163,7 @@ export default function ProfileScreen() {
 
         <Heading title="Focus" style={s.h} />
         <Group>
-          <Row icon="timer-outline" title="Distraction Lock" subtitle="A focus countdown with snooze. It does not block other apps." onPress={() => go('focus')} />
+          <Row icon="timer-outline" title="Distraction Lock" subtitle="Locks the apps you choose for a set time. Calls are never locked." onPress={() => go('focus')} />
         </Group>
 
         <Heading title="Privacy and data" style={s.h} />

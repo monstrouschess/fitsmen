@@ -44,7 +44,7 @@ ok('tab bar sits above the system navigation area instead of floating over conte
 ok('no stale "voice not built" claim on Profile', !/not built yet/i.test(src('src/screens/ProfileScreen.tsx')));
 ok('Profile covers account, avatar/name, training, programme, coach, voice, reminders, Distraction Lock, privacy, sync, permissions, about',
   ['Avatar and name', 'Training preferences', 'Edit programme', 'Coach personality', 'Coach voice', 'Reminder times', 'Distraction Lock', 'Data & privacy', 'Sync status', 'Permissions', 'Version', 'Log out'].every((x) => src('src/screens/ProfileScreen.tsx').includes(x)));
-ok('Distraction Lock is described honestly (does not block apps)', /does not block other apps/.test(src('src/screens/ProfileScreen.tsx')));
+ok('Distraction Lock is described honestly (locks chosen apps; calls never locked; says when it is not in this build)', /Calls are never locked/.test(src('src/screens/ProfileScreen.tsx')) && /Not in this build/.test(src('src/lib/focusLock.ts')));
 ok('Home dashboard: greeting, level, today, tools, habits, this week, next reminder, latest record, recent activity',
   ['Good morning', '<RankCard', 'Start workout', 'Ask your AI coach', 'Habits & routines', 'This week', 'Next reminder', 'Latest personal record', 'Recent activity'].every((x) => src('src/screens/HomeScreen.tsx').includes(x)));
 

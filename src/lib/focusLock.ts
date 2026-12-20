@@ -1,22 +1,44 @@
 import { requireOptionalNativeModule } from 'expo';
 
 /**
- * Distraction Lock bridge. Restricting OTHER apps is impossible from JavaScript, so it needs a native module.
- * NO native module is included in this project. If one named "FitsmenFocusLock" is ever added (see README),
- * it is used. Until then this reports "unavailable" and never pretends to restrict anything.
+ * Distraction Lock bridge to the native module in modules/fitsmen-focus-lock (Android).
+ * It needs two permissions the user grants in Android Settings: Usage access (to see which app is in front) and
+ * Display over other apps (to show the lock screen). If the module is missing (Expo Go, web) this reports
+ * "unavailable" and never pretends to restrict anything.
  */
-type Native = { requestAuthorization(): Promise<boolean>; activate(appIds: string[], endsAtMs: number): Promise<boolean>; release(): Promise<void> };
+type Native = {
+  status(): { usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number };
+  openUsageAccessSettings(): void;
+  openOverlaySettings(): void;
+  requestAuthorization(): Promise<boolean>;
+  launchableApps(): { pkg: string; name: string }[];
+  activate(appIds: string[], endsAtMs: number): Promise<boolean>;
+  release(): Promise<void>;
+};
 const native = requireOptionalNativeModule<Native>('FitsmenFocusLock');
 
-export function capability(): { available: boolean; headline: string; detail: string } {
-  if (native) return { available: true, headline: 'Native lock module found', detail: 'App restrictions are available on this build.' };
-  return { available: false, headline: 'App restriction needs Android setup', detail: 'Android has no simple switch for blocking other apps. It needs a native module, Usage Access and overlay permissions. None of that is in this build, so no apps are restricted.' };
+export type LockStatus = { available: boolean; usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number };
+export function status(): LockStatus {
+  if (!native) return { available: false, usageAccess: false, overlay: false, active: false, endsAt: 0 };
+  try { return { available: true, ...native.status() }; } catch { return { available: true, usageAccess: false, overlay: false, active: false, endsAt: 0 }; }
 }
+export function capability(): { available: boolean; headline: string; detail: string } {
+  if (!native) return { available: false, headline: 'Not in this build', detail: 'App locking needs the full FITSMEN app (it uses native Android code). In Expo Go or the browser preview nothing is locked; the snooze countdown still works.' };
+  const s = status();
+  if (!s.usageAccess || !s.overlay) return { available: true, headline: 'Two permissions needed', detail: 'Turn on Usage access and Display over other apps for FITSMEN, below. Without them nothing is locked.' };
+  return { available: true, headline: 'Ready', detail: 'Chosen apps are locked during a snooze or a focus session. Calls, emergency, Settings and the home screen are never locked.' };
+}
+export const openUsageAccessSettings = () => { try { native?.openUsageAccessSettings(); } catch {} };
+export const openOverlaySettings = () => { try { native?.openOverlaySettings(); } catch {} };
+export function installedApps(): { pkg: string; name: string }[] { try { return native?.launchableApps() ?? []; } catch { return []; } }
+
 export async function activate(appIds: string[], endsAtMs: number): Promise<{ ok: boolean; reason?: string }> {
   if (!native) return { ok: false, reason: 'unavailable' };
+  if (!appIds.length) return { ok: false, reason: 'no_apps' };
   try {
     if (!(await native.requestAuthorization())) return { ok: false, reason: 'permission_denied' };
     return (await native.activate(appIds, endsAtMs)) ? { ok: true } : { ok: false, reason: 'failed' };
   } catch { return { ok: false, reason: 'failed' }; }
 }
+/** Ends any lock straight away. Always safe to call. */
 export async function release(): Promise<void> { try { await native?.release(); } catch {} }

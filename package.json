@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test:coach": "npx tsx scripts/test-coach.ts",
     "test:progress": "npx tsx scripts/test-progress.ts",
-    "test": "npm run test:coach && npm run test:progress && npm run test:reminders && npm run test:camera && npm run test:library && npm run test:daily && npm run test:import && npm run test:wellbeing && npm run test:design && npm run test:friends-db && npm run test:friends && npm run test:sync && npm run test:nutrition && npm run test:ranks && npm run test:plate",
+    "test": "npm run test:coach && npm run test:progress && npm run test:reminders && npm run test:camera && npm run test:library && npm run test:daily && npm run test:import && npm run test:wellbeing && npm run test:design && npm run test:friends-db && npm run test:friends && npm run test:sync && npm run test:nutrition && npm run test:ranks && npm run test:plate && npm run test:lock",
     "test:reminders": "npx tsx scripts/test-reminders.ts",
     "test:camera": "npx tsx scripts/test-camera.ts",
     "model": "node scripts/get-model.js",
@@ -26,7 +26,9 @@
     "test:nutrition": "npx tsx scripts/test-nutrition.ts",
     "test:ranks": "npx tsx scripts/test-ranks.ts",
     "test:plate": "npx tsx scripts/test-plate.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:lock": "npx tsx scripts/test-lock.ts",
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "@expo-google-fonts/geist": "^0.4.2",

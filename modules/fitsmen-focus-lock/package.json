@@ -1,0 +1,1 @@
+{ "name": "fitsmen-focus-lock", "version": "0.1.0", "private": true, "main": "index.ts", "description": "FITSMEN Distraction Lock: blocks chosen apps until a set time (Android only)." }
