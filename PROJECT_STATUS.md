@@ -95,7 +95,8 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 - Imported plans may have 1-7 training days (the 5-7 rule applies to onboarding choices and generated programmes).
 - The AI coach prompt lives in `supabase/functions/coach/handler.ts`; the app must redeploy it after prompt changes.
 
-## In progress (stopped 2026-12-20, late)
-- Written but not finished: Coach in the bottom menu; Friends > Records ("Set a record" with camera or by hand, board shows everyone, 00 for friends who have not tried); rank sets plan intensity (+10/20/30% at ranks 5/10/15).
-- Still to do: run the full test suite (records suite alone: 32 pass), run `supabase/migrations/0004_records.sql` in the SQL editor, redeploy the `friends` function, rebuild the APK, install on the phone.
-- Next request: a bedtime lock that blocks the chosen apps every night at the user's own time. Bedtime can be no later than 12:00 am, and unlock no earlier than 6:00 am. Message: get some sleep, sleep matters for training.
+## Latest (2026-12-21)
+- Coach is a tab in the bottom menu (centre). Friends opens on **Records**: Set a record (push-ups, squats, sit-ups) with the camera or by hand; everyone is listed, friends who have not tried show 00; camera-counted scores are marked. Rank sets new-plan intensity (+10/20/30% reps at ranks 5/10/15) and is sent to the coach.
+- **Bedtime lock**: required in setup (and once for people who finished setup before). Bedtime 9:00 pm to 12:00 am, unlock 6:00 am to 9:00 am. An Android alarm starts it nightly even with FITSMEN closed, re-set after reboot or update. Emulator test: started by itself in the window, blocked YouTube with "Get some sleep", next night's alarm set (10-minute window without the alarm permission), emergency unlock ended tonight only. Not tested: a real night on a phone, reboots.
+- `npm test`: 20 suites, 857 tests, all passing.
+- **Open:** `supabase/migrations/0004_records.sql` not run and the `friends` function not redeployed yet (Supabase dashboard was signed out), so the Records board is empty and saving a record fails until then. New APK not yet installed on the phone.
