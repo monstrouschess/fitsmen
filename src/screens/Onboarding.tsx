@@ -11,9 +11,9 @@ import { scheduleFromData } from '../lib/notify';
 import { STEPS, StepId, checkStep, lbToKg, kgToLb } from '../lib/onboardingSteps';
 import Reminders from './Reminders';
 import ProgrammeBuilder from './ProgrammeBuilder';
-import { BedtimePicker } from '../components/BedtimePicker';
+import { TimeStepper, SleepSummary, LockPermissions } from '../components/BedtimePicker';
 import { AppPicker } from '../components/AppPicker';
-import { DEFAULT_BEDTIME, lockedNames } from '../lib/lockLogic';
+import { DEFAULT_BEDTIME, BED_TIMES, WAKE_TIMES } from '../lib/lockLogic';
 
 const GOALS = ['Build strength', 'Improve fitness', 'Improve stamina', 'Improve flexibility', 'Learn exercises', 'Improve consistency', 'Improve athletic performance', 'Build healthier routines'];
 const EQUIP = ['Dumbbells', 'Treadmill', 'Parallettes', 'Dip bars', 'Pull-up bar', 'Weight bench', 'Barbell and weights', 'Resistance bands', 'Exercise mat', 'Stationary bike'];
@@ -34,20 +34,28 @@ function Choice({ label, sub, on, onPress }: { label: string; sub?: string; on: 
 }
 
 /** One short question per screen. Optional screens can be skipped. */
-export default function Onboarding() {
+/** only: run just these questions (for people who finished setup before they existed); the last one saves and returns to the app. */
+export default function Onboarding({ only }: { only?: StepId[] } = {}) {
   const { data, set, activateProgramme } = useStore();
   const [d, setD] = useState<Data>(data);
   const [i, setI] = useState(0);
   const [err, setErr] = useState('');
   const [lb, setLb] = useState(false);
   const [lbText, setLbText] = useState(data.weightKg ? String(kgToLb(Number(data.weightKg))) : '');
-  const step = STEPS[i];
+  const steps = only ? STEPS.filter((s) => only.includes(s.id)) : STEPS;
+  const step = steps[i];
+  const bt = d.bedtime ?? DEFAULT_BEDTIME;
   const up = (p: Partial<Data>) => setD((x) => ({ ...x, ...p }));
   const toggle = (k: 'goals' | 'equipment', v: string) => up({ [k]: d[k].includes(v) ? d[k].filter((x) => x !== v) : [...d[k], v] });
   const maxRest = Math.min(2, 7 - d.days);
 
-  const go = (n: number) => { setErr(''); setI(Math.max(0, Math.min(STEPS.length - 1, n))); };
-  const next = () => { if (step.id === 'bedtime' && !d.bedtime) up({ bedtime: DEFAULT_BEDTIME }); const problem = checkStep(step.id, step.id === 'bedtime' ? { ...d, bedtime: d.bedtime ?? DEFAULT_BEDTIME } : d); if (problem) return setErr(problem); go(i + 1); };
+  const go = (n: number) => { setErr(''); setI(Math.max(0, Math.min(steps.length - 1, n))); };
+  const next = () => {
+    if ((step.id === 'bedtime' || step.id === 'wake') && !d.bedtime) up({ bedtime: bt });
+    const problem = checkStep(step.id, { ...d, bedtime: bt }); if (problem) return setErr(problem);
+    if (only && i === steps.length - 1) { set({ bedtime: bt, focus: d.focus }); return; }   // done: back into the app
+    go(i + 1);
+  };
   const skip = (clear: Partial<Data>) => { up(clear); go(i + 1); };
   const setDays = (n: number) => up({ days: n, restDays: d.restDays.slice(0, Math.min(2, 7 - n)), reminders: syncReminders(n, d.restDays.slice(0, Math.min(2, 7 - n)), d.reminders) });
   const toggleRest = (x: number) => {
@@ -111,21 +119,22 @@ export default function Onboarding() {
       <Text style={[type.caption, { marginBottom: 12 }]}>A time for each workout day. Rest days get no reminder.</Text>
       <Reminders days={d.days} pref={d.restDays} value={syncReminders(d.days, d.restDays, d.reminders)} onChange={(v) => up({ reminders: v })} />
     </View>,
-    bedtime: <BedtimePicker value={d.bedtime ?? DEFAULT_BEDTIME} onChange={(v) => up({ bedtime: v })} apps={lockedNames(d.focus.apps)} />,
+    bedtime: <TimeStepper value={bt.bed} options={BED_TIMES} onChange={(bed) => up({ bedtime: { ...bt, bed } })} hint="12:00 am at the latest" />,
+    wake: <View><TimeStepper value={bt.wake} options={WAKE_TIMES} onChange={(wake) => up({ bedtime: { ...bt, wake } })} hint="6:00 am at the earliest" /><SleepSummary value={bt} /><LockPermissions /></View>,
     apps: <AppPicker apps={d.focus.apps} onChange={(apps) => up({ focus: { ...d.focus, apps } })} />,
     programme: <ProgrammeBuilder data={d} onActivate={finish} />,
   };
   const title = step.id === 'name' ? 'What should your coach call you?' : step.id === 'experience' && d.name.trim() ? `How experienced are you, ${d.name.trim().split(' ')[0]}?` : step.title;
-  const last = i === STEPS.length - 1;
+  const last = !only && i === steps.length - 1;
 
   return (
     <Screen><SafeAreaView style={{ flex: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingTop: space.md }}>
         {i > 0 ? <IconButton icon="chevron-back" label="Back to the previous question" size={40} onPress={() => go(i - 1)} /> : <View style={{ width: 40, height: 40 }} />}
-        <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, overflow: 'hidden' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: STEPS.length, now: i + 1 }}>
-          <View style={{ width: `${((i + 1) / STEPS.length) * 100}%`, height: 4, backgroundColor: colors.purple }} />
+        <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, overflow: 'hidden' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: steps.length, now: i + 1 }}>
+          <View style={{ width: `${((i + 1) / steps.length) * 100}%`, height: 4, backgroundColor: colors.purple }} />
         </View>
-        <Text style={[type.small, { width: 44, textAlign: 'right' }]}>{i + 1}/{STEPS.length}</Text>
+        <Text style={[type.small, { width: 44, textAlign: 'right' }]}>{i + 1}/{steps.length}</Text>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: space.lg, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled">
         <Text style={[type.hero, { fontSize: 32, lineHeight: 37, marginBottom: step.sub ? 8 : space.lg }]} accessibilityRole="header">{title}</Text>
@@ -133,7 +142,7 @@ export default function Onboarding() {
         <View key={step.id}>{body[step.id]}</View>
         {err ? <View style={{ marginTop: 12 }}><Notice text={err} /></View> : null}
         {!last && <View style={{ marginTop: space.lg }}>
-          <PrimaryButton label={i === 0 ? "Let's go" : 'Continue'} onPress={next} />
+          <PrimaryButton label={only && i === steps.length - 1 ? 'Done' : i === 0 && !only ? "Let's go" : 'Continue'} onPress={next} />
           {step.skip && <View style={{ marginTop: 8, alignItems: 'center' }}><Button variant="ghost" size="sm" label="Skip" onPress={() => skip(step.skip!)} /></View>}
         </View>}
       </ScrollView>

@@ -21,7 +21,10 @@ const step = STEPS.find((s) => s.id === 'bedtime');
 ok('setup has a bedtime question that cannot be skipped', !!step && !step.skip && STEPS.findIndex((s) => s.id === 'bedtime') < STEPS.findIndex((s) => s.id === 'programme'));
 ok('setup refuses a missing or out-of-range bedtime', checkStep('bedtime', { ...empty } as any) !== null && checkStep('bedtime', { ...empty, bedtime: { bed: 60, wake: 7 * 60 } } as any) !== null && checkStep('bedtime', { ...empty, bedtime: DEFAULT_BEDTIME } as any) === null);
 const app = src('App.tsx');
-ok('people who finished setup before must set a bedtime too', /if \(!data\.bedtime\) return <BedtimeSetup \/>/.test(app));
+ok('people who finished setup before must set a bedtime too, as normal setup slides with the counter', /if \(!data\.bedtime\) return <Onboarding only=\{\['bedtime', 'wake', 'apps'\]\} \/>/.test(app));
+ok('after logging in on a new phone, setup waits for the saved data instead of jumping mid-way', /if \(session && !data\.onboarded && !firstSyncDone\) return/.test(app) && /setFirstSyncDone\(true\)/.test(src('src/store/index.tsx')) && /setTimeout\(\(\) => setFirstSyncDone\(true\), 8000\)/.test(src('src/store/index.tsx')));
+ok('bedtime and wake-up are separate short slides, changed with − and +', STEPS.findIndex((s) => s.id === 'wake') === STEPS.findIndex((s) => s.id === 'bedtime') + 1 && /TimeStepper value=\{bt\.bed\}/.test(src('src/screens/Onboarding.tsx')) && !/ScrollView horizontal/.test(src('src/components/BedtimePicker.tsx')));
+ok('the short bedtime-only setup ends with Done and saves', /only && i === steps\.length - 1 \? 'Done'/.test(src('src/screens/Onboarding.tsx')) && /set\(\{ bedtime: bt, focus: d\.focus \}\)/.test(src('src/screens/Onboarding.tsx')));
 ok('the bedtime is sent to the phone whenever it or the apps change', /setBedtime\(b\.bed, b\.wake/.test(app) && /\[b\?\.bed, b\?\.wake, pkgs\]/.test(app));
 
 // Native: limits, nightly alarm, reboots, safety
@@ -44,7 +47,7 @@ ok('other apps lock only when picked', list.includes('com.reddit.frontpage') && 
 ok('the always-locked apps cannot be switched off', toggleApp(apps, 'instagram')[0].on === false && toggleApp(apps, 'tiktok')[1].on === true && isAlwaysLocked({ id: 'x', pkg: 'com.google.android.youtube' }));
 ok('other apps can be switched on and off', toggleApp(apps, 'snapchat')[2].on === true && toggleApp(apps, 'i-com.reddit.frontpage')[3].on === false);
 ok('names shown: the three first, then picked ones', lockedNames(apps).join(', ') === 'Instagram, TikTok, YouTube, Reddit');
-ok('setup asks which apps lock, after the bedtime', STEPS.findIndex((s) => s.id === 'apps') === STEPS.findIndex((s) => s.id === 'bedtime') + 1 && !STEPS.find((s) => s.id === 'apps')!.skip);
+ok('setup asks which apps lock, after the bedtime', STEPS.findIndex((s) => s.id === 'apps') === STEPS.findIndex((s) => s.id === 'wake') + 1 && !STEPS.find((s) => s.id === 'apps')!.skip);
 ok('the phone gets the full list, always-locked included', /lockList\(data\.focus\.apps\)/.test(app));
 
 console.log(`\n${pass} passed, ${fail} failed`);

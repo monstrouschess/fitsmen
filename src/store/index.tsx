@@ -46,7 +46,7 @@ export const empty: Data = {
 };
 const KEY = 'fitsmen:v1';
 const META_KEY = 'fitsmen:sync-meta';
-type Ctx = { data: Data; set: (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => void; activateProgramme: (p: Programme, a?: Approval) => Activation; restoreProgramme: (a?: Approval) => Activation; ready: boolean; session: Session | null; signOut: () => Promise<void>; today: () => Exercise[] | null; todayPlan: () => { index: number; title: string } | null; completeWorkout: (d: WorkoutDraft) => SaveResult | null; dailyAction: (fn: (d: Daily) => Out) => Out & { levelUp?: { from: number; to: number } }; journalAction: (fn: (l: Entry[]) => JOut) => JOut; mealAction: (fn: (l: Meal[]) => MealOut) => MealOut; resetAll: () => void; cloud: string };
+type Ctx = { firstSyncDone: boolean; data: Data; set: (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => void; activateProgramme: (p: Programme, a?: Approval) => Activation; restoreProgramme: (a?: Approval) => Activation; ready: boolean; session: Session | null; signOut: () => Promise<void>; today: () => Exercise[] | null; todayPlan: () => { index: number; title: string } | null; completeWorkout: (d: WorkoutDraft) => SaveResult | null; dailyAction: (fn: (d: Daily) => Out) => Out & { levelUp?: { from: number; to: number } }; journalAction: (fn: (l: Entry[]) => JOut) => JOut; mealAction: (fn: (l: Meal[]) => MealOut) => MealOut; resetAll: () => void; cloud: string };
 const C = createContext<Ctx>(null as unknown as Ctx);
 export const useStore = () => useContext(C);
 
@@ -54,6 +54,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<Data>(empty);
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
+  /** False until the first download after logging in has finished (or failed), so setup is not shown before saved data arrives. */
+  const [firstSyncDone, setFirstSyncDone] = useState(false);
   const [cloud, setCloud] = useState(supabase ? 'Not synced yet' : 'Cloud sync off: Supabase is not configured');
   const loaded = useRef(false);
   // Sync bookkeeping lives outside React state so recording a change never causes another render.
@@ -119,7 +121,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Sync right after logging in (this is also how a new phone gets its data) and whenever the app comes back.
   useEffect(() => {
     if (!supabase || !session) return;
-    syncNow();
+    setFirstSyncDone(false);
+    const giveUp = setTimeout(() => setFirstSyncDone(true), 8000);   // never wait longer than this
+    syncNow().catch(() => undefined).finally(() => { clearTimeout(giveUp); setFirstSyncDone(true); });
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') syncNow(); });
     return () => sub.remove();
   }, [session?.user.id]);
@@ -157,5 +161,5 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     dataRef.current = next; setData(next);
     return { ...r, levelUp: to > from ? { from, to } : undefined };
   };
-  return <C.Provider value={{ data, set, journalAction, mealAction, resetAll, activateProgramme, restoreProgramme, ready, session, signOut, today, todayPlan, completeWorkout, dailyAction, cloud }}>{children}</C.Provider>;
+  return <C.Provider value={{ firstSyncDone, data, set, journalAction, mealAction, resetAll, activateProgramme, restoreProgramme, ready, session, signOut, today, todayPlan, completeWorkout, dailyAction, cloud }}>{children}</C.Provider>;
 }

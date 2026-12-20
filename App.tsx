@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,7 +7,6 @@ import * as Notifications from 'expo-notifications';
 import Tabs from './src/navigation/Tabs';
 import AuthScreen from './src/screens/AuthScreen';
 import Onboarding from './src/screens/Onboarding';
-import BedtimeSetup from './src/screens/BedtimeSetup';
 import { setBedtime } from './src/lib/focusLock';
 import { lockList, validBedtime } from './src/lib/lockLogic';
 import { StoreProvider, useStore } from './src/store';
@@ -31,13 +30,15 @@ function BedtimeSync() {
 function InviteLinks() { React.useEffect(() => startInviteLinks(), []); return null; }
 
 function Gate() {
-  const { ready, session, data } = useStore();
+  const { ready, session, data, firstSyncDone } = useStore();
   // Fonts are bundled with the app (no network). If they fail to load, the system font is used.
   const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold });
   if (!ready || (!fontsLoaded && !fontError)) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}><ActivityIndicator color={colors.purple} /></View>;
   if (!session && !data.localOnly) return <AuthScreen />;
+  // After logging in on a new phone, wait for the saved data before deciding whether setup is needed.
+  if (session && !data.onboarded && !firstSyncDone) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator color={colors.purple} /><Text style={{ marginTop: 12, color: colors.textDim }}>Loading your account…</Text></View>;
   if (!data.onboarded) return <Onboarding />;
-  if (!data.bedtime) return <BedtimeSetup />;   // required for everyone, including people who finished setup earlier
+  if (!data.bedtime) return <Onboarding only={['bedtime', 'wake', 'apps']} />;   // required for everyone, including people who finished setup earlier
   return <ReminderProvider><InviteLinks /><BedtimeSync /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /></ReminderProvider>;
 }
 export default function App() {
