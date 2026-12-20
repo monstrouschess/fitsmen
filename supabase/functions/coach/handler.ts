@@ -101,6 +101,18 @@ export function providerOf(env: Env): { kind: 'anthropic' | 'openai'; baseUrl?: 
 
 /** Provider-independent: COACH_PROVIDER is anthropic (default), gemini (Google, free tier) or openai (any OpenAI-compatible API). */
 async function callProvider(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, image?: { data: string; mediaType: string }): Promise<string> {
+  // Free AI tiers often fail for a moment ("overloaded"). One quiet retry fixes most of those.
+  try { return await callProviderOnce(env, system, messages, f, image); }
+  catch (e) {
+    if (!(e instanceof ProviderError) || e.status === 429 || (e.status < 500 && e.status !== 408)) throw e;
+    await new Promise((r) => setTimeout(r, RETRY_MS));
+    return await callProviderOnce(env, system, messages, f, image);
+  }
+}
+export let RETRY_MS = 800;
+export const setRetryMs = (ms: number) => { RETRY_MS = ms; };
+
+async function callProviderOnce(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, image?: { data: string; mediaType: string }): Promise<string> {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 25000);
   try {
     const pv = providerOf(env)!;
@@ -108,7 +120,7 @@ async function callProvider(env: Env, system: string, messages: { role: string; 
     if (image) {
       // Attach the photo to the last user message in the provider's own format.
       const last = messages[messages.length - 1];
-      last.content = openai
+      if (typeof last.content === 'string') last.content = openai
         ? [{ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.data}` } }, { type: 'text', text: last.content }]
         : [{ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }, { type: 'text', text: last.content }];
     }
@@ -118,10 +130,10 @@ async function callProvider(env: Env, system: string, messages: { role: string; 
           body: JSON.stringify({ model: pv.model, max_tokens: pv.gemini ? 2500 : 900, ...(pv.gemini ? { reasoning_effort: 'low' } : {}), messages: [{ role: 'system', content: system }, ...messages] }) })
       : await f('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-api-key': env.COACH_API_KEY!, 'anthropic-version': '2023-06-01' },
           body: JSON.stringify({ model: pv.model, max_tokens: 900, system, messages }) });
-    if (!res.ok) throw new ProviderError(res.status);
+    if (!res.ok) { let detail = ''; try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ } console.error(`AI provider error ${res.status}: ${detail}`); throw new ProviderError(res.status); }
     const j: any = await res.json();
     const text = openai ? j?.choices?.[0]?.message?.content : (j?.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
-    if (typeof text !== 'string' || !text.trim()) throw new ProviderError(502);
+    if (typeof text !== 'string' || !text.trim()) { console.error(`AI provider sent no text (finish: ${openai ? j?.choices?.[0]?.finish_reason : j?.stop_reason})`); throw new ProviderError(502); }
     return text;
   } finally { clearTimeout(timer); }
 }
@@ -156,7 +168,7 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
       return recipes ? json(200, { recipes }) : json(502, { error: 'provider_error', message: 'The AI reply could not be read. Try again.' });
     } catch (e) {
       if (e instanceof ProviderError && e.status === 429) return json(429, { error: 'rate_limit', message: 'The AI service is busy. Try again in a minute.' });
-      if (e instanceof ProviderError) return json(502, { error: 'provider_error', message: 'The AI service returned an error.' });
+      if (e instanceof ProviderError) return json(502, { error: 'provider_error', message: 'The AI is busy right now. Try again in a moment.' });
       return json(502, { error: 'network', message: 'Could not reach the AI service.' });
     }
   }
@@ -170,7 +182,7 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
     return json(200, { reply: r.text, proposal: r.proposal, proposalInvalid: r.invalid });
   } catch (e) {
     if (e instanceof ProviderError && e.status === 429) return json(429, { error: 'rate_limit', message: 'The AI service is busy. Try again in a minute.' });
-    if (e instanceof ProviderError) return json(502, { error: 'provider_error', message: 'The AI service returned an error.' });
+    if (e instanceof ProviderError) return json(502, { error: 'provider_error', message: 'The AI is busy right now. Try again in a moment.' });
     return json(502, { error: 'network', message: 'Could not reach the AI service.' });
   }
 }

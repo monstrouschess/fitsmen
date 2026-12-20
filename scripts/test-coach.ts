@@ -1,4 +1,4 @@
-import { handle, PERSONALITIES } from '../supabase/functions/coach/handler';
+import { handle, PERSONALITIES, setRetryMs } from '../supabase/functions/coach/handler';
 import { buildContext, proposalIsApplicable, changedDays } from '../src/lib/coachLogic';
 import { generate } from '../src/lib/plan';
 
@@ -16,6 +16,7 @@ const env = { COACH_API_KEY: 'secret-key-123' };
 const reply = (text: string) => async () => new Response(JSON.stringify({ content: [{ type: 'text', text }] }), { status: 200 });
 
 (async () => {
+  setRetryMs(0);
   // Missing credentials / auth
   let r = await call({ messages: msgs, context: ctx, personality: 0 }, {}, reply('x'));
   ok('missing key -> 503 not_configured, no fake reply', r.status === 503 && (await r.json()).error === 'not_configured');
@@ -68,6 +69,18 @@ const reply = (text: string) => async () => new Response(JSON.stringify({ conten
   await call({ messages: msgs, context: ctx, personality: 0 }, { ...gem, COACH_MODEL: 'gemini-4-hydrogen' }, gFetch);
   ok('COACH_MODEL overrides the gemini model', JSON.parse(gInit.body).model === 'gemini-4-hydrogen');
   ok('plain openai provider sends no reasoning_effort', await (async () => { let b: any; await call({ messages: msgs, context: ctx, personality: 0 }, { COACH_PROVIDER: 'openai', COACH_API_KEY: 'k', COACH_BASE_URL: 'http://p/v1', COACH_MODEL: 'm' }, async (_u: any, i: any) => { b = JSON.parse(i.body); return gFetch('', i); }); return !('reasoning_effort' in b) && b.max_tokens === 900; })());
+  // Free tiers fail for a moment sometimes: one retry, never for client errors or rate limits
+  let calls = 0;
+  r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => (++calls === 1 ? new Response('{"error":"overloaded"}', { status: 503 }) : reply('Back again')()));
+  ok('a 503 from the AI is retried once and the reply gets through', r.status === 200 && (await r.json()).reply === 'Back again' && calls === 2);
+  calls = 0; r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => { calls++; return new Response('{}', { status: 503 }); });
+  ok('two failures in a row -> one clear "busy" message', r.status === 502 && (await r.json()).message === 'The AI is busy right now. Try again in a moment.' && calls === 2);
+  calls = 0; await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => { calls++; return new Response('{}', { status: 400 }); });
+  ok('a bad request is not retried', calls === 1);
+  calls = 0; await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => { calls++; return new Response('{}', { status: 429 }); });
+  ok('a rate limit is not retried', calls === 1);
+  calls = 0; r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => (++calls === 1 ? new Response('{"content":[]}', { status: 200 }) : reply('Second try')()));
+  ok('an empty AI reply is retried once', (await r.json()).reply === 'Second try' && calls === 2);
   ok('every personality is told: professional, no slang or emojis', systems.every((s) => s.includes('no slang') && s.includes('no emojis')));
 
   // Programme-change proposals
