@@ -147,7 +147,7 @@ Friends needs the Supabase setup above, including migration `0002_social.sql`. N
 - **Learn:** protein, carbohydrates, fats, fibre, hydration. Education only: no targets, no "good" or "bad" foods, no diets (checked by tests).
 - **Look up:** search Open Food Facts by name, scan a barcode (camera, full build only) or type the digits. Values show only when the product lists them; anything missing says "Not listed", and kcal worked out from kJ is labelled. Ingredients, allergens and "may contain" are shown when available. Needs internet; nothing about you is sent.
 - **My meals:** optional notes of what you ate. No counting, no totals. Stored on the phone and in your own cloud copy if sync is on; deletable.
-- **Scan my plate:** take or choose a photo; the AI coach (your server and AI key) lists what it sees, a rough balance, ideas to round it out and recipe ideas. It never says whether to eat something and gives no calorie numbers. Needs an account and the coach to be set up.
+- **Scan my plate:** take or choose a photo; the AI coach (your server and AI key) shows a green **Healthy** or red **Less healthy** verdict with a one-line reason, then what it sees, a rough balance, ideas to round it out and recipe ideas. It rates the meal, never the person, never says to skip food and gives no calorie numbers. Needs an account and the coach to be set up.
 - **Recipes:** six built-in halal-friendly recipes (offline, free) plus AI ideas from ingredients you have. A Halal switch applies to AI recipes and plate scans.
 - **Halal guide:** every looked-up product shows whether it is labelled halal, contains non-halal ingredients, or has ingredients to check. It is a guide from the ingredients, not a ruling or certificate.
 

@@ -38,7 +38,9 @@ Release APK on an Android 15 emulator (Pixel profile, x86_64), steps done by han
 - The in-app "Emergency release" ends the lock straight away.
 - With FITSMEN swiped away from Recents, the service keeps running and Chrome is still blocked.
 
-Not checked on the emulator: the lock ending by itself when the time is up, the notification's Emergency release button (notifications were off on the test install), and reboots.
+- Second run: a 15-minute lock on the rebuilt APK ended by itself once its end time passed (the service stopped and Chrome opened normally). Tested by moving the emulator clock forward 16 minutes, since the lock compares against the wall clock; not by waiting.
+
+Not checked on the emulator: the notification's Emergency release button and reboots.
 
 ## Testing (still to do on a phone)
 1. Install the APK, open Profile > Distraction Lock, switch on both permissions.
