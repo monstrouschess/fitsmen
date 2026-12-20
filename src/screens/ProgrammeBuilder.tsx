@@ -7,6 +7,11 @@ import { DAYS, generate, restDays, toItem } from '../lib/plan';
 import { exercises as lib } from '../data/exercises';
 import { itemName } from '../lib/programmeItems';
 import ImportPlan from './ImportPlan';
+import { ActivityIndicator } from 'react-native';
+import { useStore } from '../store';
+import { supabase } from '../lib/supabase';
+import { askCoach } from '../lib/coachApi';
+import { aiProgramme, AiDraft } from '../lib/aiProgramme';
 
 const label = (id: string, it: { sets: number; reps?: number; seconds?: number }) => `${it.sets} × ${it.reps ? `${it.reps} reps` : `${it.seconds}s`}`;
 
@@ -19,7 +24,16 @@ function Preview({ p }: { p: Programme }) {
 }
 
 export default function ProgrammeBuilder({ data, onActivate, replacing = false }: { data: Data; onActivate: (p: Programme) => void; replacing?: boolean }) {
-  const [mode, setMode] = useState<'choose' | 'draft' | 'manual'>('choose');
+  const [mode, setMode] = useState<'choose' | 'draft' | 'manual' | 'ai'>('choose');
+  const { session } = useStore();
+  const [ai, setAi] = useState<AiDraft | null>(null);
+  const [aiErr, setAiErr] = useState('');
+  const aiReady = !!supabase && !!session;
+  const runAi = async () => {
+    setAiErr(''); setMode('ai');
+    try { const r = await aiProgramme(data, askCoach); setAi(r); setDraft(r.programme); setMode('draft'); }
+    catch (e: any) { setAiErr(e?.message ?? 'The coach could not build a plan right now.'); setMode('choose'); }
+  };
   const [importing, setImporting] = useState(false);
   const [draft, setDraft] = useState<Programme | null>(null);
   const rest = restDays(data.days, data.restDays);
@@ -33,18 +47,19 @@ export default function ProgrammeBuilder({ data, onActivate, replacing = false }
 
   if (mode === 'choose') return (
     <View>
-      <Card style={{ marginBottom: 10, opacity: 0.7 }}>
-        <Pill label="Not connected" tone="warning" />
-        <Text style={[type.title, { marginTop: 8 }]}>AI programme</Text>
-        <Text style={type.caption}>Needs the AI backend, which is not set up yet. Nothing is faked here. For now use the quick draft below.</Text>
-      </Card>
-      <Pressable onPress={() => { setDraft(generate(data)); setMode('draft'); }}><Card style={{ marginBottom: 10, borderColor: colors.purple }}>
-        <Pill label="Works now · rule-based, not AI" />
+      <Pressable onPress={aiReady ? runAi : undefined} disabled={!aiReady} accessibilityRole="button" accessibilityLabel="Build my programme with the AI coach"><Card style={{ marginBottom: 10, borderColor: aiReady ? colors.purple : colors.border, opacity: aiReady ? 1 : 0.7 }}>
+        <Pill label={aiReady ? 'AI coach' : 'Needs an account'} tone={aiReady ? 'purple' : 'warning'} />
+        <Text style={[type.title, { marginTop: 8 }]}>Build it with the AI coach</Text>
+        <Text style={type.caption}>{aiReady ? 'The coach reads your answers, including limitations, and drafts a week. You review it before it goes live.' : 'Log in to use the AI coach. The quick draft below works without an account.'}</Text>
+      </Card></Pressable>
+      {aiErr ? <Text style={[type.caption, { color: colors.danger, marginBottom: 10 }]}>{aiErr}</Text> : null}
+      <Pressable onPress={() => { setAi(null); setDraft(generate(data)); setMode('draft'); }}><Card style={{ marginBottom: 10, borderColor: colors.purple }}>
+        <Pill label="Instant · rule-based, not AI" tone="neutral" />
         <Text style={[type.title, { marginTop: 8 }]}>Quick draft from my answers</Text>
         <Text style={type.caption}>Builds a week from your days, equipment, duration and experience. You review it before it goes live.</Text>
       </Card></Pressable>
       <Pressable onPress={() => setImporting(true)}><Card style={{ marginBottom: 10, borderColor: colors.purple }}>
-        <Pill label="Works now" />
+        <Pill label="Your own plan" tone="neutral" />
         <Text style={[type.title, { marginTop: 8 }]}>Import my own plan</Text>
         <Text style={type.caption}>Paste text, upload a text file, or choose a screenshot. You review and fix everything before it is used, and it stays yours.</Text>
       </Card></Pressable>
@@ -54,9 +69,17 @@ export default function ProgrammeBuilder({ data, onActivate, replacing = false }
       </Card></Pressable>
     </View>
   );
+  if (mode === 'ai') return (
+    <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
+      <ActivityIndicator color={colors.purple} />
+      <Text style={[type.title, { marginTop: 12 }]}>Your coach is building your week</Text>
+      <Text style={[type.caption, { marginTop: 4, textAlign: 'center' }]}>This usually takes 5 to 20 seconds.</Text>
+    </Card>
+  );
   if (mode === 'draft' && draft) return (
     <View>
-      {data.limitations.trim() ? <Card style={{ marginBottom: 10 }}><Text style={type.caption}>You mentioned limitations. This draft does not account for them, so swap or skip anything that does not feel right, and check with a professional if unsure.</Text></Card> : null}
+      {ai && <Card style={{ marginBottom: 10, borderColor: colors.purple }}><Pill label="AI draft, needs your approval" tone="purple" /><Text style={[type.title, { marginTop: 8 }]}>{ai.summary}</Text><Text style={[type.caption, { marginTop: 4 }]}>{ai.reason}</Text><Text style={[type.small, { marginTop: 8 }]}>AI can make mistakes. Skip or swap anything that does not feel right.</Text></Card>}
+      {!ai && data.limitations.trim() ? <Card style={{ marginBottom: 10 }}><Text style={type.caption}>You mentioned limitations. This draft does not account for them, so swap or skip anything that does not feel right, and check with a professional if unsure.</Text></Card> : null}
       <Preview p={draft} />
       <PrimaryButton label={replacing ? 'Approve and replace my plan' : 'Approve and activate'} onPress={() => onActivate(draft)} />
       <View style={{ height: 10 }} /><Button size="sm" label="Back" onPress={() => setMode('choose')} />

@@ -41,6 +41,8 @@ export default function ProfileScreen() {
   const [note, setNote] = useState('');
   const [tool, setTool] = useState<Tool | null>(null);
   const [name, setName] = useState(data.username);
+  const [callMe, setCallMe] = useState(data.name ?? '');
+  const [kg, setKg] = useState(data.weightKg ?? '');
   const nav = useNavigation<any>();
   const [foodOpen, setFoodOpen] = useState(false);
   const tryActivate = (p: Programme, confirmed = false) => { const r = activateProgramme(p, userApproval(confirmed)); if (r.ok) { setPending(null); setSub('main'); scheduleFromData(r.data, false); } else if (r.error === 'confirm_replace_required') setPending(p); else setNote('That plan could not be activated.'); };
@@ -57,6 +59,11 @@ export default function ProfileScreen() {
         <Field label="Username" value={name} onChangeText={setName} autoCapitalize="none" maxLength={20}
           error={name.trim().length > 0 && name.trim().length < 2 ? 'At least 2 characters.' : undefined}
           onEndEditing={() => { if (name.trim().length >= 2) set({ username: name.trim() }); else setName(data.username); }} />
+        <Field label="What your coach calls you" value={callMe} onChangeText={setCallMe} maxLength={30} autoCapitalize="words"
+          onEndEditing={() => { if (callMe.trim()) set({ name: callMe.trim() }); else setCallMe(data.name ?? ''); }} />
+        <Field label="Weight in kg (optional, private)" value={kg} onChangeText={(v) => setKg(v.replace(/[^\d]/g, ''))} keyboardType="number-pad" maxLength={3}
+          hint="Only used for starting-weight suggestions. Leave empty to remove it."
+          onEndEditing={() => { const n = Number(kg); if (!kg || (n >= 25 && n <= 300)) set({ weightKg: kg }); else setKg(data.weightKg ?? ''); }} />
         <Heading title="Avatar" />
         <View style={s.grid}>{AVATARS.map((a) => (
           <Pressable key={a} onPress={() => set({ avatar: a })} accessibilityRole="button" accessibilityLabel={`Avatar ${a}`} accessibilityState={{ selected: data.avatar === a }} style={[s.cell, data.avatar === a && s.sel]}>

@@ -16,7 +16,7 @@ export function buildContext(d: Data) {
   const rest = restDays(d.days, d.restDays);
   const pool = lib.filter((e) => !e.recovery || true).filter((e) => !e.equip || d.equipment.includes(e.equip));
   return {
-    profile: { age: d.age || 'not given', heightCm: d.heightCm || 'not given', experience: d.experience, limitations: d.limitations.trim() || 'none entered',
+    profile: { callThemBy: d.name?.trim() || 'not given', age: d.age || 'not given', heightCm: d.heightCm || 'not given', weightKg: d.weightKg || 'not given', experience: d.experience, limitations: d.limitations.trim() || 'none entered',
       goals: [...d.goals, ...(d.customGoal.trim() ? [d.customGoal.trim()] : [])], trainingPlace: d.env, equipment: d.equipment.length ? d.equipment : ['no equipment'],
       sessionMinutes: d.duration, exercisePreferences: d.preferences.trim() || 'none entered' },
     schedule: DAYS.map((n, i) => ({ day: n, type: rest.includes(i) ? 'rest' : 'workout', reminder: d.reminders[i] })),
