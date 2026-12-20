@@ -102,4 +102,5 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 - Friends: four tabs (Records, Ranks, Weekly, Friends); friend requests sit at the top of the Friends tab. Home greets by the coach name and has a Record shortcut. Screenshots 19-24 in docs/screenshots (Friends from the web preview with demo people; setup from the emulator).
 - `npm test`: 20 suites, 864 tests, all passing.
 - Supabase: `0004_records.sql` ran (Success); the `friends` function is redeployed with `setRecord`. From outside, the records table refuses reads and writes without a login, and the function answers 401. **Not tested:** saving a real record with a real account.
-- New APK is in `release/`; not installed on the owner's phone (they asked not to keep plugging it in).
+- Public repo: https://github.com/monstrouschess/fitsmen (made public 2026-12-21 at the owner's request). Downloads: https://github.com/monstrouschess/fitsmen/releases/latest/download/FITSMEN.apk (release v0.1.1-test). Install steps are at the top of the README.
+- Fixed: after logging in on a new phone, setup used to start and then jump to the bedtime screen when the saved data arrived; it now waits for the data first. Bedtime and wake-up are two slides with − and +.
