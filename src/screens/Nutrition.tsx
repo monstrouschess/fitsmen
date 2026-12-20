@@ -1,17 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Button, PrimaryButton, IconButton, Group, Row, Empty, Notice, Field, Chip, Segmented, Heading, SubHeader, Pill } from '../components/ui';
-import { colors, font, radius, space, type } from '../theme';
+import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { TOPICS, NUTRITION_NOTE, NO_PHOTO_RECOGNITION, type Topic } from '../data/nutrition';
 import { FoodError, FOOD_ERROR, NUTRIENT_ROWS, fmtNutrient, lookupBarcode, searchFoods, validBarcode, HALAL_LABEL, HALAL_NOTE, type Food, type Halal } from '../lib/food';
 import { MEAL_ERROR, SLOT_LABEL, deleteMeal, mealsByDay, saveMeal, type Meal, type MealFood, type MealSlot } from '../lib/meals';
 import { loadBarcodeScanner } from '../lib/loadCamera';
+import { capturePlate, scanPlate, recipeIdeas, PlateError, type Plate, type Recipe, type Level } from '../lib/plateApi';
+import { RECIPES } from '../data/recipes';
 
-type Tab = 'learn' | 'lookup' | 'meals';
-type View_ = { v: 'main' } | { v: 'topic'; id: string } | { v: 'food'; food: Food } | { v: 'meal'; meal: Meal | null; add?: MealFood };
+type Tab = 'learn' | 'lookup' | 'recipes' | 'meals';
+type View_ = { v: 'main' } | { v: 'topic'; id: string } | { v: 'food'; food: Food } | { v: 'meal'; meal: Meal | null; add?: MealFood; addMany?: MealFood[] } | { v: 'plate'; source: 'camera' | 'library' } | { v: 'recipe'; recipe: Recipe; from: Tab | 'plate' };
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const nice = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
@@ -26,16 +29,19 @@ export default function NutritionHub({ visible, onClose }: { visible: boolean; o
   let body: React.ReactNode;
   if (view.v === 'topic') body = <TopicView t={TOPICS.find((x) => x.id === view.id)!} onBack={back} />;
   else if (view.v === 'food') body = <FoodView f={view.food} onBack={back} onAdd={() => setView({ v: 'meal', meal: null, add: { name: view.food.brand ? `${view.food.name} (${view.food.brand})` : view.food.name, code: view.food.code } })} />;
-  else if (view.v === 'meal') body = <MealEditor meal={view.meal} add={view.add} onDone={() => { setTab('meals'); back(); }} />;
+  else if (view.v === 'meal') body = <MealEditor meal={view.meal} add={view.add} addMany={view.addMany} onDone={() => { setTab('meals'); back(); }} />;
+  else if (view.v === 'plate') body = <PlateView source={view.source} onBack={back} onRecipe={(recipe) => setView({ v: 'recipe', recipe, from: 'plate' })} onSave={(foods) => setView({ v: 'meal', meal: null, addMany: foods })} />;
+  else if (view.v === 'recipe') body = <RecipeView r={view.recipe} onBack={back} />;
   else body = (
     <View style={{ flex: 1 }}>
       <View style={s.header}>
         <Text style={[type.display, { flex: 1 }]}>Food</Text>
         <IconButton icon="close" label="Close" onPress={onClose} />
       </View>
-      <View style={{ paddingHorizontal: 20, paddingBottom: space.md }}><Segmented options={[['learn', 'Learn'], ['lookup', 'Look up'], ['meals', 'My meals']]} value={tab} onChange={setTab} /></View>
+      <View style={{ paddingHorizontal: 20, paddingBottom: space.md }}><Segmented options={[['learn', 'Learn'], ['lookup', 'Look up'], ['recipes', 'Recipes'], ['meals', 'Meals']]} value={tab} onChange={setTab} /></View>
       {tab === 'learn' && <Learn onOpen={(id) => setView({ v: 'topic', id })} />}
-      {tab === 'lookup' && <Lookup onOpen={(food) => setView({ v: 'food', food })} />}
+      {tab === 'lookup' && <Lookup onOpen={(food) => setView({ v: 'food', food })} onPlate={(source) => setView({ v: 'plate', source })} />}
+      {tab === 'recipes' && <Recipes onOpen={(recipe) => setView({ v: 'recipe', recipe, from: 'recipes' })} />}
       {tab === 'meals' && <Meals onEdit={(meal) => setView({ v: 'meal', meal })} />}
     </View>
   );
@@ -73,7 +79,7 @@ function TopicView({ t, onBack }: { t: Topic; onBack: () => void }) {
 }
 
 /* ---------------- Look up ---------------- */
-function Lookup({ onOpen }: { onOpen: (f: Food) => void }) {
+function Lookup({ onOpen, onPlate }: { onOpen: (f: Food) => void; onPlate: (s: 'camera' | 'library') => void }) {
   const [q, setQ] = useState(''); const [code, setCode] = useState('');
   const [results, setResults] = useState<Food[] | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -87,6 +93,7 @@ function Lookup({ onOpen }: { onOpen: (f: Food) => void }) {
     <FlatList
       data={results ?? []} keyExtractor={(f, i) => f.code || String(i)} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"
       ListHeaderComponent={<View>
+        <PlateCard onPlate={onPlate} />
         <Field label="Search foods" value={q} onChangeText={setQ} placeholder="e.g. oat milk, peanut butter" returnKeyType="search" onSubmitEditing={search} autoCorrect={false} />
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={{ flex: 1 }}><Button label="Search" icon="search" variant="primary" onPress={q.trim().length >= 2 && !busy ? search : undefined} /></View>
@@ -116,7 +123,6 @@ function Lookup({ onOpen }: { onOpen: (f: Food) => void }) {
       )}
       ListFooterComponent={<View>
         <Text style={[type.small, { marginTop: space.lg }]}>Food data comes from Open Food Facts, a free database written by volunteers. It can be incomplete or out of date, so check the packaging. Searches go to Open Food Facts; nothing about you is sent.</Text>
-        <Text style={[type.small, { marginTop: 8 }]}>{NO_PHOTO_RECOGNITION}</Text>
       </View>}
     />
     {Scanner && <Scanner onClose={() => setScan(false)} onCode={(c: string) => { setScan(false); setCode(c); byCode(c); }} />}
@@ -176,6 +182,118 @@ function HalalCard({ h }: { h: Halal }) {
   );
 }
 
+/* ---------------- Plate scan ---------------- */
+function PlateCard({ onPlate }: { onPlate: (s: 'camera' | 'library') => void }) {
+  return (
+    <View style={s.plateCard}>
+      <LinearGradient pointerEvents="none" colors={['rgba(91,61,245,0.45)', 'rgba(236,72,153,0.18)', 'transparent']} locations={[0, 0.55, 1]} start={{ x: 1, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={s.plateIcon}><Ionicons name="camera" size={20} color="#FFFFFF" /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: font.display, fontSize: 18, color: game.text, letterSpacing: -0.3 }}>Scan my plate</Text>
+          <Text style={{ fontFamily: font.regular, fontSize: 13.5, color: game.dim, marginTop: 2 }}>Take a photo: the AI coach says what is on it, how it is balanced, and gives recipe ideas.</Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+        <Pressable onPress={() => onPlate('camera')} style={[s.plateBtn, { backgroundColor: '#FFFFFF' }]} accessibilityRole="button"><Ionicons name="camera-outline" size={16} color={colors.ink} /><Text style={{ fontFamily: font.semibold, color: colors.ink }}>Take photo</Text></Pressable>
+        <Pressable onPress={() => onPlate('library')} style={[s.plateBtn, { backgroundColor: 'rgba(255,255,255,0.1)' }]} accessibilityRole="button"><Ionicons name="images-outline" size={16} color="#FFFFFF" /><Text style={{ fontFamily: font.semibold, color: '#FFFFFF' }}>Choose photo</Text></Pressable>
+      </View>
+    </View>
+  );
+}
+const GROUPS: [keyof Plate['groups'], string][] = [['protein', 'Protein'], ['carbs', 'Carbohydrates'], ['vegFruit', 'Veg and fruit'], ['fats', 'Fats']];
+const LEVEL_N: Record<string, number> = { none: 0, 'a little': 1, some: 2, plenty: 3 };
+function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camera' | 'library'; onBack: () => void; onRecipe: (r: Recipe) => void; onSave: (foods: MealFood[]) => void }) {
+  const { data, session } = useStore();
+  const [stage, setStage] = useState<'capture' | 'thinking' | 'done' | 'error'>('capture');
+  const [uri, setUri] = useState<string | null>(null);
+  const [plate, setPlate] = useState<Plate | null>(null);
+  const [err, setErr] = useState('');
+  const alive = useRef(true); useEffect(() => () => { alive.current = false; }, []);
+  const go = async (src: 'camera' | 'library') => {
+    setErr(''); setStage('capture');
+    try {
+      const shot = await capturePlate(src);
+      if (!shot) { if (alive.current) onBack(); return; }
+      if (!alive.current) return; setUri(shot.uri); setStage('thinking');
+      const p = await scanPlate(shot.base64, 'image/jpeg', !!data.foodPrefs?.halal, !!session);
+      if (alive.current) { setPlate(p); setStage('done'); }
+    } catch (e) { if (alive.current) { setErr(e instanceof PlateError ? e.message : 'Something went wrong. Try again.'); setStage('error'); } }
+  };
+  useEffect(() => { go(source); }, []);
+  return (
+    <ScrollView contentContainerStyle={s.page}>
+      <SubHeader onBack={onBack} backLabel="Food" title="Your plate" />
+      {uri && <Image source={{ uri }} style={s.photo} accessibilityLabel="Your plate photo" />}
+      {stage === 'capture' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>Opening the camera…</Text></View>}
+      {stage === 'thinking' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>Your coach is looking at the photo…</Text></View>}
+      {stage === 'error' && <View style={{ marginTop: space.md }}><Notice text={err}><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button label="Take photo" size="sm" onPress={() => go('camera')} /><Button label="Choose photo" size="sm" variant="ghost" onPress={() => go('library')} /></View></Notice></View>}
+      {stage === 'done' && plate && (<View>
+        {plate.foods.length === 0 ? <View style={{ marginTop: space.md }}><Notice text="The coach could not see food in this photo. Try again with the plate in good light, filling most of the picture." tone="accent" /></View> : (<>
+          <Heading title="What is on it" style={{ marginTop: space.lg }} />
+          <Group>{plate.foods.map((f, i) => <Row key={i} title={f.name} value={f.portion ?? undefined} />)}</Group>
+          <Heading title="Balance" style={{ marginTop: space.lg }} />
+          <View style={s.balance}>{GROUPS.map(([k, label]) => { const lv = plate.groups[k]; const n = lv ? LEVEL_N[lv] : -1; return (
+            <View key={k} style={{ marginBottom: 12 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={type.label}>{label}</Text><Text style={type.small}>{lv ?? 'not sure'}</Text></View>
+              <View style={{ flexDirection: 'row', gap: 4, marginTop: 6 }}>{[1, 2, 3].map((i) => <View key={i} style={[s.seg, n >= i && { backgroundColor: colors.purple }]} />)}</View>
+            </View>); })}</View>
+          {plate.notes.length > 0 && <View style={{ marginTop: space.md }}>{plate.notes.map((n) => <Text key={n} style={[type.body, { color: colors.textDim, marginBottom: 6 }]}>{n}</Text>)}</View>}
+          {plate.ideas.length > 0 && <><Heading title="Ideas to round it out" style={{ marginTop: space.md }} /><Group>{plate.ideas.map((n) => <Row key={n} icon="add-circle-outline" title={n} />)}</Group></>}
+        </>)}
+        {plate.recipes.length > 0 && <><Heading title="Recipe ideas" style={{ marginTop: space.lg }} /><Group>{plate.recipes.map((r) => <Row key={r.title} icon="restaurant-outline" title={r.title} subtitle={r.minutes ? `${r.minutes} min` : undefined} onPress={() => onRecipe(r)} />)}</Group></>}
+        <Text style={[type.small, { marginTop: space.md }]}>{plate.confidence === 'low' ? 'The coach was not very sure about this photo, so treat this as a rough guess. ' : ''}This is an AI description of a photo. It can be wrong and it is not dietary advice. There is no right or wrong plate.</Text>
+        <View style={{ marginTop: space.lg, gap: 8 }}>
+          {plate.foods.length > 0 && <PrimaryButton label="Save as a meal note" icon="bookmark-outline" onPress={() => onSave(plate.foods.map((f) => ({ name: f.name, ...(f.portion ? { amount: f.portion.slice(0, 30) } : {}) })))} />}
+          <Button label="Scan another plate" icon="camera-outline" onPress={() => go('camera')} />
+        </View>
+      </View>)}
+    </ScrollView>
+  );
+}
+
+/* ---------------- Recipes ---------------- */
+function Recipes({ onOpen }: { onOpen: (r: Recipe) => void }) {
+  const { data, set, session } = useStore();
+  const halal = !!data.foodPrefs?.halal;
+  const [have, setHave] = useState(''); const [busy, setBusy] = useState(false);
+  const [ideas, setIdeas] = useState<Recipe[] | null>(null); const [err, setErr] = useState('');
+  const ask = async () => { if (busy) return; setBusy(true); setErr(''); try { setIdeas(await recipeIdeas(have, halal, !!session)); } catch (e) { setErr(e instanceof PlateError ? e.message : 'Something went wrong. Try again.'); } finally { setBusy(false); } };
+  return (
+    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+      <View style={s.switchRow}>
+        <View style={{ flex: 1 }}><Text style={type.body}>Halal recipes</Text><Text style={type.caption}>No pork, no alcohol, halal meat. Applies to AI ideas and plate scans.</Text></View>
+        <Switch value={halal} onValueChange={(v) => set({ foodPrefs: { ...(data.foodPrefs ?? {}), halal: v } })} trackColor={{ true: colors.ink, false: colors.surfaceHigher }} thumbColor="#FFFFFF" accessibilityLabel="Halal recipes" />
+      </View>
+      <Heading title="Ideas from what you have" style={{ marginTop: space.lg }} />
+      <Field label="Ingredients you have (optional)" value={have} onChangeText={setHave} placeholder="e.g. eggs, rice, spinach" maxLength={300} />
+      <Button label={busy ? 'Thinking…' : 'Get recipe ideas'} icon="sparkles" variant="primary" onPress={busy ? undefined : ask} />
+      {err ? <View style={{ marginTop: space.md }}><Notice text={err} /></View> : null}
+      {ideas && <Group style={{ marginTop: space.md }}>{ideas.map((r) => <Row key={r.title} icon="sparkles-outline" title={r.title} subtitle={r.minutes ? `${r.minutes} min, AI idea` : 'AI idea'} onPress={() => onOpen(r)} />)}</Group>}
+      <Heading title="Simple recipes" style={{ marginTop: space.xl }} />
+      <Group>{RECIPES.map((r) => <Row key={r.title} icon="restaurant-outline" title={r.title} subtitle={`${r.minutes} min, ${r.tags.join(', ')}`} onPress={() => onOpen(r)} />)}</Group>
+      <Text style={[type.small, { marginTop: space.md }]}>Built-in recipes are halal-friendly (no pork or alcohol; use halal meat). AI ideas need an account and the coach to be connected.</Text>
+    </ScrollView>
+  );
+}
+function RecipeView({ r, onBack }: { r: Recipe; onBack: () => void }) {
+  return (
+    <ScrollView contentContainerStyle={s.page}>
+      <SubHeader onBack={onBack} backLabel="Back" title={r.title} />
+      {r.minutes ? <Pill label={`About ${r.minutes} minutes`} tone="neutral" /> : null}
+      <Heading title="You need" style={{ marginTop: space.lg }} />
+      <Group>{r.ingredients.map((i) => <Row key={i} icon="ellipse-outline" title={i} />)}</Group>
+      <Heading title="Steps" style={{ marginTop: space.lg }} />
+      {r.steps.map((st, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
+          <View style={s.stepNo}><Text style={{ fontFamily: font.display, color: colors.onInk }}>{i + 1}</Text></View>
+          <Text style={[type.body, { flex: 1 }]}>{st}</Text>
+        </View>))}
+      <Text style={[type.small, { marginTop: space.md }]}>Cook meat until there is no pink inside, and ask an adult for help with hot pans if you need it.</Text>
+    </ScrollView>
+  );
+}
+
 /* ---------------- Meals ---------------- */
 function Meals({ onEdit }: { onEdit: (m: Meal | null) => void }) {
   const { data } = useStore();
@@ -196,12 +314,12 @@ function Meals({ onEdit }: { onEdit: (m: Meal | null) => void }) {
   );
 }
 
-function MealEditor({ meal, add, onDone }: { meal: Meal | null; add?: MealFood; onDone: () => void }) {
+function MealEditor({ meal, add, addMany, onDone }: { meal: Meal | null; add?: MealFood; addMany?: MealFood[]; onDone: () => void }) {
   const { mealAction } = useStore();
   const today = ymd(Date.now());
   const [date, setDate] = useState(meal?.date ?? today);
   const [slot, setSlot] = useState<MealSlot>(meal?.slot ?? (() => { const h = new Date().getHours(); return h < 11 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack'; })());
-  const [foods, setFoods] = useState<MealFood[]>(meal?.foods ?? (add ? [add] : []));
+  const [foods, setFoods] = useState<MealFood[]>(meal?.foods ?? (addMany ?? (add ? [add] : [])));
   const [name, setName] = useState(''); const [amount, setAmount] = useState('');
   const [note, setNote] = useState(meal?.note ?? '');
   const [err, setErr] = useState(''); const [confirm, setConfirm] = useState(false);
@@ -254,6 +372,14 @@ const s = StyleSheet.create({
   tCell: { flex: 1, textAlign: 'right' },
   tVal: { flex: 1, textAlign: 'right', fontFamily: font.semibold, fontSize: 15, color: colors.text, fontVariant: ['tabular-nums'] },
   missing: { fontFamily: font.regular, color: colors.textFaint, fontSize: 13 },
+  plateCard: { backgroundColor: game.bg, borderRadius: radius.lg, padding: space.md, marginBottom: space.lg, overflow: 'hidden' },
+  plateIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  plateBtn: { flex: 1, height: 44, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  photo: { width: '100%', height: 220, borderRadius: radius.lg, backgroundColor: colors.surfaceHigh },
+  balance: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md, paddingBottom: 4 },
+  seg: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.surfaceHigher },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space.md },
+  stepNo: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   halal: { marginTop: space.md, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
   confirm: { marginTop: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: 'rgba(180,35,24,0.3)' },
 });

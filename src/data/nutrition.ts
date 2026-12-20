@@ -56,4 +56,4 @@ export const TOPICS: Topic[] = [
 ];
 
 export const NUTRITION_NOTE = 'This is general information, not medical or dietary advice. Everyone\'s needs are different. If you have a health condition, allergies, or if food or eating is worrying you, talk to a doctor or someone you trust.';
-export const NO_PHOTO_RECOGNITION = 'Recognising food from a photo would need a paid service, and its guesses are often wrong, so FITSMEN does not do it. Search by name, scan a barcode, or just write what you ate.';
+export const NO_PHOTO_RECOGNITION = 'Plate photos are described by the AI coach through your own FITSMEN server and AI key. The photo is not stored. The description can be wrong, and it never tells you whether to eat something.';

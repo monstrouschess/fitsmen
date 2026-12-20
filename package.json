@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test:coach": "npx tsx scripts/test-coach.ts",
     "test:progress": "npx tsx scripts/test-progress.ts",
-    "test": "npm run test:coach && npm run test:progress && npm run test:reminders && npm run test:camera && npm run test:library && npm run test:daily && npm run test:import && npm run test:wellbeing && npm run test:design && npm run test:friends-db && npm run test:friends && npm run test:sync && npm run test:nutrition && npm run test:ranks",
+    "test": "npm run test:coach && npm run test:progress && npm run test:reminders && npm run test:camera && npm run test:library && npm run test:daily && npm run test:import && npm run test:wellbeing && npm run test:design && npm run test:friends-db && npm run test:friends && npm run test:sync && npm run test:nutrition && npm run test:ranks && npm run test:plate",
     "test:reminders": "npx tsx scripts/test-reminders.ts",
     "test:camera": "npx tsx scripts/test-camera.ts",
     "model": "node scripts/get-model.js",
@@ -24,7 +24,8 @@
     "preview:web:friends": "cross-env FITSMEN_WEB_PREVIEW=1 FITSMEN_PREVIEW_FRIENDS=1 EXPO_NO_WEB_SETUP=1 expo start --web",
     "test:sync": "npx tsx scripts/test-sync.ts",
     "test:nutrition": "npx tsx scripts/test-nutrition.ts",
-    "test:ranks": "npx tsx scripts/test-ranks.ts"
+    "test:ranks": "npx tsx scripts/test-ranks.ts",
+    "test:plate": "npx tsx scripts/test-plate.ts"
   },
   "dependencies": {
     "@expo-google-fonts/geist": "^0.4.2",
@@ -39,6 +40,7 @@
     "expo-document-picker": "~14.0.8",
     "expo-file-system": "~19.0.24",
     "expo-font": "~14.0.12",
+    "expo-image-manipulator": "~14.0.8",
     "expo-image-picker": "~17.0.11",
     "expo-linear-gradient": "~15.0.0",
     "expo-notifications": "~0.32.17",

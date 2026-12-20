@@ -1,4 +1,5 @@
 // Server-side coach logic. Runs in a Supabase Edge Function (Deno). The AI key lives only in server secrets.
+import { FOOD_RULES, PLATE_FORMAT, RECIPE_FORMAT, parsePlate, parseRecipes, checkImage } from './food.ts';
 export type Env = Record<string, string | undefined>;
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info' };
 const F = '```';
@@ -72,10 +73,17 @@ const userId = (auth: string | null): string | null => {
 class ProviderError extends Error { constructor(public status: number) { super('provider'); } }
 
 /** Provider-independent: set COACH_PROVIDER to anthropic (default) or openai (any OpenAI-compatible API). */
-async function callProvider(env: Env, system: string, messages: { role: string; content: string }[], f: typeof fetch): Promise<string> {
+async function callProvider(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, image?: { data: string; mediaType: string }): Promise<string> {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 25000);
   try {
     const openai = env.COACH_PROVIDER === 'openai';
+    if (image) {
+      // Attach the photo to the last user message in the provider's own format.
+      const last = messages[messages.length - 1];
+      last.content = openai
+        ? [{ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.data}` } }, { type: 'text', text: last.content }]
+        : [{ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } }, { type: 'text', text: last.content }];
+    }
     const res = openai
       ? await f(`${env.COACH_BASE_URL}/chat/completions`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.COACH_API_KEY}` },
           body: JSON.stringify({ model: env.COACH_MODEL, max_tokens: 900, messages: [{ role: 'system', content: system }, ...messages] }) })
@@ -102,6 +110,27 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
   const recent = (hits.get(uid) ?? []).filter((t) => now - t < 600000);
   if (recent.length >= 20) return json(429, { error: 'rate_limit', message: 'Too many messages. Wait a few minutes and try again.' });
   recent.push(now); hits.set(uid, recent);
+
+  if (body?.action === 'plate' || body?.action === 'recipes') {
+    const halal = body?.halal === true;
+    try {
+      if (body.action === 'plate') {
+        const img = checkImage(body?.image, body?.mediaType);
+        if (!img.ok) return json(400, { error: 'bad_request', message: 'That photo could not be read. Try another one.' });
+        const raw = await callProvider(env, FOOD_RULES + '\n' + PLATE_FORMAT, [{ role: 'user', content: `Describe this meal.${halal ? ' The person eats halal.' : ''}` }], f, { data: img.image, mediaType: img.mediaType });
+        const plate = parsePlate(raw, halal);
+        return plate ? json(200, { plate }) : json(502, { error: 'provider_error', message: 'The AI reply could not be read. Try again.' });
+      }
+      const ingredients = typeof body?.ingredients === 'string' ? body.ingredients.slice(0, 300) : '';
+      const raw = await callProvider(env, FOOD_RULES + '\n' + RECIPE_FORMAT, [{ role: 'user', content: `Suggest simple recipes${ingredients ? ` using some of: ${ingredients}` : ''}.${halal ? ' The person eats halal.' : ''}` }], f);
+      const recipes = parseRecipes(raw, halal);
+      return recipes ? json(200, { recipes }) : json(502, { error: 'provider_error', message: 'The AI reply could not be read. Try again.' });
+    } catch (e) {
+      if (e instanceof ProviderError && e.status === 429) return json(429, { error: 'rate_limit', message: 'The AI service is busy. Try again in a minute.' });
+      if (e instanceof ProviderError) return json(502, { error: 'provider_error', message: 'The AI service returned an error.' });
+      return json(502, { error: 'network', message: 'Could not reach the AI service.' });
+    }
+  }
 
   const messages = normaliseMessages(body?.messages);
   const personality = Number.isInteger(body?.personality) && body.personality >= 0 && body.personality < PERSONALITIES.length ? body.personality : 0;

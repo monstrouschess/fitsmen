@@ -23,7 +23,7 @@ export type WorkoutRecord = WorkoutDraft & { date: string; durationSec: number; 
 export type SaveResult = { record: WorkoutRecord; levelBefore: number; levelAfter: number; newAchievements: string[] };
 export type LockApp = { id: string; name: string; on: boolean; custom?: boolean; pkg?: string };
 export type Data = {
-  daily: Daily; journal: Entry[]; meals: Meal[]; journalSync: boolean; cloudSync: boolean; voice: VoiceSettings;
+  daily: Daily; journal: Entry[]; meals: Meal[]; foodPrefs?: { halal?: boolean }; journalSync: boolean; cloudSync: boolean; voice: VoiceSettings;
   focus: { enabled: boolean; apps: LockApp[] };
   workouts: WorkoutRecord[]; achievements: Record<string, string>;
   onboarded: boolean; localOnly: boolean; username: string; avatar: string; border: number; coach: number;
