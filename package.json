@@ -25,7 +25,8 @@
     "test:sync": "npx tsx scripts/test-sync.ts",
     "test:nutrition": "npx tsx scripts/test-nutrition.ts",
     "test:ranks": "npx tsx scripts/test-ranks.ts",
-    "test:plate": "npx tsx scripts/test-plate.ts"
+    "test:plate": "npx tsx scripts/test-plate.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@expo-google-fonts/geist": "^0.4.2",
@@ -35,6 +36,7 @@
     "@react-navigation/bottom-tabs": "^7.0.0",
     "@react-navigation/native": "^7.0.0",
     "@supabase/supabase-js": "^2.120.0",
+    "eslint-config-expo": "~10.0.0",
     "expo": "~54.0.0",
     "expo-dev-client": "~6.0.21",
     "expo-document-picker": "~14.0.8",
@@ -65,6 +67,7 @@
     "@expo/metro-runtime": "~6.1.2",
     "@types/react": "~19.1.0",
     "cross-env": "^10.1.0",
+    "eslint": "^9.39.5",
     "react-dom": "19.1.0",
     "react-native-web": "^0.21.0",
     "typescript": "~5.9.0"

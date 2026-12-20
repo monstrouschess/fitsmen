@@ -5,7 +5,8 @@ Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-u
 
 ## Checks at this point
 - `npx tsc --noEmit`: clean.
-- `npm test`: 13 suites, 669 tests, all passing (coach 33, progress 35, reminders 44, camera 41, library 51, daily 108, import 89, wellbeing 82, design 26, friends-db 53, friends 36, sync 23, nutrition 48).
+- `npm test`: 15 suites, 719 tests, all passing (coach 33, progress 35, reminders 44, camera 52, library 51, daily 108, import 89, wellbeing 82, design 26, friends-db 58, friends 36, sync 23, nutrition 56, ranks 11, plate 15).
+- `npm run lint` (ESLint, expo config): 0 errors, 43 warnings (unused imports and hook-dependency hints).
 - `friends-db` runs the real migrations on a real Postgres (PGlite, Postgres compiled to WebAssembly, in-process) set up like Supabase (anon/authenticated/service_role, auth.uid() from JWT claims, Supabase's default grants), and checks RLS by acting as each user. Mutation-checked: removing the function revokes or the block clause in a policy makes tests fail.
 - `expo prebuild --platform android --clean`: succeeds (re-run 2026-12-20 with the new icon/splash config). CAMERA only; mic/storage/overlay marked `tools:node="remove"`; adaptive icon has background, foreground and monochrome layers. The Gradle build itself has NEVER been run (no Java or Android SDK on the authoring PC).
 - Screens were checked visually in a **browser render** (`npm run preview:web`, react-native-web) at 412x892 with a seeded local profile. That is not an Android device: fonts, shadows, keyboard and Back behaviour can differ on a phone.
@@ -31,6 +32,15 @@ Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-u
 | **Coach voice** (expo-speech: on/off, auto-speak, workout lines, voice pick, preview, stop) | `src/lib/voice.ts`, `src/lib/speak.ts`, `src/screens/SettingsPanels.tsx` |
 | **Data & privacy** (export JSON, delete local data, delete cloud row, delete account function, cloud sync switch) | `src/lib/privacy.ts`, `src/lib/dataControl.ts`, `supabase/functions/delete-account` (NOT deployed/tested) |
 
+## Game layer, coach character, food AI (2026-12-20, third pass)
+- **Ranks 0 to 20**, Dog to GOAT (`LADDER` in `src/lib/progress.ts`), one per level, grouped into colour tiers Iron to GOAT (`src/lib/ranks.ts`). Rank emblem, tier XP bar, dark rank card on Home and Progress, tier ladder, badge tiles, level-up card.
+- **Friends is a main tab** (Coach opens from Home/Profile as a hidden route). Leaderboard: weekly XP and all-time level, podium, opt-in (`0003_leaderboard.sql`: week_xp stored only when XP sharing is on). Never says "last"; XP is never removed.
+- **Coach character** (`src/components/CoachAvatar.tsx`, SVG robot, blinking, mouth light while speaking, face per personality) on Coach, workout player and camera counting. **Coach talks during camera counting** (rep counts, halfway, three to go, position hints) when voice is on.
+- **Camera counting robustness**: glitch rejection (stops double counts), person's own lockout learned while arming, both-side averaging, front-facing squat depth from hip drop. Still synthetic-pose tested only; real accuracy on people is unverified.
+- **Halal guide** on barcode/search results (label, non-halal ingredients, unclear sources, honest wording).
+- **Plate photo scan + recipes** through the coach function (`supabase/functions/coach/food.ts`): describes foods, rough balance, neutral notes, ideas, recipes; never says whether to eat; output filtered server-side; halal preference respected. Built-in halal-friendly recipes work offline. Needs the AI key; never run against a real provider.
+- **ESLint** set up (`eslint.config.js`); **Distraction Lock research** in `docs/DISTRACTION_LOCK.md` (decision: keep the honest countdown).
+
 ## Light redesign (2026-12-20, second pass)
 - Switched to a light theme after feedback that the dark/purple look felt generated: canvas #F4F4F6, white surfaces, near-black ink for text and primary buttons, violet only for progress/selection/charts. One typeface: Geist (4 weights). Tab bar hides while a workout runs. Splash is a black mark on the light canvas.
 
@@ -47,7 +57,7 @@ Last updated 2026-12-20, end of the "redesign" session (branch `redesign/slick-u
 4. **Whole-app UX pass**: partly done (design consistency, Back in every Modal and sub-view, safe-area tab bar, touch targets, contrast, dead links). Still to do: keyboard overlap check on every input on a real phone, loading states for slow storage/network, `FlatList` for journal/habit history lists, reduced-motion handling, ProgrammeBuilder/ImportPlan/SettingsPanels/FocusSettings/CameraCounter got the new kit but no hand-tuned layout pass.
 5. ~~Numbered migrations + RLS tests against real Postgres~~ done (see item 1).
 6. **Real-device testing of everything** (see list in README).
-7. Lint config (none is set up yet).
+7. ~~Lint config~~ done (0 errors).
 8. ~~Home dashboard prioritisation~~ done (reviewed in the browser preview only). Active challenge card waits for Friends (item 1).
 9. ~~Last-write-wins sync~~ fixed 2026-12-20 (`src/lib/sync.ts`): per-section change times, download-merge-upload with compare-and-swap on `updated_at` (retries on conflicts), workouts/achievements/habits/journal merged (journal and meal deletions kept as tombstones), active programme never replaced by a merge, journal-sync-off phones no longer wipe the cloud journal, failures never change local data, status only says Synced after a confirmed write. 23 tests with simulated phones, mutation-checked. Still a single jsonb row (fine for one person's data); never run against a real Supabase project.
 

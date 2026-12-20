@@ -100,7 +100,7 @@ export default function FriendsScreen() {
       onStart={(kind, ids) => act(async () => { const r = await call<{ id: string }>('createChallenge', { kind, friendIds: ids }); await call('challengeProgress', { challengeId: r.id, value: valueFor(kind, data) }); }, 'Challenge started. It runs until Sunday.', () => { setTab('challenges'); back(); })} />;
     else body = (
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => refresh(true)} tintColor={colors.purple} colors={[colors.purple]} />}>
-        <View style={{ marginBottom: space.md }}><Segmented options={[['board', 'Ranks'], ['friends', `Friends`], ['requests', `Requests${state.incoming.length ? ` ${state.incoming.length}` : ''}`], ['challenges', 'Challenges']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
+        <View style={{ marginBottom: space.md }}><Segmented options={[['board', 'Ranks'], ['friends', `Friends`], ['requests', `Inbox${state.incoming.length ? ` ${state.incoming.length}` : ''}`], ['challenges', 'Weekly']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
         {err ? <View style={{ marginBottom: space.md }}><Notice text={`${errorText(err)} Showing what was loaded ${ago(state.loadedAt)}.`}><Button label="Try again" size="sm" variant="ghost" icon="refresh" onPress={() => refresh(true)} style={{ marginTop: 6 }} /></Notice></View> : null}
         {note ? <View style={{ marginBottom: space.md }}><Notice text={note} tone="accent" /></View> : null}
 

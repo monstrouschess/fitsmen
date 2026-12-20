@@ -145,7 +145,16 @@ Friends needs the Supabase setup above, including migration `0002_social.sql`. N
 - **Learn:** protein, carbohydrates, fats, fibre, hydration. Education only: no targets, no "good" or "bad" foods, no diets (checked by tests).
 - **Look up:** search Open Food Facts by name, scan a barcode (camera, full build only) or type the digits. Values show only when the product lists them; anything missing says "Not listed", and kcal worked out from kJ is labelled. Ingredients, allergens and "may contain" are shown when available. Needs internet; nothing about you is sent.
 - **My meals:** optional notes of what you ate. No counting, no totals. Stored on the phone and in your own cloud copy if sync is on; deletable.
-- **Not included:** recognising food from a photo. Doing it well needs a paid service, so the app says so instead.
+- **Scan my plate:** take or choose a photo; the AI coach (your server and AI key) lists what it sees, a rough balance, ideas to round it out and recipe ideas. It never says whether to eat something and gives no calorie numbers. Needs an account and the coach to be set up.
+- **Recipes:** six built-in halal-friendly recipes (offline, free) plus AI ideas from ingredients you have. A Halal switch applies to AI recipes and plate scans.
+- **Halal guide:** every looked-up product shows whether it is labelled halal, contains non-halal ingredients, or has ingredients to check. It is a guide from the ingredients, not a ruling or certificate.
+
+## Ranks, leaderboard, coach character
+- 21 ranks numbered 0 to 20, from Dog to GOAT, in colour tiers. Ranks never go down.
+- Friends tab: weekly XP and all-time leaderboards (opt-in: only friends who share XP appear), friends, inbox, weekly challenges.
+- The coach is an animated robot character; with Coach voice on it counts reps out loud during camera counting.
+- Distraction Lock research and decision: `docs/DISTRACTION_LOCK.md`.
+- Supabase: also run `supabase/migrations/0003_leaderboard.sql`, and redeploy the coach and friends functions.
 
 ## Known limits
 - Never tested with a real AI key or on a phone yet. Please test and report what looks wrong.
