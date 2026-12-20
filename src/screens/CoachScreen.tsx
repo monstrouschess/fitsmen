@@ -118,7 +118,7 @@ export default function CoachScreen() {
             )}
           </ScrollView>
         ) : (
-          <ScrollView ref={scroll} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} contentContainerStyle={[s.page, { paddingBottom: 16 }]} keyboardShouldPersistTaps="handled">
+          <ScrollView ref={scroll} onContentSizeChange={() => { if (messages.length) scroll.current?.scrollToEnd({ animated: true }); }} contentContainerStyle={[s.page, { paddingBottom: 16 }]} keyboardShouldPersistTaps="handled">
             {!connected && status !== 'checking' && (
               <View style={{ marginBottom: space.md }}>
                 <Notice text={OFFLINE[status]}>

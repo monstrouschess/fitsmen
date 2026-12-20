@@ -6,7 +6,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Screen, Pill, PrimaryButton, Button, Heading, Chip, Group, Row, Meter, Avatar, Empty, RankCard } from '../components/ui';
 import { colors, font, radius, space, type } from '../theme';
 import { useStore } from '../store';
-import { levelInfo, rankFor, xpTotal, dateStr, weekActivity, weekStart } from '../lib/progress';
+import { levelInfo, rankFor, rankNumber, xpTotal, dateStr, weekActivity, weekStart } from '../lib/progress';
 import { useToday } from '../lib/useToday';
 import { dayProgress, emptyDaily, habitState, routineState, setHabitDone, stepsDone, STARTER_HABITS, saveHabit } from '../lib/daily';
 import { DAYS } from '../lib/plan';
@@ -45,7 +45,7 @@ export default function HomeScreen() {
   const day = useToday(); const [tool, setTool] = useState<Tool | null>(null); const [hub, setHub] = useState<HubTab | null>(null); const [note, setNote] = useState('');
   const daily = data.daily ?? emptyDaily; const dp = dayProgress(daily, day, new Date().getHours());
   const anyHabits = daily.habits.some((h) => !h.deletedAt) || daily.routines.some((r) => !r.deletedAt);
-  const tick = (fn: Parameters<typeof dailyAction>[0]) => { const r = dailyAction(fn); setNote(r.ok ? [r.xp > 0 ? `+${r.xp} XP` : '', r.levelUp ? `Level ${r.levelUp.to} reached` : ''].filter(Boolean).join(', ') : ''); };
+  const tick = (fn: Parameters<typeof dailyAction>[0]) => { const r = dailyAction(fn); setNote(r.ok ? [r.xp > 0 ? `+${r.xp} XP` : '', r.levelUp && rankNumber(r.levelUp.to) > rankNumber(r.levelUp.to - 1) ? `New rank: ${rankFor(r.levelUp.to)}` : ''].filter(Boolean).join(', ') : ''); };
   const nav = useNavigation<any>();
   const h = new Date().getHours();
   const plan = todayPlan(); const list = today();

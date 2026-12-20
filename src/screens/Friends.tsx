@@ -13,7 +13,7 @@ import { call, loadState, syncMine, readCache, writeCache, FriendsError, type Fr
 import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, type ChallengeKind, type Privacy } from '../lib/friendsLogic';
 import { placeBoard, boardLine, tierFor, type Board, type Placed } from '../lib/ranks';
 import { useInvite } from '../lib/inviteLink';
-import { levelInfo, xpTotal } from '../lib/progress';
+import { levelInfo, rankNumber, xpTotal } from '../lib/progress';
 import { fmtValue } from '../lib/records';
 
 type Tab = 'board' | 'friends' | 'requests' | 'challenges';
@@ -335,7 +335,7 @@ function FriendView({ f, busy, note, onBack, onCompare, onRemove, onBlock, onRep
         <Avatar value={f.avatar} name={f.username} size={72} ring={colors.purple} />
         <View style={{ flex: 1 }}>
           <Text style={type.display} numberOfLines={1}>{f.username}</Text>
-          {f.level ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}><Pill label={`Level ${f.level}`} /><Text style={[type.label, { color: colors.purpleBright }]}>{f.rank}</Text></View> : <Text style={type.caption}>Level not shared</Text>}
+          {f.level ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}><Pill label={`Rank ${rankNumber(f.level)}`} /><Text style={[type.label, { color: colors.purpleBright }]}>{f.rank}</Text></View> : <Text style={type.caption}>Level not shared</Text>}
         </View>
       </View>
       <Group style={{ marginTop: space.lg }}>
@@ -384,7 +384,7 @@ function Compare({ f, onBack }: { f: Friend; onBack: () => void }) {
       <Text style={[type.caption, { marginBottom: space.md }]}>Everyone trains at their own pace. This is just for fun.</Text>
       <View style={s.cmpHead}><Text style={{ flex: 1.2 }} /><Text style={[type.label, s.cmpName]}>You</Text><Text style={[type.label, s.cmpName]} numberOfLines={1}>{f.username}</Text></View>
       <View style={s.cmpBox}>
-        {line('Level', String(lv), f.level ? String(f.level) : 'Not shared')}
+        {line('Rank', String(rankNumber(lv)), f.level ? String(rankNumber(f.level)) : 'Not shared')}
         {line('Total XP', String(xp), st?.xp != null ? String(st.xp) : 'Not shared')}
         {line('Workouts this week', String(mine.workouts), st?.workouts != null ? String(st.workouts) : 'Not shared')}
         {names.map((n) => { const a = mine.records.find((r) => r.name === n); const b = theirRecords.get(n); return line(n, a ? fmtValue(a.value, a.unit) : '–', b ? fmtValue(b.value, b.unit) : st?.records ? '–' : 'Not shared'); })}

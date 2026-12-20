@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { rankFor } from '../lib/progress';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -45,7 +46,7 @@ export default function HabitsHub({ visible, onClose, initialTab = 'today' }: { 
   const act = (fn: (d: typeof daily) => Out): Out => {
     const r = dailyAction(fn);
     if (!r.ok) { setNote(ERR[r.error] ?? 'That did not work.'); return r; }
-    const bits: string[] = []; if (r.xp > 0) bits.push(`+${r.xp} XP`); if (r.levelUp) bits.push(`Level ${r.levelUp.to}`);
+    const bits: string[] = []; if (r.xp > 0) bits.push(`+${r.xp} XP`); if (r.levelUp) bits.push(`New rank: ${rankFor(r.levelUp.to)}`);
     setNote(bits.join(' · ')); return r;
   };
   const now = () => Date.now();

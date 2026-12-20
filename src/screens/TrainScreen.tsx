@@ -7,7 +7,7 @@ import { tierFor } from '../lib/ranks';
 import { colors, font, game, radius, space, type } from '../theme';
 import { exercises as defaultList } from '../data/exercises';
 import { useStore, SaveResult, SetLog } from '../store';
-import { ACHIEVEMENTS, rankFor } from '../lib/progress';
+import { ACHIEVEMENTS, rankFor, rankNumber } from '../lib/progress';
 import { speak, stopSpeaking } from '../lib/speak';
 import { clean, lineFor } from '../lib/voice';
 import { fmtValue, recordsIn } from '../lib/records';
@@ -178,13 +178,13 @@ export default function TrainScreen() {
             <Stat value={Math.max(1, Math.round(rec.durationSec / 60))} label="minutes" />
           </View>
         ) : <Text style={[type.caption, { marginTop: space.md }]}>This workout was already saved.</Text>}
-        {result && result.levelAfter > result.levelBefore && (
+        {result && rankNumber(result.levelAfter) > rankNumber(result.levelBefore) && (
           <GameCard style={{ marginTop: space.md, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
             <RankBadge level={result.levelAfter} size={64} />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: font.semibold, fontSize: 13, color: tierFor(result.levelAfter).ink }}>Level up</Text>
-              <Text style={{ fontFamily: font.display, fontSize: 26, color: game.text, letterSpacing: -0.6 }}>Level {result.levelAfter}</Text>
-              <Text style={{ fontFamily: font.medium, fontSize: 14, color: game.dim }}>{rankFor(result.levelAfter) !== rankFor(result.levelBefore) ? `New rank: ${rankFor(result.levelAfter)}, ${tierFor(result.levelAfter).tier} tier` : rankFor(result.levelAfter)}</Text>
+              <Text style={{ fontFamily: font.semibold, fontSize: 13, color: tierFor(result.levelAfter).ink }}>Rank up</Text>
+              <Text style={{ fontFamily: font.display, fontSize: 26, color: game.text, letterSpacing: -0.6 }}>{rankFor(result.levelAfter)}</Text>
+              <Text style={{ fontFamily: font.medium, fontSize: 14, color: game.dim }}>Rank {rankNumber(result.levelAfter)} of 20, {tierFor(result.levelAfter).tier} tier{tierFor(result.levelAfter).tier !== tierFor(result.levelBefore).tier ? ' (new tier)' : ''}</Text>
             </View>
           </GameCard>
         )}

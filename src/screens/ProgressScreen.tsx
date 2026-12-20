@@ -56,7 +56,7 @@ function TierLadder({ level }: { level: number }) {
       {TIERS.map((t) => { const reached = level - 1 >= t.fromRank; return (
         <View key={t.tier} style={{ alignItems: 'center', opacity: reached ? 1 : 0.35, width: 40 }} accessibilityLabel={`${t.tier} tier, from rank ${t.fromRank} ${LADDER[t.fromRank]}, ${reached ? 'reached' : `at ${xpForLevel(t.fromRank + 1)} XP`}`}>
           <RankBadge level={t.fromRank + 1} size={32} />
-          <Text style={[type.small, { marginTop: 2, fontSize: 11 }]} numberOfLines={1}>{t.tier}</Text>
+          <Text style={[type.small, { marginTop: 2, fontSize: 11 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{t.tier}</Text>
         </View>); })}
     </View>
   );

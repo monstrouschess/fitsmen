@@ -5,7 +5,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, Pill, Chip, Field, PrimaryButton, Button, Group, Row, Avatar, AVATARS, SubHeader, Heading, Notice } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
-import { levelInfo, rankFor, xpTotal } from '../lib/progress';
+import { levelInfo, rankFor, rankNumber, xpTotal } from '../lib/progress';
 import { useStore } from '../store';
 import { syncReminders } from '../lib/plan';
 import { scheduleFromData } from '../lib/notify';
@@ -127,7 +127,7 @@ export default function ProfileScreen() {
           <Avatar value={data.avatar} name={data.username} size={72} ring={borders[data.border]?.color} />
           <View style={{ flex: 1 }}>
             <Text style={type.display} numberOfLines={1}>{data.username || 'You'}</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}><Pill label={`Level ${lv}`} /><Text style={[type.label, { color: colors.purpleBright }]}>{rankFor(lv)}</Text></View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}><Pill label={`Rank ${rankNumber(lv)}`} /><Text style={[type.label, { color: colors.purpleBright }]}>{rankFor(lv)}</Text></View>
           </View>
           <Ionicons name="create-outline" size={20} color={colors.textDim} />
         </Pressable>

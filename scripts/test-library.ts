@@ -95,4 +95,8 @@ ok('"End workout?" no longer stops the countdown, so "Keep going" never leaves a
 ok('quick +1 taps read the live count (none are lost) and a set can only finish once', /const n = countRef\.current \+ 1/.test(train) && /if \(finished\.current === key\) return;/.test(train) && /finished\.current = '';/.test(train));
 ok('the hold button follows the real countdown, so a stopped hold can be started again', /label=\{running \? 'Holding…' : 'Start hold'\}/.test(train) && /setRunning\(false\)/.test(train));
 
+ok('the workout-complete card speaks in ranks (Rank up, Alley Cat, Rank 1 of 20), not the old "Level 2"', /Rank up</.test(train) && /Rank \{rankNumber\(result\.levelAfter\)\} of 20/.test(train) && !/>Level \{result\.levelAfter\}</.test(train) && !/>Level up</.test(train));
+
+ok('no screen shows the old "Level N" next to a rank (profile, friends, home, habits)', ['Friends', 'HabitsHub', 'HomeScreen', 'ProfileScreen', 'TrainScreen'].every((n) => !/Level \$\{/.test(read(`src/screens/${n}.tsx`).toString())));
+
 console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');
