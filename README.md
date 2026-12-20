@@ -121,6 +121,7 @@ DONE = works. UNTESTED = written, type-checked, not yet run on a phone. DEMO = s
 1. Google Cloud console (needs 2-step verification on your Google account): create a project, set up the OAuth consent screen (External), then Credentials → Create OAuth client ID → **Web application**, with authorized redirect URI `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`.
 2. Supabase → Authentication → Sign In / Providers → Google: turn it on and paste the client ID and client secret.
 3. Supabase → Authentication → URL Configuration: Site URL `fitsmen://auth-callback`, and add `fitsmen://auth-callback` to Redirect URLs.
+4. To let anyone sign in (not just test users): upload `docs/site/index.txt` and `docs/site/privacy.txt` to a public Storage bucket called `site`, put their public links in Google Auth Platform → Branding (home page and privacy policy), then Audience → Publish app. Keep `privacy.txt` up to date when the app starts sending anything new.
 No app change is needed; the button is already there.
 
 ## AI coach setup (needed before the coach works)
