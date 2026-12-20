@@ -1,0 +1,12 @@
+diff --git a/node_modules/react-native-worklets-core/android/CMakeLists.txt b/node_modules/react-native-worklets-core/android/CMakeLists.txt
+index c9e4bf8..eb4451b 100644
+--- a/node_modules/react-native-worklets-core/android/CMakeLists.txt
++++ b/node_modules/react-native-worklets-core/android/CMakeLists.txt
+@@ -51,6 +51,7 @@ target_link_libraries(
+   ${PACKAGE_NAME}
+   log
+   android
++  c++_shared  # FITSMEN patch: link the shared C++ runtime explicitly (harmless; added while chasing a link error whose real cause was a space in the SDK path)
+ )
+ 
+ target_link_libraries(

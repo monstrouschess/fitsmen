@@ -28,7 +28,8 @@
     "test:plate": "npx tsx scripts/test-plate.ts",
     "lint": "eslint .",
     "test:lock": "npx tsx scripts/test-lock.ts",
-    "ios": "expo run:ios"
+    "ios": "expo run:ios",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@expo-google-fonts/geist": "^0.4.2",
@@ -70,6 +71,7 @@
     "@types/react": "~19.1.0",
     "cross-env": "^10.1.0",
     "eslint": "^9.39.5",
+    "patch-package": "^8.0.1",
     "react-dom": "19.1.0",
     "react-native-web": "^0.21.0",
     "typescript": "~5.9.0"

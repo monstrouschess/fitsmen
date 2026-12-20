@@ -202,6 +202,9 @@ function withHabit(now = MON, days = all7, name = 'Read') { const r = must(saveH
   const store = src('src/store/index.tsx');
   ok('store keeps daily data in the same saved + cloud-synced object as the rest of the profile (static check)', /daily: emptyDaily/.test(store) && /AsyncStorage\.setItem\(KEY, JSON\.stringify\(data\)\)/.test(store) && /syncOnce\(io, dataRef\.current/.test(store) && /from\('profiles'\)\.update\(\{ data: payload/.test(store) && /dailyAction/.test(store));
   ok('dailyAction applies changes synchronously from the latest data, so double taps cannot double-count (static check)', /dataRef\.current = next; setData\(next\)/.test(store) && /if \(!r\.ok\) return r;/.test(store));
+  // Regression (found on the emulator, 2026-12-20): set() used a React updater and left dataRef stale, so onboarding's
+  // set({ onboarded: true }) followed by activateProgramme() in the same tap was overwritten and setup never finished.
+  ok('set() updates dataRef at once, so a following action in the same tap builds on it (static check)', /const set = \([^)]*\) => \{ const next = \{ \.\.\.dataRef\.current, \.\.\.stripProgramme\(p\) \}; dataRef\.current = next; setData\(next\); \}/.test(store) && !/setData\(\(/.test(store));
   ok('habit achievements are stored once with a date, never removed (static check)', /fresh = dailyAchievements\(r\.daily\)\.filter\(\(id\) => !cur\.achievements\[id\]\)/.test(store));
 
   // ---- coach context from habits ----

@@ -125,7 +125,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const journalAction = (fn: (l: Entry[]) => JOut): JOut => { const cur = dataRef.current; const r = fn(cur.journal ?? []); if (!r.ok) return r; const next = { ...cur, journal: r.entries }; dataRef.current = next; setData(next); return r; };
   const mealAction = (fn: (l: Meal[]) => MealOut): MealOut => { const cur = dataRef.current; const r = fn(cur.meals ?? []); if (!r.ok) return r; const next = { ...cur, meals: r.meals }; dataRef.current = next; setData(next); return r; };
   const resetAll = () => { metaRef.current = emptyMeta(); prevRef.current = empty; dataRef.current = empty; setData(empty); };
-  const set = (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => setData((d) => ({ ...d, ...stripProgramme(p) }));   // can never change the programme
+  // Updates dataRef at once, like every other action, so a set() followed by another action in the same tap
+  // (onboarding: set answers, then activate the plan) builds on it instead of overwriting it with stale data.
+  const set = (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => { const next = { ...dataRef.current, ...stripProgramme(p) }; dataRef.current = next; setData(next); };   // can never change the programme
   const activateProgramme = (p: Programme, a?: Approval): Activation => { const r = applyActivation(dataRef.current, p, a); if (r.ok) { dataRef.current = r.data; setData(r.data); } return r; };
   const restoreProgramme = (a?: Approval): Activation => { const r = applyRestore(dataRef.current, a); if (r.ok) { dataRef.current = r.data; setData(r.data); } return r; };
   const signOut = async () => { await supabase?.auth.signOut(); set({ localOnly: false }); };
