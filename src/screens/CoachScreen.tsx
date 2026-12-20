@@ -12,6 +12,7 @@ import { buildContext, changedDays, hydrateDays, proposalIsApplicable, STARTERS 
 import { isUserOwned, userApproval } from '../lib/programmeGuard';
 import { speak, speechAvailable, stopSpeaking } from '../lib/speak';
 import { clean } from '../lib/voice';
+import CoachAvatar from '../components/CoachAvatar';
 
 const NAMES = ['Calm', 'Energetic', 'Direct', 'Friendly'];
 const OFFLINE: Record<string, string> = {
@@ -92,6 +93,7 @@ export default function CoachScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.header}>
           {!showHistory && navigation.canGoBack() && <IconButton icon="chevron-back" label="Back" onPress={() => navigation.goBack()} />}
+          {!showHistory && <CoachAvatar size={46} personality={data.coach} speaking={busy || speakingId !== null} />}
           <View style={{ flex: 1 }}>
             <Text style={type.display}>{showHistory ? 'History' : 'Coach'}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
@@ -126,6 +128,7 @@ export default function CoachScreen() {
             )}
             {messages.length === 0 && (
               <View>
+                <View style={{ alignItems: 'center', marginTop: space.sm, marginBottom: space.md }}><CoachAvatar size={120} personality={data.coach} /></View>
                 <Text style={[type.title, { fontSize: 20, marginTop: space.sm }]}>What can I help with?</Text>
                 <Text style={[type.caption, { marginTop: 6, marginBottom: space.md }]}>To personalise replies, your saved profile (age, goals, equipment, limitations and programme) is sent securely to the AI provider. Your journal is never sent. Chats are stored on this phone only.</Text>
                 <Group>

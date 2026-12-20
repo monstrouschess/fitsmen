@@ -16,6 +16,7 @@ import { loadCameraCounter } from '../lib/loadCamera';
 import { isCameraExercise } from '../lib/repCounter';
 import ExerciseDetail from './ExerciseDetail';
 import ExerciseLibrary from './ExerciseLibrary';
+import CoachAvatar from '../components/CoachAvatar';
 import { setWorkoutFocus } from '../lib/workoutFocus';
 
 type Phase = 'idle' | 'work' | 'rest' | 'done';
@@ -210,9 +211,12 @@ export default function TrainScreen() {
         <Text style={[type.label, { color: colors.textDim }]}>{resting ? 'seconds rest' : timed ? 'seconds' : `of ${target} reps`}</Text>
       </View>
       {!resting && <Meter value={progress} height={6} />}
-      <Text style={[type.caption, { textAlign: 'center', marginTop: space.md, minHeight: 40 }]}>
-        {resting ? 'Good job! Set completed. Take a breather.' : timed ? 'Tap Start hold, then keep steady.' : 'Tap +1 rep for every repetition, or use camera counting where it is available.'}
-      </Text>
+      <View style={s.coachRow}>
+        <CoachAvatar size={44} personality={data.coach} cheer={resting} />
+        <View style={s.bubble}><Text style={type.label}>
+          {resting ? lineFor('setDone', data.coach) : timed ? 'Tap Start hold, then keep steady.' : 'Tap +1 rep for every repetition, or use camera counting where it is available.'}
+        </Text></View>
+      </View>
 
       {!timed && phase === 'work' && isCameraExercise(ex.id) && (
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 4 }}>
@@ -220,7 +224,7 @@ export default function TrainScreen() {
         </View>
       )}
       {camOpen && phase === 'work' && isCameraExercise(ex.id) && (CamC ? (
-        <CamC exercise={ex.id} name={ex.name} set={set} sets={ex.sets} target={ex.reps!} startReps={count}
+        <CamC exercise={ex.id} name={ex.name} set={set} sets={ex.sets} target={ex.reps!} startReps={count} voice={vs} personality={data.coach}
           onCount={(n: number) => { camReps.current += 1; setCount(n); }} onFinish={() => { setCamOpen(false); finishSet(); }} onManual={() => setCamOpen(false)} onExit={() => setCamOpen(false)} />
       ) : (
         <View style={{ marginTop: space.md }}><Notice text="Camera counting is not in this build. It needs the development build (see the README). Manual counting still works.">
@@ -255,6 +259,8 @@ const s = StyleSheet.create({
   exRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 64, paddingVertical: 10 },
   exIndex: { width: 22, fontFamily: font.displayMedium, fontSize: 17, color: colors.textFaint, fontVariant: ['tabular-nums'] },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  coachRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: space.md },
+  bubble: { flex: 1, backgroundColor: colors.surface, borderRadius: 16, borderTopLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: colors.border },
   segments: { flexDirection: 'row', gap: 4, marginTop: space.md },
   segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
   center: { alignItems: 'center', marginTop: space.lg, marginBottom: space.lg },

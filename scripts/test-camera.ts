@@ -1,6 +1,8 @@
 import { createCounter, step, isCameraExercise, CAMERA_EXERCISES, type ExId, type Landmark, type Counter } from '../src/lib/repCounter';
 import { camReduce, camStart, cameraOn, type Cam, type CamEvent } from '../src/lib/cameraFlow';
 import { applyWorkout } from '../src/lib/progress';
+import { repCue, positionCue } from '../src/lib/voice';
+import { readFileSync } from 'fs';
 import { empty } from './emptyData';
 
 let pass = 0, fail = 0;
@@ -110,6 +112,37 @@ const reps = (ex: ExId, n: number, peak = PEAK[ex], ms = 1800) => [...hold(REST[
   ok('camera-counted workout earns exactly the same XP as manual (3 sets x5 + 50 = 65)', cam.result.record.xp === 65 && man.result.record.xp === 65);
   ok('camera source is saved with each set', cam.data.workouts[0].exercises[0].sets.every((s: any) => s.source === 'camera'));
   ok('finishing the same camera workout twice makes no second record and no extra XP', applyWorkout(cam.data, draft('w-c', 'camera')) === null && cam.data.workouts.length === 1);
+
+  // ================= coach talking during camera counting =================
+  const cues = [0, 1, 2, 3].flatMap((p) => Array.from({ length: 12 }, (_, i) => repCue(i + 1, 12, p)).concat(positionCue('no_body', p), positionCue('low_confidence', p), positionCue('reposition', p)));
+  ok('the coach counts reps aloud with light cues (halfway, three to go, one more, target)', repCue(4, 12, 0) === '4' && repCue(6, 12, 0) === '6. Halfway.' && repCue(9, 12, 0) === '9. Three to go.' && /One more if you feel good/.test(repCue(11, 12, 0)) && /target/i.test(repCue(12, 12, 1)));
+  ok('camera coaching never pressures or mentions pain', cues.every((c) => !/pain|hurt|push through|no excuses|lazy|faster|harder|don't stop|keep going or/i.test(c)));
+  const cc = readFileSync('src/screens/CameraCounter.tsx', 'utf8');
+  ok('the coach only speaks when voice is switched on, shows a speech bubble, and stops speaking on leaving', /if \(voice\?\.enabled\)/.test(cc) && /<CoachAvatar/.test(cc) && /stopSpeaking\(\)/.test(cc));
+
+  // ================= accuracy upgrades =================
+  // Detector glitches: one wild frame every 20 frames (a joint jumps across the image) must not add or lose reps.
+  const glitchy = reps('pushup', 6).map((v, i) => (i % 20 === 10 || i % 20 === 11 ? v + (v > 120 ? -110 : 100) : v));   // two-frame glitches can fake a whole rep without the filter
+  ok('short detector glitches (1-2 wild frames) do not add or lose reps (6 reps -> 6)', run('pushup', glitchy, { noise: 3 }).c.reps === 6);
+  // The dangerous case: a 2-frame spike back to "start" while holding the bottom would count early and then again.
+  const bottomGlitch = [...hold(170, 900), ...ease(170, 80, 13), 80, 80, 80, 178, 178, 80, 80, 80, ...ease(80, 170, 13), ...hold(170, 600)];
+  ok('a glitch while holding the bottom of a rep does not double-count (1 rep -> 1)', run('pushup', bottomGlitch).c.reps === 1);
+  ok('noisy landmarks (±5° on every frame) still count exactly', run('squat', reps('squat', 6), { noise: 5 }).c.reps === 6 && run('pushup', reps('pushup', 6), { noise: 5 }).c.reps === 6);
+  // Someone whose arms stop at 145° at the top (short of the 150° textbook line) used to never count at all.
+  const shortTop = [...hold(145, 900), ...Array.from({ length: 5 }, () => rep(145, 85)).flat()];
+  ok('a person who does not fully lock out (top at 145°) still gets their full-depth reps counted', run('pushup', shortTop).c.reps === 5);
+  ok('...but their half reps are still not counted (depth standard unchanged)', run('pushup', [...hold(145, 900), ...Array.from({ length: 5 }, () => rep(145, 120)).flat()]).c.reps === 0);
+  ok('a sustained real change (3+ frames) is accepted, never stuck as a "glitch"', (() => { const r = run('pushup', [...hold(170, 900), ...hold(80, 600), ...hold(170, 800)]); return r.c.ema !== null && r.c.ema > 150; })());
+
+  // Squats facing the camera: the knee angle in 2D is useless, so depth comes from how far the hips drop.
+  function frontPose(theta: number, W: number, H: number): Landmark[] {
+    const ankle = 640, d = 280 * Math.sin((theta * Math.PI) / 360), hip = ankle - d, sh = hip - 200;
+    const px: Record<number, [number, number]> = { 11: [330, sh], 12: [470, sh], 23: [360, hip], 24: [440, hip], 25: [330, (hip + ankle) / 2], 26: [470, (hip + ankle) / 2], 27: [360, ankle], 28: [440, ankle], 13: [300, sh + 100], 14: [500, sh + 100], 15: [300, sh + 180], 16: [500, sh + 180] };
+    return Array.from({ length: 33 }, (_, i) => ({ x: (px[i]?.[0] ?? 400) / W, y: (px[i]?.[1] ?? 300) / H, visibility: 0.95 }));
+  }
+  const runFront = (values: number[]) => { let c = createCounter('squat', 99), t = 1000; for (const v of values) { c = step(c, { t, lm: frontPose(v + rnd() * 2, 1280, 720), w: 1280, h: 720 }).counter; t += DT; } return c; };
+  ok('front-facing squats: 5 full squats -> 5', runFront([...hold(176, 900), ...Array.from({ length: 5 }, () => rep(176, 80)).flat()]).reps === 5);
+  ok('front-facing squats: shallow dips (knee about 145°) -> 0', runFront([...hold(176, 900), ...Array.from({ length: 5 }, () => rep(176, 145)).flat()]).reps === 0);
 
   console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');
 })();

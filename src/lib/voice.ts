@@ -25,3 +25,21 @@ const LINES: Record<Moment, string[]> = {
 /** One short line per moment, with the personality's own wording. Never mentions pain, pressure or targets. */
 export const lineFor = (moment: Moment, personality: number, variant = 0) => { const set = LINES[moment]; return set[(((personality % 4) + 4) % 4 + variant * 0) % set.length]; };
 export const pickVoices = (all: { identifier: string; name: string; language: string }[], lang: string) => { const base = lang.toLowerCase().split(/[-_]/)[0]; const m = all.filter((v) => v.language.toLowerCase().startsWith(base)); return (m.length ? m : all).slice(0, 12); };
+
+/** What the coach says on each counted rep during camera counting. Counting aloud, light cues, never pressure. */
+export function repCue(rep: number, target: number, personality: number): string {
+  const p = ((personality % 4) + 4) % 4;
+  if (rep >= target) return ['That is the target. Lovely set.', 'Target hit! Brilliant work!', 'Target done. Good set.', 'There it is, target reached. Nice one.'][p];
+  const left = target - rep;
+  if (left === 3) return `${rep}. Three to go.`;
+  if (left === 1) return `${rep}. One more if you feel good.`;
+  if (target >= 8 && rep === Math.ceil(target / 2)) return `${rep}. Halfway.`;
+  return String(rep);
+}
+/** Spoken when the camera loses sight of you; kept short and calm. */
+export function positionCue(status: 'no_body' | 'low_confidence' | 'reposition', personality: number): string {
+  const p = ((personality % 4) + 4) % 4;
+  if (status === 'no_body') return ['I can not see you yet. Step into view.', 'Where did you go? Step into the frame!', 'Step into view.', 'I lost you for a sec. Step back into view.'][p];
+  if (status === 'low_confidence') return 'The view is a bit unclear. More light or a clearer angle helps.';
+  return 'Move so your whole body is in the picture.';
+}

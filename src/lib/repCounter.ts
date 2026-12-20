@@ -10,6 +10,9 @@ const VIS = 0.5;            // a landmark must be at least this visible to be us
 const ARM_FRAMES = 5;       // frames in the start position before counting is armed
 const GAP_CANCEL_MS = 1500; // body lost for this long mid-rep: that rep is abandoned, never counted
 const ALPHA = 0.5;          // smoothing of the measured angle
+const GLITCH_DEG = 70;      // a single-frame jump bigger than this is a detector glitch, not a movement
+const ARM_SPREAD = 8;       // the start position must be steady (within this many degrees) to arm
+const REST_SLACK = 20;      // how far below the textbook start angle someone's own lockout may be
 // rest = start position value, peak = the value that must be reached for a full rep.
 const CFG = {
   pushup: { rest: 150, peak: 105, minCycleMs: 700, minGapMs: 500 },  // elbow angle (degrees)
@@ -30,7 +33,7 @@ export const angle = (a: P, b: P, c: P) => {
   return m === 0 ? 0 : deg(Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / m))));
 };
 
-type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number; restOk?: boolean; restProblem?: string };
+type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number; restOk?: boolean; restProblem?: string; hipAnkle?: number };
 /** Reads one frame. Uses the body side the camera sees best. Angles are computed in pixels so frame shape does not distort them. */
 export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): Meas {
   if (!lm || lm.length < 29) return { visible: false, none: true };
@@ -40,23 +43,35 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
   }));
   const score = sides.map((pts) => pts.reduce((a, p) => a + p.v, 0) / pts.length);
   const pts = score[0] >= score[1] ? sides[0] : sides[1];
+  const both = sides.every((sd) => sd.every((p) => p.v >= VIS));
   const meanVis = Math.max(...score);
   if (meanVis < 0.15) return { visible: false, none: true };
   if (pts.some((p) => p.v < VIS)) return { visible: false };
   if (pts.some((p) => p.ox < -0.03 || p.ox > 1.03 || p.oy < -0.03 || p.oy > 1.03)) return { visible: true, problem: 'Step back so your whole body is in the frame.' };
   const sh = pts[0], hip = pts[ex === 'pushup' ? 3 : 1]; // shoulder and hip, whichever order this exercise lists them
   if (Math.hypot(sh.x - hip.x, sh.y - hip.y) < 0.07 * Math.min(w, h)) return { visible: true, problem: 'Move a little closer to the camera.' };
+  // When both sides are clearly visible, average them: it halves the jitter of a single joint.
+  const avg = (fn: (p: P[]) => number) => (both ? (fn(sides[0]) + fn(sides[1])) / 2 : fn(pts));
   if (ex === 'pushup') {
-    const [s, e, wr, , an] = pts;
+    const [s, , , , an] = pts;
     const slope = deg(Math.atan2(Math.abs(an.y - s.y), Math.abs(an.x - s.x)));
     const ok = slope <= 40;
-    return { visible: true, value: angle(s, e, wr), restOk: ok, restProblem: ok ? undefined : 'Get into push-up position, side-on to the camera.' };
+    return { visible: true, value: avg((q) => angle(q[0], q[1], q[2])), restOk: ok, restProblem: ok ? undefined : 'Get into push-up position, side-on to the camera.' };
   }
   if (ex === 'squat') {
-    const [s, hp, k, an] = pts;
+    const [s, hp] = pts;
     const lean = deg(Math.atan2(Math.abs(hp.x - s.x), Math.abs(hp.y - s.y)));
     const ok = lean <= 35;
-    return { visible: true, value: angle(hp, k, an), restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
+    // Facing the camera, the knee bends towards the lens and its 2D angle is meaningless. Detect that view by the
+    // shoulder width compared with the torso, and measure how far the hips drop towards the ankles instead.
+    const [ls, rs] = [sides[0][0], sides[1][0]];
+    const torso = Math.hypot(s.x - hp.x, s.y - hp.y);
+    const frontal = both && Math.abs(ls.x - rs.x) > 0.55 * torso;
+    if (frontal) {
+      const hipAnkle = (Math.abs(sides[0][3].y - sides[0][1].y) + Math.abs(sides[1][3].y - sides[1][1].y)) / 2;
+      return { visible: true, hipAnkle, restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
+    }
+    return { visible: true, value: avg((q) => angle(q[1], q[2], q[3])), restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
   }
   const [s, hp] = pts; // situp: how far the torso is raised above the floor line
   return { visible: true, value: deg(Math.atan2(hp.y - s.y, Math.abs(hp.x - s.x) || 1e-6)), restOk: true, restProblem: 'Lie on your back, side-on to the camera, knees bent.' };
@@ -65,10 +80,15 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
 export type Counter = {
   ex: ExId; target: number; reps: number; armed: boolean; phase: 'rest' | 'out'; peakHit: boolean; peakFrames: number; restFrames: number;
   ema: number | null; leftRestAt: number; lastCountAt: number; lastValidAt: number; status: Status; message: string;
+  /** The person's own start position (learned while arming); lets someone who does not fully lock out still count. */
+  top: number | null; armWindow: number[]; glitches: number;
+  /** Front-facing squats: standing hip-to-ankle distance, the reference for depth. */
+  depthRef: number | null;
 };
 export const createCounter = (ex: ExId, target: number, startReps = 0): Counter => ({
   ex, target, reps: startReps, armed: false, phase: 'rest', peakHit: false, peakFrames: 0, restFrames: 0, ema: null,
   leftRestAt: 0, lastCountAt: -1e9, lastValidAt: 0, status: startReps >= target ? 'reached' : 'reposition', message: 'Get into the starting position.',
+  top: null, armWindow: [], glitches: 0, depthRef: null,
 });
 const HINT: Record<ExId, string> = { pushup: 'Lower your chest a little more.', squat: 'Go a little lower.', situp: 'Sit up a little higher.' };
 
@@ -82,21 +102,41 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
     return { counter: n, counted: false };
   }
   if (m.problem) return { counter: { ...c, status: 'reposition', message: m.problem, restFrames: 0 }, counted: false };
-  const ema = c.ema == null ? m.value! : ALPHA * m.value! + (1 - ALPHA) * c.ema;
+  // Front-facing squat: turn the hip drop into an equivalent knee angle (thigh = shin: d = 2L sin(angle / 2)).
+  let depthRef = c.depthRef;
+  let value = m.value;
+  if (m.hipAnkle !== undefined) {
+    depthRef = Math.max(depthRef ?? 0, m.hipAnkle);
+    value = deg(2 * Math.asin(Math.max(0, Math.min(1, m.hipAnkle / depthRef))));
+  }
+  // One impossible jump is a detector glitch: skip the frame. Three in a row means it is real.
+  if (c.ema != null && Math.abs(value! - c.ema) > GLITCH_DEG && c.glitches < 2) return { counter: { ...c, glitches: c.glitches + 1, depthRef }, counted: false };
+  const ema = c.ema == null || c.glitches >= 2 && Math.abs(value! - c.ema) > GLITCH_DEG ? value! : ALPHA * value! + (1 - ALPHA) * c.ema;
   const down = cfg.peak < cfg.rest; // true for push-up and squat (small angle = deep)
-  const atRest = down ? ema >= cfg.rest : ema <= cfg.rest;
+  // Start position: the textbook angle, or the person's own steady lockout if it is a little short of it.
+  const restLine = c.top == null ? cfg.rest : down ? Math.max(cfg.rest - REST_SLACK, Math.min(cfg.rest, c.top - 8)) : Math.min(cfg.rest + REST_SLACK, Math.max(cfg.rest, c.top + 8));
+  const atRest = down ? ema >= restLine : ema <= restLine;
   const atPeak = down ? ema <= cfg.peak : ema >= cfg.peak;
-  const leaving = down ? ema < cfg.rest - 10 : ema > cfg.rest + 10;
-  let n: Counter = { ...c, ema, lastValidAt: f.t };
+  const leaving = down ? ema < restLine - 10 : ema > restLine + 10;
+  let n: Counter = { ...c, ema, lastValidAt: f.t, glitches: 0, depthRef };
 
   if (!c.armed) {
-    const ok = atRest && m.restOk;
+    // Arm on a steady start position: the textbook angle, or up to REST_SLACK short of it if held steady.
+    const near = down ? ema >= cfg.rest - REST_SLACK : ema <= cfg.rest + REST_SLACK;
+    const win = near && m.restOk ? [...c.armWindow, ema].slice(-ARM_FRAMES) : [];
+    const steady = win.length >= ARM_FRAMES && Math.max(...win) - Math.min(...win) <= ARM_SPREAD;
+    const ok = (atRest || steady) && m.restOk;
+    n.armWindow = win;
     n.restFrames = ok ? c.restFrames + 1 : 0;
-    if (n.restFrames >= ARM_FRAMES) return { counter: { ...n, armed: true, phase: 'rest', status: 'ready', message: 'Ready. Start your reps whenever you like.' }, counted: false };
+    if (n.restFrames >= ARM_FRAMES) {
+      const top = win.length ? win.reduce((a, b) => a + b, 0) / win.length : ema;
+      return { counter: { ...n, armed: true, phase: 'rest', top, status: 'ready', message: 'Ready. Start your reps whenever you like.' }, counted: false };
+    }
     return { counter: { ...n, status: 'reposition', message: ok ? 'Hold still for a moment…' : atRest ? m.restProblem ?? 'Adjust your position.' : (m.restProblem ?? 'Move into the starting position.') }, counted: false };
   }
   let counted = false;
   if (c.phase === 'rest') {
+    if (!leaving && c.top != null) n.top = down ? Math.max(c.top * 0.9 + ema * 0.1, Math.min(c.top, ema) ) : Math.min(c.top * 0.9 + ema * 0.1, Math.max(c.top, ema));
     if (leaving) n = { ...n, phase: 'out', leftRestAt: f.t, peakHit: false, peakFrames: 0 };
     else return { counter: { ...n, status: 'ready', message: 'Ready.' }, counted: false };
   } else {

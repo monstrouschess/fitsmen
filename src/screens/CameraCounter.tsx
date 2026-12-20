@@ -8,6 +8,9 @@ import { Card, Chip, Pill, PrimaryButton, Button } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { camReduce, camStart, cameraOn } from '../lib/cameraFlow';
 import { createCounter, step, type Counter, type ExId, type Landmark } from '../lib/repCounter';
+import CoachAvatar from '../components/CoachAvatar';
+import { speak, stopSpeaking } from '../lib/speak';
+import { repCue, positionCue, type VoiceSettings } from '../lib/voice';
 
 const MODEL = 'pose_landmarker_lite.task';
 const PLACE: Record<ExId, string> = {
@@ -30,7 +33,7 @@ function PoseCamera({ facing, onFrame, onError }: { facing: 'front' | 'back'; on
   return <MediapipeCamera style={StyleSheet.absoluteFillObject} solution={solution} activeCamera={facing} resizeMode="cover" />;
 }
 
-type Props = { exercise: ExId; name: string; set: number; sets: number; target: number; startReps: number;
+type Props = { exercise: ExId; name: string; set: number; sets: number; target: number; startReps: number; voice?: VoiceSettings; personality?: number;
   onCount: (reps: number) => void; onFinish: () => void; onManual: () => void; onExit: () => void };
 
 export default function CameraCounter(p: Props) {
@@ -42,12 +45,20 @@ export default function CameraCounter(p: Props) {
   const counter = useRef(view);
   const attempts = useRef(0);
 
+  const [cue, setCue] = useState('');
+  const [talking, setTalking] = useState(false);
+  const lastCueAt = useRef(0);
+  const voice: VoiceSettings | undefined = p.voice;
+  // The coach talks only if the user switched voice on; the speech bubble always shows.
+  const say = (text: string) => { setCue(text); if (voice?.enabled) { setTalking(true); if (!speak(text, voice, p.personality ?? 0, () => setTalking(false))) setTalking(false); } };
+  useEffect(() => () => { stopSpeaking(); }, []);
   const onFrame = useCallback((lm: Landmark[] | null, w: number, h: number) => {
     const r = step(counter.current, { t: Date.now(), lm, w, h });
     const prev = counter.current; counter.current = r.counter;
-    if (r.counted) p.onCount(r.counter.reps);
+    if (r.counted) { p.onCount(r.counter.reps); say(repCue(r.counter.reps, p.target, p.personality ?? 0)); lastCueAt.current = Date.now(); }
+    else if (r.counter.status !== prev.status && (r.counter.status === 'no_body' || r.counter.status === 'low_confidence' || r.counter.status === 'reposition') && Date.now() - lastCueAt.current > 6000) { say(positionCue(r.counter.status, p.personality ?? 0)); lastCueAt.current = Date.now(); }
     if (r.counter.status !== prev.status || r.counter.message !== prev.message || r.counter.reps !== prev.reps) setView(r.counter);
-  }, [p.onCount]);
+  }, [p.onCount, voice?.enabled]);
 
   // No camera in the background: pause the moment the app leaves the foreground.
   useEffect(() => { const s = AppState.addEventListener('change', (st) => { if (st !== 'active') dispatch({ t: 'background' }); }); return () => s.remove(); }, []);
@@ -100,6 +111,10 @@ export default function CameraCounter(p: Props) {
                     <Text style={s.big}>{view.reps}<Text style={type.caption}> / {p.target}</Text></Text><Pill label={st.label} tone={st.tone} />
                   </View>
                   <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
+                  <View style={s.coachRow}>
+                    <CoachAvatar size={48} personality={p.personality ?? 0} speaking={talking} cheer={reached} />
+                    <View style={s.bubble}><Text style={type.label} numberOfLines={2}>{cue || (reached ? 'Target reached. Great set.' : 'I will count with you. Go when you are ready.')}</Text></View>
+                  </View>
                   {reached ? <View style={{ marginTop: 12 }}><PrimaryButton label="Finish set" onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                     <Button size="sm" label="Pause" onPress={() => dispatch({ t: 'pause' })} /><Button size="sm" label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
@@ -117,6 +132,8 @@ export default function CameraCounter(p: Props) {
 }
 const s = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  coachRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
+  bubble: { flex: 1, backgroundColor: colors.surfaceHigh, borderRadius: 14, borderTopLeftRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   panel: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: colors.borderStrong },
   big: { fontSize: 64, fontWeight: '700', color: colors.text },
