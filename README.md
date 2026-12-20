@@ -137,7 +137,8 @@ Run the automated tests: `npm run test:coach`.
 
 ## Friends setup (accounts only)
 Friends needs the Supabase setup above, including migration `0002_social.sql`. No extra secrets: the function uses the `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` values Supabase already gives every function.
-- Deploy: `npx supabase functions deploy friends` (keep JWT verification on).
+- Deploy: `npx supabase functions deploy friends`.
+- Login checks: all three functions (coach, friends, delete-account) check the caller's login with Supabase Auth inside the function, so they stay safe with the gateway's "Verify JWT" setting off. Newer Supabase projects sign logins with an ECC key that the gateway setting ("legacy secret") cannot check, so on those projects that setting must be **off** or every real login is refused (deploy with `--no-verify-jwt`).
 - Deploy all three server functions at once after a change: `npx supabase functions deploy coach`, `npx supabase functions deploy friends`, `npx supabase functions deploy delete-account`.
 - How it is protected: the app can only read, and row-level security limits every read (strangers see nothing; friends see your username, avatar and only the numbers you switched on; nobody but you can read your profile data, journal, habits or workouts; blocked people are invisible to each other). Every change goes through the `friends` function, which takes your user id from your login token, never from the request. Tested against a real Postgres: `npm run test:friends-db` (RLS) and `npm run test:friends` (function + client logic).
 - Honest limits: shared numbers are computed on your phone and sent by the app, so a modified app could send made-up numbers. The server caps them to sensible ranges. Reports are stored in the `reports` table for whoever runs the Supabase project to read; there is no moderation dashboard.

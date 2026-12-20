@@ -70,6 +70,21 @@ const hits = new Map<string, number[]>();
 const userId = (auth: string | null): string | null => {
   try { const t = (auth ?? '').replace(/^Bearer /i, '').split('.')[1]; const sub = JSON.parse(atob(t.replace(/-/g, '+').replace(/_/g, '/'))).sub; return typeof sub === 'string' ? sub : null; } catch { return null; }
 };
+/**
+ * The signed-in user, checked with Supabase Auth, so the coach is safe whether or not the gateway's "Verify JWT"
+ * setting is on (new projects sign login tokens with keys that setting does not check). Supabase always sets
+ * SUPABASE_URL for deployed functions; only local tests without it fall back to reading the token.
+ */
+async function verifiedUser(auth: string | null, env: Env, f: typeof fetch): Promise<string | null> {
+  if (!auth || !/^Bearer\s+\S+/i.test(auth)) return null;
+  if (!env.SUPABASE_URL) return userId(auth);
+  try {
+    const r = await f(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: auth, apikey: env.SUPABASE_ANON_KEY ?? '' } });
+    if (!r.ok) return null;
+    const u: any = await r.json();
+    return typeof u?.id === 'string' && u.id ? u.id : null;
+  } catch { return null; }
+}
 class ProviderError extends Error { constructor(public status: number) { super('provider'); } }
 
 /** Provider-independent: set COACH_PROVIDER to anthropic (default) or openai (any OpenAI-compatible API). */
@@ -100,7 +115,7 @@ async function callProvider(env: Env, system: string, messages: { role: string; 
 export async function handle(req: Request, env: Env, f: typeof fetch, now = Date.now()): Promise<Response> {
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...CORS } });
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  const uid = userId(req.headers.get('Authorization'));
+  const uid = await verifiedUser(req.headers.get('Authorization'), env, f);
   if (!uid) return json(401, { error: 'not_signed_in', message: 'Sign in to use the coach.' });
   let body: any; try { body = await req.json(); } catch { return json(400, { error: 'bad_request', message: 'Invalid request.' }); }
   const configured = !!env.COACH_API_KEY && (env.COACH_PROVIDER !== 'openai' || (!!env.COACH_BASE_URL && !!env.COACH_MODEL));

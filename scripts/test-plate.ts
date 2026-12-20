@@ -47,5 +47,15 @@ const good = { verdict: 'less_healthy', why: 'Mostly rice, with no veg on the pl
   ok('a reason with calorie talk or "skip" is dropped, the verdict stays', P({ verdict: 'less_healthy', why: 'About 900 calories, skip it.' }).why === null && P({ verdict: 'less_healthy', why: 'x' }).verdict === 'less_healthy');
   ok('the rules keep the verdict about the meal, never the person, and never a reason to skip a meal', /never the person/.test(FOOD_RULES) && /never a reason to skip a meal/.test(FOOD_RULES) && /"verdict":"healthy\|less_healthy"/.test(PLATE_FORMAT));
   ok('parseRecipes ignores garbage', parseRecipes('nothing', false) === null && parseRecipes(JSON.stringify({ recipes: 'x' }), false)!.length === 0);
+  // Deployed: the login token is checked with Supabase Auth, never just decoded.
+  const authEnv = { COACH_API_KEY: 'k', SUPABASE_URL: 'https://p.supabase.co', SUPABASE_ANON_KEY: 'anon' };
+  let authCalls = 0;
+  const authFetch = (valid: boolean) => (async (url: any, init: any) => {
+    if (String(url).endsWith('/auth/v1/user')) { authCalls++; return valid && init.headers.apikey === 'anon' ? new Response(JSON.stringify({ id: 'real-user' }), { status: 200 }) : new Response('{}', { status: 401 }); }
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(good) }] }), { status: 200 });
+  }) as typeof fetch;
+  ok('deployed: a forged or expired token is refused (401) before any AI call', (await handle(req({ action: 'plate', image: IMG, mediaType: 'image/jpeg' }), authEnv, authFetch(false))).status === 401 && authCalls === 1);
+  ok('deployed: a token Supabase Auth accepts gets through', (await handle(req({ action: 'plate', image: IMG, mediaType: 'image/jpeg' }), authEnv, authFetch(true))).status === 200 && authCalls === 2);
+  ok('deployed: no token -> 401 without calling Auth', (await handle(new Request('http://x', { method: 'POST', body: '{}' }), authEnv, authFetch(true))).status === 401 && authCalls === 2);
   console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');
 })();
