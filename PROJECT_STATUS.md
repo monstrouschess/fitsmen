@@ -24,7 +24,7 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 - Migrations 0001–0003 ran in the SQL editor ("Success"); all 9 public tables exist with row-level security on.
 - Functions `coach`, `friends`, `delete-account` deployed from the dashboard editor. From outside, all three refuse calls with only the anon key or a forged token (401), and the anon key reads no profile rows.
 - `.env` (git-ignored) holds the project URL and the public anon key; the APK in `release/` is built with them and the app now detects the server ("Friends needs an account" instead of "not connected").
-- **Open:** the project signs logins with an ECC key, but the functions still have the gateway's legacy "Verify JWT" switch on, which only accepts the old shared secret, so real logins will be refused by the functions until it is switched off (all three verify the login themselves with Supabase Auth). Not switched off yet: waiting for the owner's OK.
+- The project signs logins with an ECC key, which the gateway's legacy "Verify JWT" switch cannot check, so that switch is **off** on all three functions (owner approved, 2026-12-20). Each function checks the login with Supabase Auth itself. Re-tested after the change: no login, the anon key alone and a forged token all get 401 "not_signed_in" from the functions' own code.
 - **Open:** no AI key yet (`COACH_API_KEY` secret), so the coach, plate scan and recipe ideas answer "not configured".
 - **Open:** Supabase's built-in email sender is heavily rate-limited, and email templates can only be edited with your own SMTP. Fine for a few testers; for more sign-ups set up custom SMTP.
 - Not tested yet: signing up, sync, Friends or the coach with a real account.
