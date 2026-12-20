@@ -3,7 +3,10 @@
 export type Nutrients = {
   energyKcal?: number; energyKj?: number; protein?: number; carbs?: number; sugars?: number; fat?: number; saturatedFat?: number; fibre?: number; salt?: number;
 };
+export type HalalStatus = 'certified' | 'not_halal' | 'check' | 'no_flags' | 'unknown';
+export type Halal = { status: HalalStatus; reasons: string[] };
 export type Food = {
+  halal: Halal;
   code: string; name: string; brand?: string; quantity?: string; servingSize?: string;
   per100g: Nutrients; perServing: Nutrients | null;
   ingredients?: string; allergens: string[]; traces: string[];
@@ -13,7 +16,7 @@ export type Food = {
   imageUrl?: string;
 };
 
-export const OFF_FIELDS = ['code', 'product_name', 'product_name_en', 'generic_name', 'brands', 'quantity', 'serving_size', 'nutriments', 'allergens_tags', 'traces_tags', 'ingredients_text', 'ingredients_text_en', 'image_front_small_url'].join(',');
+export const OFF_FIELDS = ['code', 'product_name', 'product_name_en', 'generic_name', 'brands', 'quantity', 'serving_size', 'nutriments', 'allergens_tags', 'traces_tags', 'ingredients_text', 'ingredients_text_en', 'image_front_small_url', 'labels_tags'].join(',');
 export const NUTRIENT_ROWS: { key: keyof Nutrients; label: string; unit: string }[] = [
   { key: 'energyKcal', label: 'Energy', unit: 'kcal' }, { key: 'protein', label: 'Protein', unit: 'g' }, { key: 'carbs', label: 'Carbohydrate', unit: 'g' },
   { key: 'sugars', label: 'of which sugars', unit: 'g' }, { key: 'fat', label: 'Fat', unit: 'g' }, { key: 'saturatedFat', label: 'of which saturates', unit: 'g' },
@@ -60,10 +63,43 @@ export function parseProduct(p: any, code?: string): Food | null {
   const allergens = Array.isArray(p.allergens_tags) ? [...new Set(p.allergens_tags.map(String).map(tagName).filter(Boolean))] as string[] : [];
   const traces = Array.isArray(p.traces_tags) ? [...new Set(p.traces_tags.map(String).map(tagName).filter(Boolean))] as string[] : [];
   return {
+    halal: halalCheck(p.labels_tags, ingredients),
     code: barcode, name: name ?? 'Unnamed product', brand: tidy(p.brands, 80)?.split(',')[0].trim(), quantity: tidy(p.quantity, 40), servingSize,
     per100g: h.values, perServing, ingredients, allergens, traces, notes, completeness,
     imageUrl: typeof p.image_front_small_url === 'string' && /^https:\/\//.test(p.image_front_small_url) ? p.image_front_small_url : undefined,
   };
+}
+
+/* ---------- halal guide (from the label and ingredients only; not a ruling or a certificate) ---------- */
+const NOT_HALAL: [RegExp, string][] = [
+  [/\b(pork|pig|pigs|swine|bacon|ham|hams|lard|pancetta|prosciutto|chorizo|salami|pepperoni)\b/i, 'pork or pork products'],
+  [/\b(pork|porcine|pig)\s+(gelatine?|fat|rind|skin)\b/i, 'pork gelatine or fat'],
+  [/\b(wine|beer|rum|brandy|whisk(e)?y|vodka|gin|liqueur|cider|sake|ethanol|alcohol)\b/i, 'alcohol'],
+];
+const CHECK: [RegExp, string][] = [
+  [/\bgelatine?\b|\be ?441\b/i, 'gelatine (source not stated)'],
+  [/\be ?47[12][a-f]?\b|mono-? ?and di-?glycerides/i, 'E471/E472 emulsifiers (can be animal-derived)'],
+  [/\brennet\b/i, 'rennet (can be animal-derived)'],
+  [/\b(carmine|cochineal|e ?120)\b/i, 'carmine (E120)'],
+  [/\b(l-?cysteine|e ?920)\b/i, 'L-cysteine (E920)'],
+  [/\b(animal fat|animal shortening|tallow|suet)\b/i, 'animal fat'],
+  [/\b(chicken|beef|lamb|mutton|turkey|veal|duck|goat|meat|poultry)\b/i, 'meat or poultry (needs halal slaughter, which only certification shows)'],
+];
+export const HALAL_NOTE = 'A guide from the label and ingredients list, not a religious ruling or a certificate. Recipes change and lists can be incomplete. If it matters to you, look for a trusted halal certification on the pack.';
+export const HALAL_LABEL: Record<HalalStatus, string> = {
+  certified: 'Labelled halal', not_halal: 'Contains non-halal ingredients', check: 'Check this product', no_flags: 'No flagged ingredients', unknown: 'Not enough information',
+};
+export function halalCheck(labels: unknown, ingredients: string | undefined): Halal {
+  const tags = Array.isArray(labels) ? labels.map(String) : [];
+  if (tags.some((t) => /(^|:)halal\b/i.test(t))) return { status: 'certified', reasons: ['The product data lists a halal label.'] };
+  if (!ingredients) return { status: 'unknown', reasons: ['There is no ingredients list in the database.'] };
+  // Vinegar made from wine or beer, "sugar alcohols" and "alcohol-free" are not alcohol as an ingredient.
+  const text = ingredients.replace(/\b(wine|beer|cider|malt|spirit)\s+vinegar\b/gi, 'vinegar').replace(/\bsugar alcohols?\b/gi, 'polyols').replace(/\balcohol[- ]free\b/gi, '');
+  const bad = [...new Set(NOT_HALAL.filter(([re]) => re.test(text)).map(([, why]) => why))];
+  if (bad.length) return { status: 'not_halal', reasons: bad.map((b) => `Ingredients mention ${b}.`) };
+  const check = [...new Set(CHECK.filter(([re]) => re.test(text)).map(([, why]) => why))];
+  if (check.length) return { status: 'check', reasons: check.map((c) => `Ingredients include ${c}.`) };
+  return { status: 'no_flags', reasons: ['Nothing in the ingredients list is flagged, but the product is not labelled halal.'] };
 }
 
 /** GTIN check digit (EAN-8, UPC-A, EAN-13, GTIN-14). */

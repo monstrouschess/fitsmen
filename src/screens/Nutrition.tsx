@@ -6,7 +6,7 @@ import { Screen, Button, PrimaryButton, IconButton, Group, Row, Empty, Notice, F
 import { colors, font, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { TOPICS, NUTRITION_NOTE, NO_PHOTO_RECOGNITION, type Topic } from '../data/nutrition';
-import { FoodError, FOOD_ERROR, NUTRIENT_ROWS, fmtNutrient, lookupBarcode, searchFoods, validBarcode, type Food } from '../lib/food';
+import { FoodError, FOOD_ERROR, NUTRIENT_ROWS, fmtNutrient, lookupBarcode, searchFoods, validBarcode, HALAL_LABEL, HALAL_NOTE, type Food, type Halal } from '../lib/food';
 import { MEAL_ERROR, SLOT_LABEL, deleteMeal, mealsByDay, saveMeal, type Meal, type MealFood, type MealSlot } from '../lib/meals';
 import { loadBarcodeScanner } from '../lib/loadCamera';
 
@@ -109,6 +109,7 @@ function Lookup({ onOpen }: { onOpen: (f: Food) => void }) {
             <Text style={type.body} numberOfLines={1}>{item.name}</Text>
             <Text style={type.caption} numberOfLines={1}>{[item.brand, item.quantity].filter(Boolean).join(', ') || 'No brand listed'}</Text>
           </View>
+          {item.halal.status === 'certified' ? <Pill label="Halal" tone="success" /> : item.halal.status === 'not_halal' ? <Pill label="Not halal" tone="warning" /> : null}
           {item.completeness !== 'listed' && <Pill label={item.completeness === 'none' ? 'No nutrition data' : 'Partly listed'} tone="neutral" />}
           <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
         </Pressable>
@@ -128,6 +129,7 @@ function FoodView({ f, onBack, onAdd }: { f: Food; onBack: () => void; onAdd: ()
       <SubHeader onBack={onBack} backLabel="Look up" />
       <Text style={type.display}>{f.name}</Text>
       <Text style={[type.caption, { marginTop: 4 }]}>{[f.brand, f.quantity, f.code ? `Barcode ${f.code}` : undefined].filter(Boolean).join('  |  ')}</Text>
+      <HalalCard h={f.halal} />
       {f.notes.length > 0 && <View style={{ marginTop: space.md }}><Notice text={f.notes.join(' ')} tone="accent" icon="information-circle" /></View>}
       <View style={s.table}>
         <View style={s.tRow}><Text style={[type.small, { flex: 1.4 }]}>Nutrition</Text><Text style={[type.small, s.tCell]}>Per 100 g</Text>{f.perServing && <Text style={[type.small, s.tCell]} numberOfLines={1}>Per serving{f.servingSize ? ` (${f.servingSize})` : ''}</Text>}</View>
@@ -149,6 +151,28 @@ function FoodView({ f, onBack, onAdd }: { f: Food; onBack: () => void; onAdd: ()
       <View style={{ marginTop: space.xl }}><PrimaryButton label="Add to a meal note" icon="add" onPress={onAdd} /></View>
       <Text style={[type.small, { marginTop: space.md }]}>From Open Food Facts. Values are what the product lists; nothing here is a recommendation.</Text>
     </ScrollView>
+  );
+}
+
+const HALAL_STYLE: Record<Halal['status'], { icon: any; color: string; bg: string }> = {
+  certified: { icon: 'checkmark-circle', color: colors.success, bg: 'rgba(10,115,64,0.08)' },
+  not_halal: { icon: 'close-circle', color: colors.danger, bg: 'rgba(180,35,24,0.07)' },
+  check: { icon: 'alert-circle', color: colors.warning, bg: 'rgba(143,82,8,0.08)' },
+  no_flags: { icon: 'ellipse-outline', color: colors.textDim, bg: colors.surface },
+  unknown: { icon: 'help-circle-outline', color: colors.textDim, bg: colors.surface },
+};
+function HalalCard({ h }: { h: Halal }) {
+  const st = HALAL_STYLE[h.status];
+  return (
+    <View style={[s.halal, { backgroundColor: st.bg }]} accessibilityLabel={`Halal guide: ${HALAL_LABEL[h.status]}. ${h.reasons.join(' ')}`}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Ionicons name={st.icon} size={22} color={st.color} />
+        <Text style={[type.title, { color: st.color, flex: 1 }]}>{HALAL_LABEL[h.status]}</Text>
+        <Text style={type.small}>Halal guide</Text>
+      </View>
+      {h.reasons.map((r) => <Text key={r} style={[type.caption, { marginTop: 4, color: colors.text }]}>{r}</Text>)}
+      <Text style={[type.small, { marginTop: 8 }]}>{HALAL_NOTE}</Text>
+    </View>
   );
 }
 
@@ -230,5 +254,6 @@ const s = StyleSheet.create({
   tCell: { flex: 1, textAlign: 'right' },
   tVal: { flex: 1, textAlign: 'right', fontFamily: font.semibold, fontSize: 15, color: colors.text, fontVariant: ['tabular-nums'] },
   missing: { fontFamily: font.regular, color: colors.textFaint, fontSize: 13 },
+  halal: { marginTop: space.md, padding: 14, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
   confirm: { marginTop: space.md, padding: space.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: 'rgba(180,35,24,0.3)' },
 });

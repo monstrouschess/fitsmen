@@ -3,7 +3,7 @@
  * checks, request failures, meal notes, sync of meal deletions, and a scan of every nutrition text for dieting language.
  */
 import { readFileSync } from 'fs';
-import { parseProduct, lookupBarcode, searchFoods, validBarcode, fmtNutrient, FoodError, NUTRIENT_ROWS } from '../src/lib/food';
+import { parseProduct, lookupBarcode, searchFoods, validBarcode, fmtNutrient, FoodError, NUTRIENT_ROWS, halalCheck, HALAL_NOTE, OFF_FIELDS } from '../src/lib/food';
 import { saveMeal, deleteMeal, mealsByDay, type Meal } from '../src/lib/meals';
 import { TOPICS, NUTRITION_NOTE, NO_PHOTO_RECOGNITION } from '../src/data/nutrition';
 import { stamp, merge, emptyMeta, sectionOf } from '../src/lib/sync';
@@ -42,6 +42,17 @@ const fake = (body: any, status = 200, calls: Call[] = []) => async (url: string
   ok('nothing usable -> null', parseProduct(null) === null && parseProduct({}) === null);
   ok('missing values display as "Not listed", never 0', fmtNutrient(undefined, 'g') === 'Not listed' && fmtNutrient(0, 'g') === '0 g' && fmtNutrient(4.25, 'g') === '4.3 g'.replace('4.3', (4.25).toFixed(1)));
   ok('the nutrition table shows the standard label rows', NUTRIENT_ROWS.map((r) => r.key).join() === 'energyKcal,protein,carbs,sugars,fat,saturatedFat,fibre,salt');
+
+  // ================= halal guide =================
+  const hs = (labels: unknown, ing?: string) => halalCheck(labels, ing).status;
+  ok('a halal label in the product data -> labelled halal', hs(['en:halal'], 'chicken, salt') === 'certified' && hs(['fr:halal'], undefined) === 'certified' && OFF_FIELDS.includes('labels_tags'));
+  ok('pork, lard, bacon, ham, pork gelatine -> contains non-halal ingredients', ['Pork (80%), salt', 'Wheat flour, lard', 'Smoked bacon', 'Ham, water', 'Sugar, pork gelatine'].every((i) => hs([], i) === 'not_halal'));
+  ok('alcohol as an ingredient -> non-halal', ['Flour, red wine, salt', 'Rum, sugar', 'Alcohol, aroma'].every((i) => hs([], i) === 'not_halal'));
+  ok('no false alarms: wine vinegar, sugar alcohols, graham, hamburger bun, pigment, alcohol-free', ['Water, white wine vinegar, salt', 'Sweeteners (sugar alcohols)', 'Graham flour', 'Hamburger bun (flour, yeast)', 'Natural pigment', 'Alcohol-free beer flavouring'.replace('beer ', '')].every((i) => hs([], i) !== 'not_halal'));
+  ok('unclear sources are flagged to check: gelatine, E471, rennet, carmine, meat without certification', ['Sugar, gelatine', 'Emulsifier (E471)', 'Milk, salt, rennet', 'Colour: carmine', 'Chicken breast (95%), salt'].every((i) => hs([], i) === 'check'));
+  ok('nothing flagged -> no flags (but never called halal); no ingredients -> unknown', hs([], 'Oats, water, salt') === 'no_flags' && hs([], undefined) === 'unknown');
+  ok('the halal guide always says it is not a ruling or certificate', /not a religious ruling or a certificate/.test(HALAL_NOTE) && halalCheck([], 'Oats').reasons[0].includes('not labelled halal'));
+  ok('parsed products carry the halal guide', full.halal.status === 'no_flags' && none.halal.status === 'unknown');
 
   // ================= barcodes =================
   ok('valid barcodes pass (EAN-13, EAN-8, UPC-A)', validBarcode('4006381333931') && validBarcode('73513537') && validBarcode('036000291452'));
