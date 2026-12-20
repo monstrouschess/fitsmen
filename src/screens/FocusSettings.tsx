@@ -10,6 +10,9 @@ import { useReminders } from '../store/reminders';
 import { capability, status as lockStatus, openUsageAccessSettings, openOverlaySettings, installedApps, activate, release, type LockStatus } from '../lib/focusLock';
 import { LOCK_MINUTES, lockEnd, packagesToLock, mergeInstalled, remaining, PKG_RE } from '../lib/lockLogic';
 import { scheduleFromData } from '../lib/notify';
+import { BedtimePicker } from '../components/BedtimePicker';
+import { DEFAULT_BEDTIME, clock } from '../lib/lockLogic';
+import { bedtimeStatus, openExactAlarmSettings } from '../lib/focusLock';
 
 export default function FocusSettings() {
   const { data, set } = useStore();
@@ -113,6 +116,10 @@ function LockPanel() {
         {!ready && <Text style={[type.small, { marginTop: 8 }]}>In Settings, find FITSMEN in the list and switch it on, then come back. This screen updates by itself.</Text>}
       </>)}
       {!st.available && <View style={{ marginTop: space.md }}><Notice text={capability().detail} tone="accent" /></View>}
+
+      <Heading title={`Bedtime lock, every night ${clock((data.bedtime ?? DEFAULT_BEDTIME).bed)} to ${clock((data.bedtime ?? DEFAULT_BEDTIME).wake)}`} style={{ marginTop: space.lg }} />
+      <BedtimePicker value={data.bedtime ?? DEFAULT_BEDTIME} onChange={(v) => set({ bedtime: v })} apps={apps.filter((a) => a.on && a.pkg && chosen.includes(a.pkg)).map((a) => a.name)} />
+      {st.available && bedtimeStatus()?.exactAlarms === false && <View style={{ marginTop: 10 }}><Notice text="Android may start the bedtime lock a few minutes late. Allow alarms for FITSMEN to make it start on time." tone="accent"><Button label="Allow alarms" size="sm" variant="ghost" onPress={openExactAlarmSettings} style={{ marginTop: 6 }} /></Notice></View>}
 
       <Heading title={`Apps to lock (${chosen.length} chosen)`} style={{ marginTop: space.lg }} />
       {st.available && apps.filter((a) => a.pkg).length > 8 && <Field label="Search apps" value={q} onChangeText={setQ} placeholder="e.g. TikTok" />}

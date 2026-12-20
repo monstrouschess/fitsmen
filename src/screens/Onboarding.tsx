@@ -11,6 +11,8 @@ import { scheduleFromData } from '../lib/notify';
 import { STEPS, StepId, checkStep, lbToKg, kgToLb } from '../lib/onboardingSteps';
 import Reminders from './Reminders';
 import ProgrammeBuilder from './ProgrammeBuilder';
+import { BedtimePicker } from '../components/BedtimePicker';
+import { DEFAULT_BEDTIME } from '../lib/lockLogic';
 
 const GOALS = ['Build strength', 'Improve fitness', 'Improve stamina', 'Improve flexibility', 'Learn exercises', 'Improve consistency', 'Improve athletic performance', 'Build healthier routines'];
 const EQUIP = ['Dumbbells', 'Treadmill', 'Parallettes', 'Dip bars', 'Pull-up bar', 'Weight bench', 'Barbell and weights', 'Resistance bands', 'Exercise mat', 'Stationary bike'];
@@ -44,7 +46,7 @@ export default function Onboarding() {
   const maxRest = Math.min(2, 7 - d.days);
 
   const go = (n: number) => { setErr(''); setI(Math.max(0, Math.min(STEPS.length - 1, n))); };
-  const next = () => { const problem = checkStep(step.id, d); if (problem) return setErr(problem); go(i + 1); };
+  const next = () => { if (step.id === 'bedtime' && !d.bedtime) up({ bedtime: DEFAULT_BEDTIME }); const problem = checkStep(step.id, step.id === 'bedtime' ? { ...d, bedtime: d.bedtime ?? DEFAULT_BEDTIME } : d); if (problem) return setErr(problem); go(i + 1); };
   const skip = (clear: Partial<Data>) => { up(clear); go(i + 1); };
   const setDays = (n: number) => up({ days: n, restDays: d.restDays.slice(0, Math.min(2, 7 - n)), reminders: syncReminders(n, d.restDays.slice(0, Math.min(2, 7 - n)), d.reminders) });
   const toggleRest = (x: number) => {
@@ -108,6 +110,7 @@ export default function Onboarding() {
       <Text style={[type.caption, { marginBottom: 12 }]}>A time for each workout day. Rest days get no reminder.</Text>
       <Reminders days={d.days} pref={d.restDays} value={syncReminders(d.days, d.restDays, d.reminders)} onChange={(v) => up({ reminders: v })} />
     </View>,
+    bedtime: <BedtimePicker value={d.bedtime ?? DEFAULT_BEDTIME} onChange={(v) => up({ bedtime: v })} apps={d.focus.apps.filter((a) => a.on).map((a) => a.name)} />,
     programme: <ProgrammeBuilder data={d} onActivate={finish} />,
   };
   const title = step.id === 'name' ? 'What should your coach call you?' : step.id === 'experience' && d.name.trim() ? `How experienced are you, ${d.name.trim().split(' ')[0]}?` : step.title;

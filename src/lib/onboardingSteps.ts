@@ -1,8 +1,9 @@
 // The setup questions, one per screen, in order. Kept separate from the screen so it can be tested.
 import type { Data } from '../store';
+import { validBedtime } from './lockLogic';
 
 export type StepId = 'welcome' | 'name' | 'username' | 'age' | 'height' | 'weight' | 'experience' | 'limitations' | 'goals' | 'place' | 'equipment'
-  | 'days' | 'rest' | 'length' | 'likes' | 'reminders' | 'programme';
+  | 'days' | 'rest' | 'length' | 'likes' | 'reminders' | 'bedtime' | 'programme';
 
 /** skip: what Skip clears (only optional questions have it). */
 export const STEPS: { id: StepId; title: string; sub?: string; skip?: Partial<Data> }[] = [
@@ -22,6 +23,7 @@ export const STEPS: { id: StepId; title: string; sub?: string; skip?: Partial<Da
   { id: 'length', title: 'How long per session?' },
   { id: 'likes', title: 'Exercises you love or hate?', skip: { preferences: '' } },
   { id: 'reminders', title: 'When should we remind you?' },
+  { id: 'bedtime', title: 'When do you go to sleep?', sub: 'Your apps lock at bedtime and open again in the morning. Sleep is when your muscles recover.' },
   { id: 'programme', title: 'Your programme', sub: 'Choose how to build your first week. You approve it before it starts.' },
 ];
 
@@ -34,6 +36,7 @@ export function checkStep(id: StepId, d: Data): string | null {
     case 'age': return n(d.age) >= 13 && n(d.age) <= 100 ? null : 'Enter an age between 13 and 100.';
     case 'height': return !d.heightCm || (n(d.heightCm) >= 100 && n(d.heightCm) <= 250) ? null : 'Enter a height between 100 and 250 cm, or tap Skip.';
     case 'weight': return !d.weightKg || (n(d.weightKg) >= 25 && n(d.weightKg) <= 300) ? null : 'Enter a weight between 25 and 300 kg, or tap Skip.';
+    case 'bedtime': return d.bedtime && validBedtime(d.bedtime) ? null : 'Pick a bedtime and a wake-up time.';
     case 'goals': return d.goals.length + (d.customGoal.trim() ? 1 : 0) > 0 ? null : 'Pick at least one goal.';
     default: return null;
   }

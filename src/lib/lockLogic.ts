@@ -26,3 +26,19 @@ export function remaining(endsAt: number, now: number): string {
   const ms = Math.max(0, endsAt - now); const m = Math.floor(ms / 60_000), s = Math.floor((ms % 60_000) / 1000);
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m}:${String(s).padStart(2, '0')}`;
 }
+
+/* ---------------- Bedtime lock ---------------- */
+// Every night the chosen apps are locked from bedtime until wake-up. Limits: bedtime 21:00 to 00:00, wake-up 06:00 to 09:00.
+export const BED_EARLIEST = 21 * 60, BED_LATEST = 24 * 60, WAKE_EARLIEST = 6 * 60, WAKE_LATEST = 9 * 60;
+export const DEFAULT_BEDTIME = { bed: 22 * 60 + 30, wake: 7 * 60 };
+const steps = (a: number, b: number) => Array.from({ length: (b - a) / 30 + 1 }, (_, i) => a + i * 30);
+export const BED_TIMES = steps(BED_EARLIEST, BED_LATEST);
+export const WAKE_TIMES = steps(WAKE_EARLIEST, WAKE_LATEST);
+export const validBedtime = (b: { bed: number; wake: number }) => Number.isInteger(b.bed) && Number.isInteger(b.wake) && b.bed >= BED_EARLIEST && b.bed <= BED_LATEST && b.wake >= WAKE_EARLIEST && b.wake <= WAKE_LATEST;
+/** 22:30 -> "10:30 pm", 24:00 -> "12:00 am". */
+export function clock(min: number): string {
+  const m = ((min % 1440) + 1440) % 1440, h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
+  return `${h % 12 === 0 ? 12 : h % 12}:${mm} ${h < 12 ? 'am' : 'pm'}`;
+}
+/** Hours of sleep the window allows, e.g. 8.5. */
+export const sleepHours = (b: { bed: number; wake: number }) => (1440 - b.bed + b.wake) / 60;

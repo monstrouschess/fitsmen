@@ -14,6 +14,9 @@ type Native = {
   launchableApps(): { pkg: string; name: string }[];
   activate(appIds: string[], endsAtMs: number): Promise<boolean>;
   release(): Promise<void>;
+  setBedtime(enabled: boolean, bed: number, wake: number, appIds: string[]): boolean;
+  bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean };
+  openExactAlarmSettings(): void;
 };
 const native = requireOptionalNativeModule<Native>('FitsmenFocusLock');
 
@@ -40,5 +43,13 @@ export async function activate(appIds: string[], endsAtMs: number): Promise<{ ok
     return (await native.activate(appIds, endsAtMs)) ? { ok: true } : { ok: false, reason: 'failed' };
   } catch { return { ok: false, reason: 'failed' }; }
 }
+/** Saves the nightly bedtime lock on the phone and sets its alarm. False when unavailable or refused. */
+export function setBedtime(bed: number, wake: number, appIds: string[]): boolean {
+  try { return native ? native.setBedtime(true, bed, wake, appIds) : false; } catch { return false; }
+}
+/** exactAlarms false means Android may start the bedtime lock a few minutes late. */
+export function bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean } | null { try { return native?.bedtimeStatus() ?? null; } catch { return null; } }
+export const openExactAlarmSettings = () => { try { native?.openExactAlarmSettings(); } catch {} };
+
 /** Ends any lock straight away. Always safe to call. */
 export async function release(): Promise<void> { try { await native?.release(); } catch {} }

@@ -25,6 +25,8 @@ export type LockApp = { id: string; name: string; on: boolean; custom?: boolean;
 export type Data = {
   daily: Daily; journal: Entry[]; meals: Meal[]; foodPrefs?: { halal?: boolean }; journalSync: boolean; cloudSync: boolean; voice: VoiceSettings;
   focus: { enabled: boolean; apps: LockApp[] };
+  /** Nightly bedtime lock, minutes after midnight (bed 21:00-24:00, wake 06:00-09:00). Set in setup. */
+  bedtime?: { bed: number; wake: number };
   workouts: WorkoutRecord[]; achievements: Record<string, string>;
   onboarded: boolean; localOnly: boolean; username: string; avatar: string; border: number; coach: number;
   name: string; age: string; heightCm: string; weightKg: string; experience: 'beginner' | 'intermediate' | 'advanced'; limitations: string;
