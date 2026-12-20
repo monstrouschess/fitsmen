@@ -2,6 +2,17 @@
 
 Personal fitness app (React Native + Expo + TypeScript). No ads, subscriptions, paywalls or paid features, ever.
 
+## Install FITSMEN on your phone (Android)
+1. On your Android phone, open **https://github.com/monstrouschess/fitsmen/releases/latest/download/FITSMEN.apk** in Chrome. The download starts straight away (about 120 MB, so Wi-Fi is best).
+2. When it finishes, tap **Open** (or find FITSMEN.apk in Downloads).
+3. If Android says it can't install apps from Chrome: tap **Settings**, switch on **Allow from this source**, go back, and tap **Install**.
+4. If Play Protect warns about an unknown app, tap **More details**, then **Install anyway**. This is a test build shared between friends, not a Play Store app.
+5. Open FITSMEN, tap **Continue with Google** (or sign up with email), and go through the short setup.
+6. For the bedtime lock and Distraction Lock, the app asks you to switch on **Usage access** and **Display over other apps** for FITSMEN. Without them nothing gets locked.
+
+To update later, open the same link again and install over the top. Your account and data stay.
+iPhones are not supported.
+
 ## Platform: Android only
 FITSMEN targets Android phones only. iOS code, Apple entitlements and TestFlight are no longer part of the plan.
 
@@ -49,7 +60,7 @@ A test APK built this way is in `release/FITSMEN-0.1.0-test.apk` (git-ignored). 
 
 Needs Java 17 and the Android SDK (Android Studio installs both; the command-line tools are enough).
 1. `npx expo prebuild --platform android` once (creates the git-ignored `android/` folder).
-2. **The SDK path must not contain spaces.** The C++ build fails with link errors if it does (for example under `C:\Users\Zaid R\...`). Make a junction such as `mklink /J D:\fitsmen-build\sdk "C:\Users\<you>\Android\sdk"`, put `sdk.dir=D:/fitsmen-build/sdk` in `android/local.properties`, and set `ANDROID_HOME` to the same path.
+2. **The SDK path must not contain spaces.** The C++ build fails with link errors if it does (for example under `C:\Users\Your Name\...`). Make a junction such as `mklink /J D:\fitsmen-build\sdk "C:\Users\<you>\Android\sdk"`, put `sdk.dir=D:/fitsmen-build/sdk` in `android/local.properties`, and set `ANDROID_HOME` to the same path.
 3. If Gradle says "Unable to establish loopback connection", point the temp folder at a short path without spaces: set `TMP` and `TEMP` to `D:\fitsmen-build\tmp`, and `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=D:/fitsmen-build/tmp -Djava.io.tmpdir=D:/fitsmen-build/tmp`.
 4. In `android/`: `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64` (arm64 for phones, x86_64 for the emulator). The first build takes a long time; after a JS-only change it takes about two minutes.
 5. The APK lands in `android/app/build/outputs/apk/release/app-release.apk`. Install it with `adb install -r <file>`.
