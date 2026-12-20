@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, StyleSheet, Pressable, Animated, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, Pill, Button, PrimaryButton, IconButton, Notice, Group, Row, useHardwareBack } from '../components/ui';
 import { colors, font, radius, space, type } from '../theme';
@@ -34,6 +34,7 @@ function Typing() {
 
 export default function CoachScreen() {
   const { data, session, activateProgramme } = useStore();
+  const navigation = useNavigation<any>();
   const { chats, active, ready, create, add, setProposal, remove, select } = useChats(`fitsmen:chats:${session?.user.id ?? 'local'}`);
   const [status, setStatus] = useState<CoachStatus>('checking');
   const [input, setInput] = useState('');
@@ -90,6 +91,7 @@ export default function CoachScreen() {
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.header}>
+          {!showHistory && navigation.canGoBack() && <IconButton icon="chevron-back" label="Back" onPress={() => navigation.goBack()} />}
           <View style={{ flex: 1 }}>
             <Text style={type.display}>{showHistory ? 'History' : 'Coach'}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>

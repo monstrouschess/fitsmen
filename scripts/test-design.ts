@@ -46,7 +46,7 @@ ok('Profile covers account, avatar/name, training, programme, coach, voice, remi
   ['Avatar and name', 'Training preferences', 'Edit programme', 'Coach personality', 'Coach voice', 'Reminder times', 'Distraction Lock', 'Data & privacy', 'Sync status', 'Permissions', 'Version', 'Log out'].every((x) => src('src/screens/ProfileScreen.tsx').includes(x)));
 ok('Distraction Lock is described honestly (does not block apps)', /does not block other apps/.test(src('src/screens/ProfileScreen.tsx')));
 ok('Home dashboard: greeting, level, today, tools, habits, this week, next reminder, latest record, recent activity',
-  ['Good morning', 'Level {lv.level}', 'Start workout', 'Ask your AI coach', 'Habits & routines', 'This week', 'Next reminder', 'Latest personal record', 'Recent activity'].every((x) => src('src/screens/HomeScreen.tsx').includes(x)));
+  ['Good morning', '<RankCard', 'Start workout', 'Ask your AI coach', 'Habits & routines', 'This week', 'Next reminder', 'Latest personal record', 'Recent activity'].every((x) => src('src/screens/HomeScreen.tsx').includes(x)));
 
 // ---- identity ----
 const app = JSON.parse(src('app.json')).expo;

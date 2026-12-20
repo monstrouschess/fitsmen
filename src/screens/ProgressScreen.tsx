@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, Pill, Button, Group, Row, Meter, Empty, SubHeader, Heading } from '../components/ui';
-import { colors, font, radius, space, type } from '../theme';
+import { Screen, Card, Pill, Button, Group, Row, Meter, Empty, SubHeader, Heading, RankCard, RankBadge } from '../components/ui';
+import { LinearGradient } from 'expo-linear-gradient';
+import { TIERS, xpForLevel } from '../lib/ranks';
+import { colors, font, game, radius, space, type } from '../theme';
 import { useStore, WorkoutRecord } from '../store';
 import HabitsHub from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
@@ -46,6 +48,19 @@ function Detail({ r, back }: { r: WorkoutRecord; back: () => void }) {
   );
 }
 
+/** The seven tiers in a row: reached ones in colour, the rest faded, so the path ahead is visible. */
+function TierLadder({ level }: { level: number }) {
+  return (
+    <View style={s.ladder} accessibilityLabel="Rank tiers">
+      {TIERS.map((t) => { const reached = level >= t.from; return (
+        <View key={t.tier} style={{ alignItems: 'center', opacity: reached ? 1 : 0.35, width: 44 }} accessibilityLabel={`${t.tier}, ${t.rank}, from level ${t.from}, ${reached ? 'reached' : `${xpForLevel(t.from)} XP`}`}>
+          <RankBadge level={t.from} size={34} />
+          <Text style={[type.small, { marginTop: 2, fontSize: 11 }]} numberOfLines={1}>{t.tier}</Text>
+        </View>); })}
+    </View>
+  );
+}
+
 export default function ProgressScreen() {
   const { data } = useStore();
   const [open, setOpen] = useState<string | null>(null);
@@ -77,17 +92,8 @@ export default function ProgressScreen() {
       <ScrollView contentContainerStyle={s.page}>
         <Text style={type.display}>Progress</Text>
 
-        <View style={s.levelBlock}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
-            <Text style={s.levelBig}>{lv.level}</Text>
-            <View style={{ paddingBottom: 10, flex: 1 }}>
-              <Text style={type.caption}>Level</Text>
-              <Text style={[type.title, { color: colors.purpleBright }]}>{rankFor(lv.level)}</Text>
-            </View>
-          </View>
-          <Meter value={lv.pct} style={{ marginTop: 6 }} />
-          <Text style={[type.small, { marginTop: 8 }]}>{lv.into} of {lv.needed} XP to level {lv.level + 1}. {xp} XP in total.</Text>
-        </View>
+        <View style={{ marginTop: space.md }}><RankCard xp={xp} /></View>
+        <TierLadder level={lv.level} />
 
         <Heading title="Where your XP comes from" style={{ marginTop: space.lg }} />
         <Group>
@@ -142,13 +148,14 @@ export default function ProgressScreen() {
           </>}
         </View>)}
 
-        <Heading title={`Achievements, ${unlocked} of ${ACHIEVEMENTS.length}`} style={{ marginTop: space.lg }} />
+        <Heading title={`Badges, ${unlocked} of ${ACHIEVEMENTS.length}`} style={{ marginTop: space.lg }} />
         <View style={s.badges}>
           {ACHIEVEMENTS.map((a) => { const got = data.achievements[a.id]; return (
-            <View key={a.id} style={[s.badge, got && { borderColor: 'rgba(91,61,245,0.35)' }]} accessibilityLabel={`${a.name}, ${got ? 'unlocked' : 'locked'}. ${a.desc}`}>
-              <View style={[s.badgeIcon, got && { backgroundColor: colors.purpleSoft }]}><Ionicons name={(got ? a.icon : 'lock-closed-outline') as any} size={20} color={got ? colors.purpleBright : colors.textFaint} /></View>
-              <Text style={[type.label, { marginTop: 8 }, !got && { color: colors.textDim }]} numberOfLines={2}>{a.name}</Text>
-              <Text style={[type.small, { marginTop: 2 }]} numberOfLines={3}>{got ? `Unlocked ${nice(got)}` : a.desc}</Text>
+            <View key={a.id} style={[s.badge, got && s.badgeGot]} accessibilityLabel={`${a.name}, ${got ? 'unlocked' : 'locked'}. ${a.desc}`}>
+              {got ? <LinearGradient colors={['#5B3DF5', '#B58CFF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.badgeIcon}><Ionicons name={a.icon as any} size={20} color="#FFFFFF" /></LinearGradient>
+                : <View style={s.badgeIcon}><Ionicons name="lock-closed-outline" size={18} color={colors.textFaint} /></View>}
+              <Text style={[type.label, { marginTop: 8 }, got ? { color: game.text } : { color: colors.textDim }]} numberOfLines={2}>{a.name}</Text>
+              <Text style={[type.small, { marginTop: 2 }, got && { color: game.dim }]} numberOfLines={3}>{got ? `Unlocked ${nice(got)}` : a.desc}</Text>
             </View>); })}
         </View>
 
@@ -184,4 +191,6 @@ const s = StyleSheet.create({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   badge: { width: '31.4%', padding: 12, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   badgeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
+  badgeGot: { backgroundColor: game.bg, borderColor: game.bg },
+  ladder: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.md, paddingHorizontal: 4 },
 });

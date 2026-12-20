@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ViewStyle, Pressable, TextInput, TextInputProps, ActivityIndicator, BackHandler, StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, font, radius, space, type } from '../theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { standing, tierFor } from '../lib/ranks';
+import { colors, font, game, radius, space, type } from '../theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -220,6 +222,59 @@ export function Empty({ icon, title, body, children }: { icon: IconName; title: 
     </View>
   );
 }
+
+/* ---------- game pieces: rank emblem, XP bar, rank card ---------- */
+/** Tier-coloured diamond with the level number. */
+export function RankBadge({ level, size = 44 }: { level: number; size?: number }) {
+  const t = tierFor(level);
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Level ${level}, ${t.tier} tier`}>
+      <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={{ position: 'absolute', width: size * 0.72, height: size * 0.72, borderRadius: size * 0.16, transform: [{ rotate: '45deg' }] }} />
+      <Text style={{ fontFamily: font.display, fontSize: size * (level >= 100 ? 0.26 : 0.34), color: t.onTier, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{level}</Text>
+    </View>
+  );
+}
+/** XP bar in tier colours, for dark cards. */
+export function XpBar({ value, level, height = 8 }: { value: number; level: number; height?: number }) {
+  const t = tierFor(level); const pct = Math.max(0.02, Math.min(1, value || 0));
+  return (
+    <View style={{ height, borderRadius: height / 2, backgroundColor: game.track, overflow: 'hidden' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}>
+      <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: `${pct * 100}%`, height, borderRadius: height / 2 }} />
+    </View>
+  );
+}
+/** The hero rank card: tier, rank, level, XP to the next level and the next rank. */
+export function RankCard({ xp, onPress, title }: { xp: number; onPress?: () => void; title?: string }) {
+  const s = standing(xp); const t = s.tier;
+  const body = (
+    <View style={sx.rankCard}>
+      <LinearGradient pointerEvents="none" colors={[t.colors[1] + '40', t.colors[0] + '10', 'transparent']} locations={[0, 0.45, 1]} start={{ x: 1, y: 0 }} end={{ x: 0.2, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <RankBadge level={s.level} size={64} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: font.semibold, fontSize: 13, color: t.ink }}>{title ?? `${t.tier} tier`}</Text>
+          <Text style={{ fontFamily: font.display, fontSize: 24, lineHeight: 28, letterSpacing: -0.6, color: game.text }} numberOfLines={1}>{s.rank}</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim, marginTop: 2 }}>Level {s.level}, {xp.toLocaleString()} XP total</Text>
+        </View>
+      </View>
+      <View style={{ marginTop: 16 }}><XpBar value={s.pct} level={s.level} /></View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+        <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim, fontVariant: ['tabular-nums'] }}>{s.into} / {s.needed} XP to level {s.level + 1}</Text>
+        {s.nextRank ? <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim }}>{s.nextRank.rank} at level {s.nextRank.level}</Text> : <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: t.ink }}>Top rank reached</Text>}
+      </View>
+    </View>
+  );
+  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${s.rank}, level ${s.level}, ${t.tier} tier. Open progress`} style={({ pressed }) => pressed && { opacity: 0.92 }}>{body}</Pressable> : body;
+}
+/** A dark card for game content (challenges, leaderboard). */
+export function GameCard({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[sx.gameCard, style]}>{children}</View>;
+}
+const sx = StyleSheet.create({
+  rankCard: { backgroundColor: game.bg, borderRadius: radius.lg, padding: 18, overflow: 'hidden' },
+  gameCard: { backgroundColor: game.bg, borderRadius: radius.lg, padding: space.md, overflow: 'hidden' },
+});
 
 /* ---------- avatars: icons, not emoji ---------- */
 export const AVATARS: IconName[] = ['flash', 'flame', 'barbell', 'rocket', 'planet', 'leaf', 'paw', 'diamond', 'moon', 'trophy', 'bicycle', 'football'];

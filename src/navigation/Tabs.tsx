@@ -9,11 +9,12 @@ import CoachScreen from '../screens/CoachScreen';
 import ProgressScreen from '../screens/ProgressScreen';
 import TrainScreen from '../screens/TrainScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import FriendsScreen from '../screens/Friends';
 import { useWorkoutFocus } from '../lib/workoutFocus';
 
 const Tab = createBottomTabNavigator();
 const icons: Record<string, [string, string]> = {
-  Home: ['home', 'home-outline'], Train: ['barbell', 'barbell-outline'], Coach: ['sparkles', 'sparkles-outline'],
+  Home: ['home', 'home-outline'], Train: ['barbell', 'barbell-outline'], Coach: ['sparkles', 'sparkles-outline'], Friends: ['trophy', 'trophy-outline'],
   Progress: ['stats-chart', 'stats-chart-outline'], Profile: ['person', 'person-outline'],
 };
 
@@ -37,9 +38,11 @@ export default function Tabs() {
     })}>
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Train" component={TrainScreen} />
-      <Tab.Screen name="Coach" component={CoachScreen} />
+      <Tab.Screen name="Friends" component={FriendsScreen} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
+      {/* Coach is opened from Home and Profile; it keeps a route but no tab button. */}
+      <Tab.Screen name="Coach" component={CoachScreen} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
     </Tab.Navigator>
   );
 }

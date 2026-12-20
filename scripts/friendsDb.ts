@@ -20,5 +20,6 @@ export async function makeDb() {
   `);
   await db.exec(readFileSync('supabase/migrations/0001_profiles.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/0002_social.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/0003_leaderboard.sql', 'utf8'));
   return db;
 }

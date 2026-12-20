@@ -17,7 +17,7 @@ const C = '00000000-0000-0000-0000-00000000000c', D = '00000000-0000-0000-0000-0
 (async () => {
   const db = await makeDb();
   // Re-running the migrations must be safe.
-  let rerun = true; try { await db.exec(readFileSync('supabase/migrations/0001_profiles.sql', 'utf8')); await db.exec(readFileSync('supabase/migrations/0002_social.sql', 'utf8')); } catch (e) { rerun = false; console.log(e); }
+  let rerun = true; try { await db.exec(readFileSync('supabase/migrations/0001_profiles.sql', 'utf8')); await db.exec(readFileSync('supabase/migrations/0002_social.sql', 'utf8')); await db.exec(readFileSync('supabase/migrations/0003_leaderboard.sql', 'utf8')); } catch (e) { rerun = false; console.log(e); }
   ok('migrations are idempotent (running them twice works)', rerun);
 
   for (const [id, n] of [[A, 'a'], [B, 'b'], [C, 'c'], [D, 'd']]) await db.query('insert into auth.users (id, email) values ($1, $2)', [id, `${n}@test.local`]);
@@ -102,6 +102,18 @@ const C = '00000000-0000-0000-0000-00000000000c', D = '00000000-0000-0000-0000-0
   ok('turning sharing off removes the already-published numbers', bs.xp === null && bs.workouts === 3 && bs.records === null && rows(await as(A, 'select level from public.public_profiles where id = $1', [B]))[0].level === null);
   ok('stats are validated (no negative or absurd values, bounded records)', (await server('fs_publish_stats', [B, 4, 'x', -5, 3, null])).error === 'bad_input' && (await server('fs_publish_stats', [B, 4, 'x', 1, 99, null])).error === 'bad_input'
     && (await server('fs_publish_stats', [B, 4, 'x', 1, 1, JSON.stringify([{ name: 'x', value: 'lots', unit: 'reps' }])])).error === 'bad_input');
+
+  // ---------- leaderboard (weekly XP, 0003) ----------
+  await up(B, 'bob', [true, false, true, false]);
+  await server('fs_publish_stats', [B, 4, 'Gym Rookie', 400, 3, null, 120]);
+  ok('weekly XP is hidden unless the person shares XP (not on the leaderboard by default)', rows(await as(A, 'select week_xp from public.weekly_stats where user_id = $1', [B]))[0].week_xp === null);
+  await up(B, 'bob', [true, true, true, false]);
+  await server('fs_publish_stats', [B, 4, 'Gym Rookie', 400, 3, null, 120]);
+  ok('after joining, friends see weekly XP; strangers still see nothing', rows(await as(A, 'select week_xp from public.weekly_stats where user_id = $1', [B]))[0].week_xp === 120 && rows(await as(C, 'select * from public.weekly_stats where user_id = $1', [B])).length === 0);
+  ok('weekly XP is validated (not negative, not above total XP)', (await server('fs_publish_stats', [B, 4, 'x', 400, 3, null, -1])).error === 'bad_input' && (await server('fs_publish_stats', [B, 4, 'x', 400, 3, null, 401])).error === 'bad_input');
+  await up(B, 'bob', [true, false, true, false]);
+  ok('leaving the leaderboard clears weekly XP straight away', rows(await as(A, 'select week_xp, xp from public.weekly_stats where user_id = $1', [B]))[0].week_xp === null);
+  ok('the new publish function is server-only too', denied(await as(A, `select public.fs_publish_stats($1, 3, 'x', 1, 1, null, 1)`, [A])));
 
   // ---------- challenges ----------
   ok('a challenge can only include friends', (await server('fs_challenge_create', [A, 'workouts', [C]])).error === 'not_friends');

@@ -10,11 +10,11 @@ import { classifyInvoke, errorText, statsPayload, weekNumbers, challengeValue, t
 export class FriendsError extends Error { constructor(public kind: string) { super(errorText(kind)); } }
 
 export type PublicProfile = { id: string; username: string; avatar: string; border: number; level: number | null; rank: string | null; inviteCode?: string } & Privacy;
-export type Friend = PublicProfile & { stats: { xp: number | null; workouts: number | null; records: SharedRecord[] | null } | null };
+export type Friend = PublicProfile & { stats: { xp: number | null; workouts: number | null; records: SharedRecord[] | null; weekXp: number | null; thisWeek: boolean } | null };
 export type Request = { id: string; user: PublicProfile | null; userId: string; createdAt: string };
 export type Standing = { userId: string; username: string; avatar: string; value: number; you: boolean };
 export type Challenge = { id: string; kind: ChallengeKind; weekStart: string; active: boolean; total: number; entries: Standing[] };
-export type FriendsState = { me: PublicProfile | null; friends: Friend[]; incoming: Request[]; outgoing: Request[]; blocked: string[]; challenges: Challenge[]; loadedAt: number };
+export type FriendsState = { myWeekXp?: number | null; me: PublicProfile | null; friends: Friend[]; incoming: Request[]; outgoing: Request[]; blocked: string[]; challenges: Challenge[]; loadedAt: number };
 
 const TIMEOUT = 12000;
 const withTimeout = <T,>(p: Promise<T>, ms = TIMEOUT): Promise<T> =>
@@ -52,20 +52,22 @@ export async function loadState(myId: string): Promise<FriendsState> {
     q<any[]>(sb.from('public_profiles').select('*')),
     q<any[]>(sb.from('friendships').select('id, requester, addressee, status, created_at')),
     q<any[]>(sb.from('blocks').select('blocked')),
-    q<any[]>(sb.from('weekly_stats').select('user_id, week_start, xp, workouts, records').order('week_start', { ascending: false })),
+    q<any[]>(sb.from('weekly_stats').select('user_id, week_start, xp, workouts, records, week_xp').order('week_start', { ascending: false })),
     q<any[]>(sb.from('challenges').select('id, kind, week_start').order('created_at', { ascending: false }).limit(10)),
   ]);
   const byId = new Map(profiles.map((p) => [p.id, mapProfile(p)]));
   const latest = new Map<string, any>(); for (const s of stats) if (!latest.has(s.user_id)) latest.set(s.user_id, s);
   const other = (l: any) => (l.requester === myId ? l.addressee : l.requester);
+  const currentWeek = (() => { const d = new Date(); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day); return d.toISOString().slice(0, 10); })();   // server weeks are UTC
   const friends: Friend[] = links.filter((l) => l.status === 'accepted').map((l) => byId.get(other(l))).filter(Boolean).map((p) => {
     const s = latest.get(p!.id);
-    return { ...p!, stats: s ? { xp: s.xp, workouts: s.workouts, records: s.records } : null };
+    return { ...p!, stats: s ? { xp: s.xp, workouts: s.workouts, records: s.records, weekXp: s.week_xp ?? null, thisWeek: s.week_start === currentWeek } : null };
   }).sort((a, b) => a.username.localeCompare(b.username));
   const req = (l: any): Request => ({ id: l.id, userId: other(l), user: byId.get(other(l)) ?? null, createdAt: l.created_at });
   const standings = await Promise.all(challenges.map((c) => call<any>('standings', { challengeId: c.id }).catch(() => null)));
   return {
     me: byId.get(myId) ?? null,
+    myWeekXp: latest.get(myId)?.week_start === currentWeek ? latest.get(myId)?.week_xp ?? null : null,
     friends,
     incoming: links.filter((l) => l.status === 'pending' && l.addressee === myId).map(req),
     outgoing: links.filter((l) => l.status === 'pending' && l.requester === myId).map(req),

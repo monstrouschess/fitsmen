@@ -34,7 +34,8 @@ export const ACTIONS: Record<string, Action> = {
   report: { fn: 'fs_report', args: (b) => ({ p_other: need(id(b.userId)), p_category: need(str(b.category, 30)), p_details: str(b.details ?? '', 500) ?? (() => { throw BAD; })() }) },
   publishStats: { fn: 'fs_publish_stats', args: (b) => {
     const records = b.records === null || b.records === undefined ? null : Array.isArray(b.records) && b.records.length <= 20 ? b.records : (() => { throw BAD; })();
-    return { p_level: need(int(b.level, 1, 1000)), p_rank: need(str(b.rank, 40)), p_xp: need(int(b.xp, 0, 10_000_000)), p_workouts: need(int(b.workouts, 0, 21)), p_records: records };
+    const weekXp = b.weekXp === undefined || b.weekXp === null ? null : need(int(b.weekXp, 0, 100_000));
+    return { p_level: need(int(b.level, 1, 1000)), p_rank: need(str(b.rank, 40)), p_xp: need(int(b.xp, 0, 10_000_000)), p_workouts: need(int(b.workouts, 0, 21)), p_records: records, p_week_xp: weekXp };
   } },
   createChallenge: { fn: 'fs_challenge_create', args: (b) => {
     if (!Array.isArray(b.friendIds) || b.friendIds.length < 1 || b.friendIds.length > 9) throw BAD;

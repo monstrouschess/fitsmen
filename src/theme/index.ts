@@ -28,6 +28,16 @@ export const colors = {
   danger: '#B42318',
 };
 
+/** Dark "game" cards (rank, leaderboard, challenges) that sit on the light canvas. Text shades reach 7:1 on gameBg. */
+export const game = {
+  bg: '#0E0E14',
+  surface: '#17171F',
+  line: 'rgba(255,255,255,0.08)',
+  text: '#FFFFFF',
+  dim: '#A2A3AD',
+  track: 'rgba(255,255,255,0.10)',
+};
+
 export const radius = { xs: 8, sm: 12, md: 16, lg: 22, pill: 999 };
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 };
 

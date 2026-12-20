@@ -50,7 +50,7 @@ const req = (body: unknown, token = 'tok-a', method = 'POST') => new Request('ht
   ok('singular and plural are right', /1 workout\b/.test(challengeLine('workouts', 1, 1, true, 1)) && /7 workouts/.test(challengeLine('workouts', 7, 0, true, 3)));
   ok('the banned-word check really catches shaming copy', BANNED_SOCIAL.test('You are in last place') && BANNED_SOCIAL.test("Don't be lazy") && BANNED_SOCIAL.test('keep your streak'));
   const screen = (() => { try { return readFileSync('src/screens/Friends.tsx', 'utf8'); } catch { return ''; } })();
-  ok('Friends screens contain no shaming or ranking copy (static check)', screen.length > 0 && !BANNED_SOCIAL.test(screen.replace(/BANNED_SOCIAL/g, '')) && !/\b(1st|2nd|3rd|first place|leaderboard)\b/i.test(screen));
+  ok('Friends screens: no shaming copy; the leaderboard is opt-in and never says last (static check)', screen.length > 0 && !BANNED_SOCIAL.test(screen.replace(/BANNED_SOCIAL/g, '')) && /Join the leaderboard/.test(screen) && /Only friends who chose to share appear/.test(screen) && !/\blast\b/i.test(screen.replace(/lastDone|loadedAt|last good/g, '')));
 
   const apiSrc = readFileSync('src/lib/friendsApi.ts', 'utf8');
   ok('Friends data cached on the phone is removed by "Delete my data" (keys use the fitsmen: prefix)', apiSrc.includes("`fitsmen:friends:${uid}`") && /BLOCKED_NAMES = 'fitsmen:/.test(screen));

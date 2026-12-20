@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, Pill, Chip, Field, PrimaryButton, Button, Group, Row, Avatar, AVATARS, SubHeader, Heading, Notice } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
@@ -16,7 +17,6 @@ import ProgrammeBuilder from './ProgrammeBuilder';
 import { isUserOwned, userApproval } from '../lib/programmeGuard';
 import type { Programme } from '../store';
 import app from '../../app.json';
-import FriendsHub from './Friends';
 import NutritionHub from './Nutrition';
 
 const borders = [
@@ -41,7 +41,7 @@ export default function ProfileScreen() {
   const [note, setNote] = useState('');
   const [tool, setTool] = useState<Tool | null>(null);
   const [name, setName] = useState(data.username);
-  const [friendsOpen, setFriendsOpen] = useState(false);
+  const nav = useNavigation<any>();
   const [foodOpen, setFoodOpen] = useState(false);
   const tryActivate = (p: Programme, confirmed = false) => { const r = activateProgramme(p, userApproval(confirmed)); if (r.ok) { setPending(null); setSub('main'); scheduleFromData(r.data, false); } else if (r.error === 'confirm_replace_required') setPending(p); else setNote('That plan could not be activated.'); };
   const lv = levelInfo(xpTotal(data)).level;
@@ -143,13 +143,14 @@ export default function ProfileScreen() {
 
         <Heading title="Coach" style={s.h} />
         <Group>
+          <Row icon="chatbubbles-outline" title="Open the AI coach" onPress={() => nav.navigate('Coach')} />
           <Row icon="sparkles-outline" title="Coach personality" subtitle={coaches[data.coach]?.name} onPress={() => go('coach')} />
           <Row icon="volume-high-outline" title="Coach voice" subtitle={data.voice?.enabled ? 'On' : 'Off'} onPress={() => go('voice')} />
         </Group>
 
         <Heading title="Social" style={s.h} />
         <Group>
-          <Row icon="people-outline" title="Friends" subtitle={session ? 'Friends, requests, challenges and privacy' : 'Needs an account'} onPress={() => setFriendsOpen(true)} />
+          <Row icon="people-outline" title="Friends" subtitle={session ? 'Friends, requests, challenges and privacy' : 'Needs an account'} onPress={() => nav.navigate('Friends')} />
         </Group>
 
         <Heading title="Wellbeing and records" style={s.h} />
@@ -183,7 +184,6 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
-      <FriendsHub visible={friendsOpen} onClose={() => setFriendsOpen(false)} />
       <NutritionHub visible={foodOpen} onClose={() => setFoodOpen(false)} />
     </SafeAreaView></Screen>
   );

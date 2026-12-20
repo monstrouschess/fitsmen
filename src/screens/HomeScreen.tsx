@@ -3,7 +3,7 @@ import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { Screen, Pill, PrimaryButton, Button, Heading, Chip, Group, Row, Meter, Avatar, Empty } from '../components/ui';
+import { Screen, Pill, PrimaryButton, Button, Heading, Chip, Group, Row, Meter, Avatar, Empty, RankCard } from '../components/ui';
 import { colors, font, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { levelInfo, rankFor, xpTotal, dateStr, weekActivity, weekStart } from '../lib/progress';
@@ -13,7 +13,7 @@ import { DAYS } from '../lib/plan';
 import HabitsHub, { Check, type HubTab } from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
 import { latestRecords, fmtValue } from '../lib/records';
-import FriendsHub, { ChallengeCard } from './Friends';
+import { ChallengeCard } from './Friends';
 import NutritionHub from './Nutrition';
 import { readCache, type Challenge } from '../lib/friendsApi';
 import { useInvite } from '../lib/inviteLink';
@@ -35,14 +35,13 @@ function nextReminder(reminders: (string | null)[]): string | null {
 
 export default function HomeScreen() {
   const { data, today, todayPlan, dailyAction, session } = useStore();
-  const [friendsOpen, setFriendsOpen] = useState(false);
   const [foodOpen, setFoodOpen] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
-  const [invite, clearInvite] = useInvite();
-  useEffect(() => { if (invite) setFriendsOpen(true); }, [invite]);
+  const [invite] = useInvite();
+  useEffect(() => { if (invite) nav.navigate('Friends'); }, [invite]);
   const uid = session?.user.id;
   // Active challenge from the last Friends load (cached on the phone), so Home never waits on the network.
-  useFocusEffect(useCallback(() => { if (!uid) { setChallenge(null); return; } readCache(uid).then((c) => setChallenge(c?.challenges.find((x) => x.active) ?? null)); }, [uid, friendsOpen]));
+  useFocusEffect(useCallback(() => { if (!uid) { setChallenge(null); return; } readCache(uid).then((c) => setChallenge(c?.challenges.find((x) => x.active) ?? null)); }, [uid]));
   const day = useToday(); const [tool, setTool] = useState<Tool | null>(null); const [hub, setHub] = useState<HubTab | null>(null); const [note, setNote] = useState('');
   const daily = data.daily ?? emptyDaily; const dp = dayProgress(daily, day, new Date().getHours());
   const anyHabits = daily.habits.some((h) => !h.deletedAt) || daily.routines.some((r) => !r.deletedAt);
@@ -76,14 +75,7 @@ export default function HomeScreen() {
             </Pressable>
           </View>
 
-          <Pressable onPress={() => nav.navigate('Progress')} accessibilityRole="button" accessibilityLabel={`Level ${lv.level}, ${rankFor(lv.level)}. ${lv.into} of ${lv.needed} XP. Open progress`} style={s.level}>
-            <View style={s.levelRow}>
-              <Text style={s.levelNum}>Level {lv.level}</Text>
-              <Text style={[type.label, { color: colors.purpleBright, flex: 1, marginLeft: 10 }]}>{rankFor(lv.level)}</Text>
-              <Text style={type.small}>{lv.into} / {lv.needed} XP</Text>
-            </View>
-            <Meter value={lv.pct} height={4} style={{ marginTop: 10 }} />
-          </Pressable>
+          <View style={{ marginTop: space.lg }}><RankCard xp={xpTotal(data)} onPress={() => nav.navigate('Progress')} /></View>
 
           {/* Today: the one thing this screen is about */}
           <View style={s.today}>
@@ -110,7 +102,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={s.tools}>
-            {([['sparkles', 'Coach', () => nav.navigate('Coach')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => setFoodOpen(true)], ['leaf-outline', 'Breathe', () => setTool('breathing')], ['people-outline', 'Friends', () => setFriendsOpen(true)]] as const).map(([icon, label, go]) => (
+            {([['sparkles', 'Coach', () => nav.navigate('Coach')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => setFoodOpen(true)], ['leaf-outline', 'Breathe', () => setTool('breathing')], ['people-outline', 'Friends', () => nav.navigate('Friends')]] as const).map(([icon, label, go]) => (
               <Pressable key={label} onPress={go} style={({ pressed }) => [s.tool, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button" accessibilityLabel={label === 'Coach' ? 'Ask your AI coach' : label}>
                 <Ionicons name={icon as any} size={20} color={colors.purpleBright} />
                 <Text style={[type.small, { color: colors.text, marginTop: 6 }]}>{label}</Text>
@@ -169,8 +161,8 @@ export default function HomeScreen() {
           </Group>
 
           {challenge && <>
-            <Heading title="Challenge" style={{ marginTop: space.xl }} action="Friends" onAction={() => setFriendsOpen(true)} />
-            <Pressable onPress={() => setFriendsOpen(true)} accessibilityRole="button" accessibilityLabel="Open the challenge in Friends"><ChallengeCard c={challenge} compact /></Pressable>
+            <Heading title="Challenge" style={{ marginTop: space.xl }} action="Friends" onAction={() => nav.navigate('Friends')} />
+            <Pressable onPress={() => nav.navigate('Friends')} accessibilityRole="button" accessibilityLabel="Open the challenge in Friends"><ChallengeCard c={challenge} compact /></Pressable>
           </>}
 
           <Heading title="Recent activity" style={{ marginTop: space.xl }} />
@@ -186,7 +178,6 @@ export default function HomeScreen() {
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
       <HabitsHub visible={hub !== null} initialTab={hub ?? 'today'} onClose={() => setHub(null)} />
       <NutritionHub visible={foodOpen} onClose={() => setFoodOpen(false)} />
-      <FriendsHub visible={friendsOpen} invite={invite} onClose={() => { setFriendsOpen(false); clearInvite(); }} />
     </Screen>
   );
 }

@@ -90,6 +90,14 @@ export function challengeValue(kind: ChallengeKind, n: ReturnType<typeof weekNum
   return Math.max(0, Math.min(CAPS[kind], Math.round(v)));
 }
 
+/** XP earned this week (workouts + habits + routines), Monday-first. Used for the weekly leaderboard. */
+export function weekXp(data: Pick<Data, 'workouts' | 'daily'>, now: number): number {
+  const days = new Set(weekDates(now));
+  const w = data.workouts.filter((x) => days.has(x.date)).reduce((a, x) => a + (x.xp || 0), 0);
+  const h = Object.values(data.daily?.xp ?? {}).filter((e: any) => days.has(e.date)).reduce((a: number, e: any) => a + (e.xp || 0), 0);
+  return Math.max(0, Math.min(100000, Math.round(w + h)));
+}
+
 /** Best recorded set per exercise, from saved workouts only (nothing invented). */
 export function shareableRecords(data: Pick<Data, 'workouts'>, max = 10): SharedRecord[] {
   return exerciseRecords(data.workouts).sort((a, b) => b.lastDone.localeCompare(a.lastDone)).slice(0, max).map((r) => ({ name: r.name.slice(0, 40), value: r.best.value, unit: r.unit }));
@@ -97,7 +105,7 @@ export function shareableRecords(data: Pick<Data, 'workouts'>, max = 10): Shared
 /** What publishStats sends. The server stores only the parts the user chose to share. */
 export function statsPayload(data: Data, now: number) {
   const xp = xpTotal(data); const level = levelInfo(xp).level;
-  return { level, rank: rankFor(level), xp, workouts: Math.min(21, weekNumbers(data, now).workouts), records: shareableRecords(data) };
+  return { level, rank: rankFor(level), xp, workouts: Math.min(21, weekNumbers(data, now).workouts), records: shareableRecords(data), weekXp: Math.min(xp, weekXp(data, now)) };
 }
 
 /* ---------- wording: cooperative, never ranking or shaming ---------- */
