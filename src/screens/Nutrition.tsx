@@ -191,12 +191,27 @@ function PlateCard({ onPlate }: { onPlate: (s: 'camera' | 'library') => void }) 
         <View style={s.plateIcon}><Ionicons name="camera" size={20} color="#FFFFFF" /></View>
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: font.display, fontSize: 18, color: game.text, letterSpacing: -0.3 }}>Scan my plate</Text>
-          <Text style={{ fontFamily: font.regular, fontSize: 13.5, color: game.dim, marginTop: 2 }}>Take a photo: the AI coach says what is on it, how it is balanced, and gives recipe ideas.</Text>
+          <Text style={{ fontFamily: font.regular, fontSize: 13.5, color: game.dim, marginTop: 2 }}>Take a photo: the AI coach says if it is healthy, what is on it, and gives recipe ideas.</Text>
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
         <Pressable onPress={() => onPlate('camera')} style={[s.plateBtn, { backgroundColor: '#FFFFFF' }]} accessibilityRole="button"><Ionicons name="camera-outline" size={16} color={colors.ink} /><Text style={{ fontFamily: font.semibold, color: colors.ink }}>Take photo</Text></Pressable>
         <Pressable onPress={() => onPlate('library')} style={[s.plateBtn, { backgroundColor: 'rgba(255,255,255,0.1)' }]} accessibilityRole="button"><Ionicons name="images-outline" size={16} color="#FFFFFF" /><Text style={{ fontFamily: font.semibold, color: '#FFFFFF' }}>Choose photo</Text></Pressable>
+      </View>
+    </View>
+  );
+}
+/** Green for healthy, red for less healthy. It rates the meal, never the person, and ideas only ever add food. */
+function VerdictBanner({ verdict, why }: { verdict: 'healthy' | 'less_healthy'; why: string | null }) {
+  const good = verdict === 'healthy';
+  const c = good ? colors.success : colors.danger;
+  return (
+    <View style={[s.verdict, { backgroundColor: good ? '#E8F5EE' : '#FDECEA', borderColor: c }]} accessibilityRole="summary" accessibilityLabel={(good ? 'Healthy. ' : 'Less healthy. ') + (why ?? '')}>
+      <View style={[s.verdictDot, { backgroundColor: c }]}><Ionicons name={good ? 'checkmark' : 'alert'} size={20} color="#FFFFFF" /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: font.display, fontSize: 20, color: c, letterSpacing: -0.3 }}>{good ? 'Healthy' : 'Less healthy'}</Text>
+        {why && <Text style={[type.body, { color: colors.text, marginTop: 2 }]}>{why}</Text>}
+        {!good && <Text style={[type.small, { marginTop: 4 }]}>Fine to enjoy. See the ideas below to balance it out.</Text>}
       </View>
     </View>
   );
@@ -230,6 +245,7 @@ function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camera' | 'l
       {stage === 'error' && <View style={{ marginTop: space.md }}><Notice text={err}><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button label="Take photo" size="sm" onPress={() => go('camera')} /><Button label="Choose photo" size="sm" variant="ghost" onPress={() => go('library')} /></View></Notice></View>}
       {stage === 'done' && plate && (<View>
         {plate.foods.length === 0 ? <View style={{ marginTop: space.md }}><Notice text="The coach could not see food in this photo. Try again with the plate in good light, filling most of the picture." tone="accent" /></View> : (<>
+          {plate.verdict && <VerdictBanner verdict={plate.verdict} why={plate.why} />}
           <Heading title="What is on it" style={{ marginTop: space.lg }} />
           <Group>{plate.foods.map((f, i) => <Row key={i} title={f.name} value={f.portion ?? undefined} />)}</Group>
           <Heading title="Balance" style={{ marginTop: space.lg }} />
@@ -242,7 +258,7 @@ function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camera' | 'l
           {plate.ideas.length > 0 && <><Heading title="Ideas to round it out" style={{ marginTop: space.md }} /><Group>{plate.ideas.map((n) => <Row key={n} icon="add-circle-outline" title={n} />)}</Group></>}
         </>)}
         {plate.recipes.length > 0 && <><Heading title="Recipe ideas" style={{ marginTop: space.lg }} /><Group>{plate.recipes.map((r) => <Row key={r.title} icon="restaurant-outline" title={r.title} subtitle={r.minutes ? `${r.minutes} min` : undefined} onPress={() => onRecipe(r)} />)}</Group></>}
-        <Text style={[type.small, { marginTop: space.md }]}>{plate.confidence === 'low' ? 'The coach was not very sure about this photo, so treat this as a rough guess. ' : ''}This is an AI description of a photo. It can be wrong and it is not dietary advice. There is no right or wrong plate.</Text>
+        <Text style={[type.small, { marginTop: space.md }]}>{plate.confidence === 'low' ? 'The coach was not very sure about this photo, so treat this as a rough guess. ' : ''}This is an AI guess from a photo. It can be wrong and it is not dietary advice. Every food can fit into a balanced week.</Text>
         <View style={{ marginTop: space.lg, gap: 8 }}>
           {plate.foods.length > 0 && <PrimaryButton label="Save as a meal note" icon="bookmark-outline" onPress={() => onSave(plate.foods.map((f) => ({ name: f.name, ...(f.portion ? { amount: f.portion.slice(0, 30) } : {}) })))} />}
           <Button label="Scan another plate" icon="camera-outline" onPress={() => go('camera')} />
@@ -372,6 +388,8 @@ const s = StyleSheet.create({
   tCell: { flex: 1, textAlign: 'right' },
   tVal: { flex: 1, textAlign: 'right', fontFamily: font.semibold, fontSize: 15, color: colors.text, fontVariant: ['tabular-nums'] },
   missing: { fontFamily: font.regular, color: colors.textFaint, fontSize: 13 },
+  verdict: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderRadius: radius.lg, padding: space.md, marginTop: space.md },
+  verdictDot: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   plateCard: { backgroundColor: game.bg, borderRadius: radius.lg, padding: space.md, marginBottom: space.lg, overflow: 'hidden' },
   plateIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   plateBtn: { flex: 1, height: 44, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },

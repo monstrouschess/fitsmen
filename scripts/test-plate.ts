@@ -1,7 +1,7 @@
 // Plate photos and recipe ideas on the server: image checks, provider request format, and output validation
-// (no verdicts, no calorie numbers, no good/bad labels, halal filter). The AI provider is mocked: no network.
+// (healthy / less healthy verdict, no calorie numbers, no good/bad labels in free text, halal filter). The AI provider is mocked: no network.
 import { handle } from '../supabase/functions/coach/handler';
-import { parsePlate, parseRecipes, checkImage, FOOD_RULES } from '../supabase/functions/coach/food';
+import { parsePlate, parseRecipes, checkImage, FOOD_RULES, PLATE_FORMAT } from '../supabase/functions/coach/food';
 import { RECIPES } from '../src/data/recipes';
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}`); };
@@ -12,7 +12,7 @@ const env = { COACH_API_KEY: 'k' };
 let sent: any = null;
 const provider = (reply: unknown) => (async (_url: any, init: any) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ content: [{ type: 'text', text: typeof reply === 'string' ? reply : JSON.stringify(reply) }] }), { status: 200 }); }) as typeof fetch;
 
-const good = { foods: [{ name: 'Rice', portion: 'a fist' }, { name: 'Grilled chicken', portion: 'a palm' }, { name: 'Junk sauce', portion: '' }],
+const good = { verdict: 'less_healthy', why: 'Mostly rice, with no veg on the plate.', foods: [{ name: 'Rice', portion: 'a fist' }, { name: 'Grilled chicken', portion: 'a palm' }, { name: 'Junk sauce', portion: '' }],
   groups: { protein: 'some', carbs: 'plenty', veg_fruit: 'none', fats: 'a little' },
   notes: ['Mostly rice and chicken.', 'About 650 calories, a bit unhealthy.'], ideas: ['Some veg on the side would add colour.', 'You should skip the sauce.'],
   recipes: [{ title: 'Chicken veg rice bowl', minutes: 20, ingredients: ['Rice', 'Chicken'], steps: ['Cook rice.', 'Cook chicken.'] }, { title: 'Bacon fried rice', minutes: 15, ingredients: ['Rice', 'Bacon'], steps: ['Fry.'] }], confidence: 'high' };
@@ -40,6 +40,12 @@ const good = { foods: [{ name: 'Rice', portion: 'a fist' }, { name: 'Grilled chi
   ok('OpenAI-compatible providers get the photo as an image_url data URL', sent.messages[1].content[0].type === 'image_url' && sent.messages[1].content[0].image_url.url.startsWith('data:image/png;base64,'));
   ok('the food rules forbid verdicts, calorie numbers and good/bad labels, and cover halal', /No calorie or kcal numbers/.test(FOOD_RULES) && /Never call foods good, bad, healthy/.test(FOOD_RULES) && /halal/.test(FOOD_RULES));
   ok('built-in recipes are halal-friendly (no pork, no alcohol) and complete', RECIPES.length >= 6 && RECIPES.every((x) => x.ingredients.length && x.steps.length && !/\b(pork|bacon|ham|lard|wine|beer|rum)\b/i.test(JSON.stringify(x))));
+  ok('the plate verdict (healthy / less healthy) and its reason reach the app', j.plate.verdict === 'less_healthy' && j.plate.why === 'Mostly rice, with no veg on the plate.');
+  const P = (o: object) => parsePlate(JSON.stringify({ foods: [{ name: 'Rice' }], ...o }), false)!;
+  ok('an invalid verdict is never passed on; it is worked out from the food groups instead', P({ verdict: 'terrible', groups: { protein: 'some', veg_fruit: 'some' } }).verdict === 'healthy' && P({ groups: { protein: 'plenty', veg_fruit: 'none' } }).verdict === 'less_healthy' && P({ groups: { protein: 'none', veg_fruit: 'some' } }).verdict === 'less_healthy');
+  ok('no verdict when the groups are unknown or there is no food', P({ groups: {} }).verdict === null && parsePlate(JSON.stringify({ foods: [], verdict: 'healthy' }), false)!.verdict === null);
+  ok('a reason with calorie talk or "skip" is dropped, the verdict stays', P({ verdict: 'less_healthy', why: 'About 900 calories, skip it.' }).why === null && P({ verdict: 'less_healthy', why: 'x' }).verdict === 'less_healthy');
+  ok('the rules keep the verdict about the meal, never the person, and never a reason to skip a meal', /never the person/.test(FOOD_RULES) && /never a reason to skip a meal/.test(FOOD_RULES) && /"verdict":"healthy\|less_healthy"/.test(PLATE_FORMAT));
   ok('parseRecipes ignores garbage', parseRecipes('nothing', false) === null && parseRecipes(JSON.stringify({ recipes: 'x' }), false)!.length === 0);
   console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');
 })();

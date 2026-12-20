@@ -4,7 +4,8 @@ import { supabase } from './supabase';
 
 export type Level = 'none' | 'a little' | 'some' | 'plenty' | null;
 export type Recipe = { title: string; minutes: number | null; ingredients: string[]; steps: string[] };
-export type Plate = { foods: { name: string; portion: string | null }[]; groups: { protein: Level; carbs: Level; vegFruit: Level; fats: Level }; notes: string[]; ideas: string[]; recipes: Recipe[]; confidence: 'low' | 'medium' | 'high' };
+export type Verdict = 'healthy' | 'less_healthy' | null;
+export type Plate = { verdict: Verdict; why: string | null; foods: { name: string; portion: string | null }[]; groups: { protein: Level; carbs: Level; vegFruit: Level; fats: Level }; notes: string[]; ideas: string[]; recipes: Recipe[]; confidence: 'low' | 'medium' | 'high' };
 export class PlateError extends Error { constructor(public kind: 'not_configured' | 'signed_out' | 'offline' | 'busy' | 'bad_photo' | 'server', message: string) { super(message); } }
 
 const TIMEOUT = 40000;

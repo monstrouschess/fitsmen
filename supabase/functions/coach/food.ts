@@ -1,11 +1,14 @@
-// Plate photos and recipe ideas through the same server-side AI key as the coach. Education, never verdicts:
-// the AI describes what it sees, groups foods roughly, suggests additions and recipes. It never says whether to eat,
-// gives no calorie numbers, no "good/bad" labels and no weight comments. Output is validated here before it reaches the app.
+// Plate photos and recipe ideas through the same server-side AI key as the coach. The AI describes what it sees, groups
+// foods roughly, rates the plate healthy or less healthy (one structured field, shown green or red), suggests additions
+// and recipes. It never says whether to eat, gives no calorie numbers and no weight comments, and free text carries no
+// good/bad labels. Output is validated here before it reaches the app.
 export const FOOD_RULES = `You help people in FITSMEN, a free fitness app used by teenagers and adults, understand their food in a neutral, educational way.
 Strict rules:
 - Never say whether someone should or should not eat something. Never tell anyone to skip, avoid, limit or reduce food.
 - No calorie or kcal numbers, no macro gram counts, no portion targets, no weight or body comments.
-- Never call foods good, bad, healthy, unhealthy, clean, junk, cheat, guilty or sinful. Describe them plainly.
+- Never call foods good, bad, healthy, unhealthy, clean, junk, cheat, guilty or sinful in notes, ideas or recipes. Describe them plainly.
+- The only rating is the "verdict" field: "healthy" when the plate is fairly balanced (a protein source, some veg or fruit, and not mostly fried food, sweets or sugary drinks), otherwise "less_healthy". It rates the meal, never the person, and is never a reason to skip a meal.
+- "why" is one short, kind sentence about the food that explains the verdict, with no numbers.
 - Ideas are gentle additions that round out a meal (for example "some fruit on the side"), never removals.
 - If the photo does not show food, say so and return no foods.
 - If halal is requested, recipes must use no pork, no pork products and no alcohol, and use halal meat if meat is used.
@@ -13,7 +16,8 @@ Strict rules:
 - Reply with ONE JSON object only, no other text.`;
 
 export const PLATE_FORMAT = `JSON shape:
-{"foods":[{"name":"short name","portion":"plain words like 'a handful' or 'one bowl'"}],
+{"verdict":"healthy|less_healthy","why":"one short sentence",
+ "foods":[{"name":"short name","portion":"plain words like 'a handful' or 'one bowl'"}],
  "groups":{"protein":"none|a little|some|plenty","carbs":"none|a little|some|plenty","veg_fruit":"none|a little|some|plenty","fats":"none|a little|some|plenty"},
  "notes":["one or two neutral observations about what is on the plate"],
  "ideas":["one or two easy additions that could round it out"],
@@ -44,11 +48,22 @@ export function parsePlate(text: string, halal: boolean) {
   const foods = Array.isArray(j.foods) ? j.foods.map((f: any) => ({ name: s(f?.name, 60), portion: s(f?.portion, 40) })).filter((f: any) => f.name && !BANNED.test(f.name)).slice(0, 12) : [];
   const g = j.groups ?? {};
   const lvl = (v: unknown) => (typeof v === 'string' && LEVELS.includes(v) ? v : null);
+  const groups = { protein: lvl(g.protein), carbs: lvl(g.carbs), vegFruit: lvl(g.veg_fruit), fats: lvl(g.fats) };
   return {
-    foods, groups: { protein: lvl(g.protein), carbs: lvl(g.carbs), vegFruit: lvl(g.veg_fruit), fats: lvl(g.fats) },
+    foods, groups, ...verdictOf(j, groups, foods.length),
     notes: list(j.notes, 2, 200), ideas: list(j.ideas, 2, 160), recipes: cleanRecipes(j.recipes, halal),
     confidence: ['low', 'medium', 'high'].includes(j.confidence) ? j.confidence : 'low',
   };
+}
+/** The AI's verdict if it gave a valid one; otherwise worked out from the food groups; null when there is nothing to rate. */
+function verdictOf(j: any, gr: { protein: string | null; vegFruit: string | null }, nFoods: number): { verdict: 'healthy' | 'less_healthy' | null; why: string | null } {
+  if (!nFoods) return { verdict: null, why: null };
+  const why = s(j.why, 160);
+  const safeWhy = why && !BANNED.test(why) ? why : null;
+  if (j.verdict === 'healthy' || j.verdict === 'less_healthy') return { verdict: j.verdict, why: safeWhy };
+  if (!gr.protein || !gr.vegFruit) return { verdict: null, why: null };
+  const ok = gr.protein !== 'none' && gr.vegFruit !== 'none';
+  return { verdict: ok ? 'healthy' : 'less_healthy', why: ok ? 'It has a protein source and some veg or fruit.' : gr.vegFruit === 'none' ? 'There is no veg or fruit on this plate.' : 'There is no clear protein source on this plate.' };
 }
 export function parseRecipes(text: string, halal: boolean) { const j = json(text); return j ? cleanRecipes(j.recipes, halal) : null; }
 
