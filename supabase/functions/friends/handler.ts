@@ -43,6 +43,10 @@ export const ACTIONS: Record<string, Action> = {
   } },
   leaveChallenge: { fn: 'fs_challenge_leave', args: (b) => ({ p_challenge: need(id(b.challengeId)) }) },
   challengeProgress: { fn: 'fs_challenge_progress', args: (b) => ({ p_challenge: need(id(b.challengeId)), p_value: need(int(b.value, 0, 400)) }) },
+  setRecord: { fn: 'fs_set_record', args: (b) => {
+    if (!['pushup', 'squat', 'situp'].includes(b.exercise) || !['camera', 'manual'].includes(b.source)) throw BAD;
+    return { p_exercise: b.exercise, p_value: need(int(b.value, 1, 500)), p_source: b.source };
+  } },
   standings: { fn: 'fs_challenge_standings', args: (b) => ({ p_challenge: need(id(b.challengeId)) }) },
 };
 

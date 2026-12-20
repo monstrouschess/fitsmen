@@ -1,5 +1,13 @@
 import { exercises as lib, Exercise } from '../data/exercises';
 import type { Data, Programme, DayPlan, Item } from '../store';
+import { levelInfo, rankFor, rankNumber, xpTotal } from './progress';
+
+/** Your rank sets how hard a new plan is: more reps and longer holds as you climb, capped at +30%. Rest days never change. */
+export function rankIntensity(d: Pick<Data, 'workouts' | 'daily'>): { rank: number; name: string; pct: number } {
+  const level = levelInfo(xpTotal(d)).level; const rank = rankNumber(level);
+  return { rank, name: rankFor(level), pct: rank >= 15 ? 30 : rank >= 10 ? 20 : rank >= 5 ? 10 : 0 };
+}
+const boost = (n: number | undefined, pct: number) => (n === undefined ? undefined : Math.round(n * (1 + pct / 100)));
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const fmt = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -24,6 +32,7 @@ export function generate(d: Data): Programme {
   const pool = lib.filter((e) => !e.recovery && (!e.equip || d.equipment.includes(e.equip)));
   const n = Math.min(6, Math.max(3, Math.round(d.duration / 9)));
   const extra = d.experience === 'advanced' ? 1 : 0;
+  const pct = d.workouts ? rankIntensity(d).pct : 0;
   const groups = [['pushup', 'dbpress', 'pullup'], ['squat', 'lunge', 'bridge'], ['situp', 'plank', 'jacks']];
   const names = ['Upper body', 'Legs and glutes', 'Core and cardio'];
   let t = 0;
@@ -32,7 +41,7 @@ export function generate(d: Data): Programme {
     if (d.days === 7 && i === 6) return { title: 'Recovery and mobility', items: ['stretch', 'breathe'].map((id) => toItem(lib.find((e) => e.id === id)!)) };
     const g = t++ % 3;
     const picks = [...groups[g].map((id) => pool.find((e) => e.id === id)), ...pool].filter((e, k, a): e is Exercise => !!e && a.indexOf(e) === k).slice(0, n);
-    return { title: names[g], items: picks.map((e) => ({ ...toItem(e), sets: e.sets + extra })) };
+    return { title: names[g], items: picks.map((e) => { const it = toItem(e); return { ...it, sets: e.sets + extra, ...(it.reps !== undefined ? { reps: boost(it.reps, pct) } : {}), ...(it.seconds !== undefined ? { seconds: boost(it.seconds, pct) } : {}) }; }) };
   });
   return { source: 'rules', days };
 }

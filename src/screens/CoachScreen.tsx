@@ -92,7 +92,6 @@ export default function CoachScreen() {
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.header}>
-          {!showHistory && navigation.canGoBack() && <IconButton icon="chevron-back" label="Back" onPress={() => navigation.goBack()} />}
           {!showHistory && <CoachAvatar size={46} personality={data.coach} speaking={busy || speakingId !== null} />}
           <View style={{ flex: 1 }}>
             <Text style={type.display}>{showHistory ? 'History' : 'Coach'}</Text>

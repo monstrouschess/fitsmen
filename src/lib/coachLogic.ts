@@ -1,5 +1,5 @@
 import { exercises as lib } from '../data/exercises';
-import { DAYS, restDays } from './plan';
+import { DAYS, rankIntensity, restDays } from './plan';
 import { coachHistory } from './progress';
 import { addDays, dayProgress, daysText, emptyDaily, ymd } from './daily';
 import { isCustomId, itemName } from './programmeItems';
@@ -18,7 +18,8 @@ export function buildContext(d: Data) {
   return {
     profile: { callThemBy: d.name?.trim() || 'not given', age: d.age || 'not given', heightCm: d.heightCm || 'not given', weightKg: d.weightKg || 'not given', experience: d.experience, limitations: d.limitations.trim() || 'none entered',
       goals: [...d.goals, ...(d.customGoal.trim() ? [d.customGoal.trim()] : [])], trainingPlace: d.env, equipment: d.equipment.length ? d.equipment : ['no equipment'],
-      sessionMinutes: d.duration, exercisePreferences: d.preferences.trim() || 'none entered' },
+      sessionMinutes: d.duration, exercisePreferences: d.preferences.trim() || 'none entered',
+      rank: (() => { const r = rankIntensity(d); return { name: r.name, number: r.rank, of: 20, planIntensity: r.pct ? `about ${r.pct}% more reps and longer holds than a fresh start at this experience` : 'standard for this experience' }; })() },
     schedule: DAYS.map((n, i) => ({ day: n, type: rest.includes(i) ? 'rest' : 'workout', reminder: d.reminders[i] })),
     restDayIndexes: rest,
     programme: d.programme ? { source: d.programme.source, days: d.programme.days.map((p, i) => (p ? { day: DAYS[i], title: p.title, exercises: p.items.map((it) => ({ id: it.id, name: itemName(it), sets: it.sets, reps: it.reps, seconds: it.seconds })) } : null)) } : 'no approved programme yet',

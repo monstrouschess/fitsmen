@@ -30,19 +30,23 @@ export default function Tabs() {
       tabBarInactiveTintColor: colors.textFaint,
       tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 11, marginTop: 2 },
       tabBarStyle: focus ? { display: 'none' } : { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: 1, height: 70 + insets.bottom, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10), elevation: 0 },
-      tabBarIcon: ({ focused, color }) => (
-        <View style={{ width: 56, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+      tabBarIcon: ({ focused, color }) => route.name === 'Coach' ? (
+        // The coach is the centre of the app: a filled accent button in the middle of the bar.
+        <View style={{ width: 44, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.purple : colors.ink }}>
+          <Ionicons name="sparkles" size={18} color="#FFFFFF" />
+        </View>
+      ) : (
+        <View style={{ width: 44, height: 30, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name={(focused ? icons[route.name][0] : icons[route.name][1]) as any} size={22} color={color} />
         </View>
       ),
     })}>
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Train" component={TrainScreen} />
+      <Tab.Screen name="Coach" component={CoachScreen} />
       <Tab.Screen name="Friends" component={FriendsScreen} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
-      {/* Coach is opened from Home and Profile; it keeps a route but no tab button. */}
-      <Tab.Screen name="Coach" component={CoachScreen} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
     </Tab.Navigator>
   );
 }

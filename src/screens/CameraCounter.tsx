@@ -60,7 +60,9 @@ function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 
 }
 
 type Props = { exercise: ExId; name: string; set: number; sets: number; target: number; startReps: number; voice?: VoiceSettings; personality?: number;
-  onCount: (reps: number) => void; onFinish: () => void; onManual: () => void; onExit: () => void };
+  onCount: (reps: number) => void; onFinish: () => void; onManual: () => void; onExit: () => void;
+  /** Record attempt: no set target, a Save button as soon as one rep counts, and the best score to beat. */
+  record?: { toBeat: number | null } };
 
 export default function CameraCounter(p: Props) {
   const { hasPermission, requestPermission } = useCameraPermission();
@@ -97,7 +99,8 @@ export default function CameraCounter(p: Props) {
     const granted = await requestPermission(); attempts.current++;
     dispatch({ t: 'permission', granted, canAskAgain: attempts.current < 2 });
   };
-  const reached = view.reps >= p.target;
+  const rec = p.record;
+  const reached = rec ? rec.toBeat !== null && view.reps > rec.toBeat : view.reps >= p.target;
   const st = STATUS[view.status];
 
   return (
@@ -108,7 +111,7 @@ export default function CameraCounter(p: Props) {
           {(cam.state === 'explain' || cam.state === 'asking' || cam.state === 'denied') && (
             <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 40 }}>
               <Text style={type.display}>Camera counting</Text>
-              <Text style={[type.caption, { marginTop: 4 }]}>{p.name} · set {p.set} of {p.sets} · target {p.target}</Text>
+              <Text style={[type.caption, { marginTop: 4 }]}>{rec ? `${p.name} · record attempt` : `${p.name} · set ${p.set} of ${p.sets} · target ${p.target}`}</Text>
               <Card style={{ marginTop: space.lg }}><Text style={type.title}>Where to put your phone</Text><Text style={[type.body, { marginTop: 6 }]}>{PLACE[p.exercise]}</Text></Card>
               <Card style={{ marginTop: 10 }}><Text style={type.title}>Your privacy</Text>
                 <Text style={[type.caption, { marginTop: 6 }]}>FITSMEN needs the camera to see your body movement. The video is analysed on your phone and is never saved or uploaded. The camera turns off when you pause, leave this screen or switch apps.</Text></Card>
@@ -124,29 +127,29 @@ export default function CameraCounter(p: Props) {
 
           {(cam.state === 'active' || cam.state === 'paused') && (
             <View style={{ flex: 1, padding: space.md }}>
-              <View style={s.top}><Pill label={`Set ${p.set} of ${p.sets} · target ${p.target}`} />
+              <View style={s.top}><Pill label={rec ? (rec.toBeat ? `Record attempt · ${rec.toBeat} to beat` : 'Record attempt') : `Set ${p.set} of ${p.sets} · target ${p.target}`} />
                 <Pressable onPress={() => { dispatch({ t: 'exit' }); p.onExit(); }} style={s.round} accessibilityLabel="Exit camera"><Ionicons name="close" size={20} color={colors.text} /></Pressable></View>
               <View style={{ flex: 1 }} />
               {cam.state === 'paused' ? (
-                <Card><Text style={type.title}>Camera paused</Text><Text style={[type.caption, { marginVertical: 8 }]}>The camera is off. {view.reps} of {p.target} reps counted so far.{error ? ` ${error}` : ''}</Text>
+                <Card><Text style={type.title}>Camera paused</Text><Text style={[type.caption, { marginVertical: 8 }]}>The camera is off. {rec ? `${view.reps} reps` : `${view.reps} of ${p.target} reps`} counted so far.{error ? ` ${error}` : ''}</Text>
                   <PrimaryButton label="Resume camera" onPress={() => { setError(''); dispatch({ t: 'resume' }); }} />
                   <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button size="sm" label="Switch to manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} /></View></Card>
               ) : (
                 <View style={s.panel}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}><Text style={s.big}>{view.reps}</Text><Text style={type.caption}>/ {p.target}</Text></View><Pill label={st.label} tone={st.tone} />
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}><Text style={s.big}>{view.reps}</Text>{!rec && <Text style={type.caption}>/ {p.target}</Text>}</View><Pill label={st.label} tone={st.tone} />
                   </View>
                   <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
                   <View style={s.coachRow}>
                     <CoachAvatar size={48} personality={p.personality ?? 0} speaking={talking} cheer={reached} />
-                    <View style={s.bubble}><Text style={type.label} numberOfLines={2}>{cue || (reached ? 'Target reached. Great set.' : 'I will count with you. Go when you are ready.')}</Text></View>
+                    <View style={s.bubble}><Text style={type.label} numberOfLines={2}>{cue || (rec ? (reached ? 'New best. Keep your form clean.' : 'Good reps only. Stop when your form breaks.') : reached ? 'Target reached. Great set.' : 'I will count with you. Go when you are ready.')}</Text></View>
                   </View>
-                  {reached ? <View style={{ marginTop: 12 }}><PrimaryButton label="Finish set" onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
+                  {(rec ? view.reps > 0 : reached) ? <View style={{ marginTop: 12 }}><PrimaryButton label={rec ? `Save ${view.reps} as my record` : 'Finish set'} onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
                     <Button size="sm" label="Pause" onPress={() => dispatch({ t: 'pause' })} /><Button size="sm" label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
                     <Button size="sm" label={facing === 'front' ? 'Use back camera' : 'Use front camera'} onPress={() => setFacing(facing === 'front' ? 'back' : 'front')} />
                   </View>
-                  <Text style={[type.caption, { marginTop: 10 }]}>Stop if anything hurts. You don't have to hit the target.</Text>
+                  <Text style={[type.caption, { marginTop: 10 }]}>{rec ? 'Stop when your form breaks or anything hurts. A record is never worth an injury.' : "Stop if anything hurts. You don't have to hit the target."}</Text>
                 </View>
               )}
             </View>

@@ -5,7 +5,7 @@ import type { Data, Programme } from '../store';
 
 export const AI_PROGRAMME_ASK =
   'Build my first weekly training programme from my profile in APP DATA. Use only allowedExercises, fit my session length, equipment and experience, ' +
-  'and keep my limitations in mind. Keep rest days exactly where restDayIndexes says. Explain your thinking in two short sentences, then give the proposal block.';
+  'keep my limitations in mind, and match the intensity to my rank (profile.rank). Keep rest days exactly where restDayIndexes says. Explain your thinking in two short sentences, then give the proposal block.';
 
 type Ask = (p: { messages: { role: 'user' | 'assistant'; content: string }[]; context: unknown; personality: number }) =>
   Promise<{ reply: string; proposal: Omit<Proposal, 'status'> | null; proposalInvalid: boolean }>;

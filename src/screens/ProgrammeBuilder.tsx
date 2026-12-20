@@ -3,7 +3,7 @@ import { View, Text, Pressable } from 'react-native';
 import { Card, Pill, PrimaryButton, Chip, Button } from '../components/ui';
 import { colors, type } from '../theme';
 import { Data, Programme, DayPlan } from '../store';
-import { DAYS, generate, restDays, toItem } from '../lib/plan';
+import { DAYS, generate, rankIntensity, restDays, toItem } from '../lib/plan';
 import { exercises as lib } from '../data/exercises';
 import { itemName } from '../lib/programmeItems';
 import ImportPlan from './ImportPlan';
@@ -56,7 +56,8 @@ export default function ProgrammeBuilder({ data, onActivate, replacing = false }
       <Pressable onPress={() => { setAi(null); setDraft(generate(data)); setMode('draft'); }}><Card style={{ marginBottom: 10, borderColor: colors.purple }}>
         <Pill label="Instant · rule-based, not AI" tone="neutral" />
         <Text style={[type.title, { marginTop: 8 }]}>Quick draft from my answers</Text>
-        <Text style={type.caption}>Builds a week from your days, equipment, duration and experience. You review it before it goes live.</Text>
+        <Text style={type.caption}>Builds a week from your days, equipment, duration, experience and rank. You review it before it goes live.</Text>
+        {rankIntensity(data).pct > 0 && <Text style={[type.small, { marginTop: 6, color: colors.purple }]}>{rankIntensity(data).name} rank: {rankIntensity(data).pct}% more reps and longer holds.</Text>}
       </Card></Pressable>
       <Pressable onPress={() => setImporting(true)}><Card style={{ marginBottom: 10, borderColor: colors.purple }}>
         <Pill label="Your own plan" tone="neutral" />

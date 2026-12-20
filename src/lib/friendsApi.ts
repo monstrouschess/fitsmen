@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Data } from '../store';
-import { classifyInvoke, errorText, statsPayload, weekNumbers, challengeValue, type ChallengeKind, type Privacy, type SharedRecord } from './friendsLogic';
+import { classifyInvoke, errorText, statsPayload, weekNumbers, challengeValue, type ChallengeKind, type Privacy, type SharedRecord, type RecordRow } from './friendsLogic';
 
 export class FriendsError extends Error { constructor(public kind: string) { super(errorText(kind)); } }
 
@@ -14,7 +14,7 @@ export type Friend = PublicProfile & { stats: { xp: number | null; workouts: num
 export type Request = { id: string; user: PublicProfile | null; userId: string; createdAt: string };
 export type Standing = { userId: string; username: string; avatar: string; value: number; you: boolean };
 export type Challenge = { id: string; kind: ChallengeKind; weekStart: string; active: boolean; total: number; entries: Standing[] };
-export type FriendsState = { myWeekXp?: number | null; me: PublicProfile | null; friends: Friend[]; incoming: Request[]; outgoing: Request[]; blocked: string[]; challenges: Challenge[]; loadedAt: number };
+export type FriendsState = { myWeekXp?: number | null; me: PublicProfile | null; friends: Friend[]; incoming: Request[]; outgoing: Request[]; blocked: string[]; challenges: Challenge[]; records?: RecordRow[]; loadedAt: number };
 
 const TIMEOUT = 12000;
 const withTimeout = <T,>(p: Promise<T>, ms = TIMEOUT): Promise<T> =>
@@ -55,6 +55,8 @@ export async function loadState(myId: string): Promise<FriendsState> {
     q<any[]>(sb.from('weekly_stats').select('user_id, week_start, xp, workouts, records, week_xp').order('week_start', { ascending: false })),
     q<any[]>(sb.from('challenges').select('id, kind, week_start').order('created_at', { ascending: false }).limit(10)),
   ]);
+  // Records are newer than the rest of Friends: if the server does not have them yet, the board is just empty.
+  const recordRows = await withTimeout(Promise.resolve(sb.from('records').select('user_id, exercise, value, source, set_at'))).then((r: any) => (r.error ? [] : r.data ?? [])).catch(() => []);
   const byId = new Map(profiles.map((p) => [p.id, mapProfile(p)]));
   const latest = new Map<string, any>(); for (const s of stats) if (!latest.has(s.user_id)) latest.set(s.user_id, s);
   const other = (l: any) => (l.requester === myId ? l.addressee : l.requester);
@@ -73,6 +75,7 @@ export async function loadState(myId: string): Promise<FriendsState> {
     outgoing: links.filter((l) => l.status === 'pending' && l.requester === myId).map(req),
     blocked: blocks.map((b) => b.blocked),
     challenges: standings.filter(Boolean).map((s: any) => ({ id: s.id, kind: s.kind, weekStart: s.weekStart, active: s.active, total: s.total, entries: s.entries })),
+    records: (recordRows as any[]).map((r) => ({ userId: r.user_id, exercise: r.exercise, value: r.value, source: r.source, setAt: r.set_at })),
     loadedAt: Date.now(),
   };
 }

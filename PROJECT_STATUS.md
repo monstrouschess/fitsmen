@@ -94,3 +94,8 @@ Last updated 2026-12-20, after the first local Android build and emulator test (
 - XP: a habit ticked by mistake keeps its XP (by design: no removal, no double award).
 - Imported plans may have 1-7 training days (the 5-7 rule applies to onboarding choices and generated programmes).
 - The AI coach prompt lives in `supabase/functions/coach/handler.ts`; the app must redeploy it after prompt changes.
+
+## In progress (stopped 2026-12-20, late)
+- Written but not finished: Coach in the bottom menu; Friends > Records ("Set a record" with camera or by hand, board shows everyone, 00 for friends who have not tried); rank sets plan intensity (+10/20/30% at ranks 5/10/15).
+- Still to do: run the full test suite (records suite alone: 32 pass), run `supabase/migrations/0004_records.sql` in the SQL editor, redeploy the `friends` function, rebuild the APK, install on the phone.
+- Next request: a bedtime lock that blocks the chosen apps every night at the user's own time. Bedtime can be no later than 12:00 am, and unlock no earlier than 6:00 am. Message: get some sleep, sleep matters for training.

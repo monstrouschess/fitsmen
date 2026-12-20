@@ -123,3 +123,37 @@ export function challengeLine(kind: ChallengeKind, total: number, mine: number, 
 }
 /** Words that must never appear in social copy: no ranking the less active, no shame, no pressure. */
 export const BANNED_SOCIAL = /\b(last place|losing|loser|lazy|behind|fell behind|worst|shame|streak|beat (him|her|them)|failed|slacker|weak)\b/i;
+
+/* ---------------- "Set a record" board ---------------- */
+export type RecordExercise = 'pushup' | 'squat' | 'situp';
+export const RECORD_EXERCISES: { id: RecordExercise; name: string; unit: string }[] = [
+  { id: 'pushup', name: 'Push-ups', unit: 'reps' }, { id: 'squat', name: 'Squats', unit: 'reps' }, { id: 'situp', name: 'Sit-ups', unit: 'reps' },
+];
+export type RecordRow = { userId: string; exercise: RecordExercise; value: number; source: 'camera' | 'manual'; setAt: string };
+export type BoardEntry = { userId: string; username: string; avatar: string; value: number; tried: boolean; source: 'camera' | 'manual' | null; you: boolean; place: number | null };
+
+/** Everyone (you and your friends) for one exercise. People who have not tried yet show 0 and sit at the bottom.
+ *  Places are shared on a tie; people on 0 get no place. */
+export function recordBoard(ex: RecordExercise, me: { id: string; username: string; avatar: string }, friends: { id: string; username: string; avatar: string }[], rows: RecordRow[]): BoardEntry[] {
+  const best = new Map(rows.filter((r) => r.exercise === ex).map((r) => [r.userId, r]));
+  const people = [me, ...friends.filter((f) => f.id !== me.id)];
+  const list = people.map((p) => { const r = best.get(p.id); return { userId: p.id, username: p.username, avatar: p.avatar, value: r?.value ?? 0, tried: !!r, source: r?.source ?? null, you: p.id === me.id, place: null as number | null }; });
+  list.sort((a, b) => b.value - a.value || Number(b.you) - Number(a.you) || a.username.localeCompare(b.username));
+  let place = 0, prev = -1;
+  list.forEach((e, i) => { if (!e.tried) return; if (e.value !== prev) { place = i + 1; prev = e.value; } e.place = place; });
+  return list;
+}
+
+/** The number to beat for you: the best score among your friends (null when no friend has one). */
+export function toBeat(board: BoardEntry[]): number | null {
+  const others = board.filter((e) => !e.you && e.tried).map((e) => e.value);
+  return others.length ? Math.max(...others) : null;
+}
+
+/** What to say after saving a record attempt. */
+export function recordMessage(r: { improved: boolean; best: number; previous?: number | null }, ex: RecordExercise, beatBefore: number | null): string {
+  const name = RECORD_EXERCISES.find((e) => e.id === ex)!.name.toLowerCase();
+  if (!r.improved) return `Good set. Your record is still ${r.best} ${name}.`;
+  if (beatBefore !== null && r.best > beatBefore) return `New record: ${r.best} ${name}. You are top of your friends now.`;
+  return `New record: ${r.best} ${name}.${r.previous ? ` Up from ${r.previous}.` : ''}`;
+}

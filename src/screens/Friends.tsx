@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import RecordsBoard from './RecordsBoard';
 import { Screen, Button, PrimaryButton, IconButton, Group, Row, Avatar, Empty, Notice, Field, Chip, Segmented, Heading, SubHeader, Pill, RankBadge, GameCard, useHardwareBack } from '../components/ui';
 import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
@@ -16,7 +17,7 @@ import { useInvite } from '../lib/inviteLink';
 import { levelInfo, rankNumber, xpTotal } from '../lib/progress';
 import { fmtValue } from '../lib/records';
 
-type Tab = 'board' | 'friends' | 'requests' | 'challenges';
+type Tab = 'records' | 'board' | 'friends' | 'requests' | 'challenges';
 type View_ = { v: 'main' } | { v: 'add' } | { v: 'privacy' } | { v: 'friend'; id: string } | { v: 'compare'; id: string } | { v: 'report'; id: string; name: string } | { v: 'newChallenge' };
 const REPORT_CATEGORIES: [string, string][] = [['harassment', 'Bullying or harassment'], ['inappropriate_name', 'Inappropriate name or avatar'], ['spam', 'Spam'], ['other', 'Something else']];
 const BLOCKED_NAMES = 'fitsmen:friends:blocked-names';
@@ -30,7 +31,7 @@ export default function FriendsScreen() {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const [tab, setTab] = useState<Tab>('board');
+  const [tab, setTab] = useState<Tab>('records');
   const [view, setView] = useState<View_>({ v: 'main' });
   const [busy, setBusy] = useState(false);
   const [blockedNames, setBlockedNames] = useState<Record<string, string>>({});
@@ -100,10 +101,17 @@ export default function FriendsScreen() {
       onStart={(kind, ids) => act(async () => { const r = await call<{ id: string }>('createChallenge', { kind, friendIds: ids }); await call('challengeProgress', { challengeId: r.id, value: valueFor(kind, data) }); }, 'Challenge started. It runs until Sunday.', () => { setTab('challenges'); back(); })} />;
     else body = (
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => refresh(true)} tintColor={colors.purple} colors={[colors.purple]} />}>
-        <View style={{ marginBottom: space.md }}><Segmented options={[['board', 'Ranks'], ['friends', `Friends`], ['requests', `Inbox${state.incoming.length ? ` ${state.incoming.length}` : ''}`], ['challenges', 'Weekly']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
+        <View style={{ marginBottom: space.md }}><Segmented options={[['records', 'Records'], ['board', 'Ranks'], ['friends', `Friends`], ['requests', `Inbox${state.incoming.length ? ` ${state.incoming.length}` : ''}`], ['challenges', 'Weekly']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
         {err ? <View style={{ marginBottom: space.md }}><Notice text={`${errorText(err)} Showing what was loaded ${ago(state.loadedAt)}.`}><Button label="Try again" size="sm" variant="ghost" icon="refresh" onPress={() => refresh(true)} style={{ marginTop: 6 }} /></Notice></View> : null}
         {note ? <View style={{ marginBottom: space.md }}><Notice text={note} tone="accent" /></View> : null}
 
+        {tab === 'records' && <RecordsBoard state={state} data={data} busy={busy} onAdd={() => setView({ v: 'add' })}
+          onSave={async (exercise, value, source) => {
+            if (busy) return null; setBusy(true); setNote('');
+            try { const r = await call<{ improved: boolean; best: number; previous?: number | null }>('setRecord', { exercise, value, source }); await refresh(); return r; }
+            catch (e) { setNote(errorText(e instanceof FriendsError ? e.kind : 'server')); return null; }
+            finally { if (alive.current) setBusy(false); }
+          }} />}
         {tab === 'board' && <Leaderboard state={state} data={data} busy={busy} onOpen={(id) => setView({ v: 'friend', id })} onAdd={() => setView({ v: 'add' })}
           onJoin={() => act(() => call('setProfile', { username: me.username, avatar: me.avatar, border: me.border, shareLevel: me.shareLevel, shareXp: true, shareWorkouts: me.shareWorkouts, shareRecords: me.shareRecords }).then(() => call('publishStats', statsPayload(data, Date.now()))), 'You joined the leaderboard. Friends who joined can see your weekly XP.')} />}
 
