@@ -90,4 +90,9 @@ ok('opening the guide does not start, end, reset or save a workout', !/onPress=\
 ok('guide is available in the idle list, the library button and during a workout', (train.match(/\{guideModal\}/g) ?? []).length >= 2 && /setShowLib\(true\)/.test(train) && /ExerciseLibrary/.test(train));
 ok('camera counting, manual counting, timers and saving are still wired in Train', /CamC/.test(train) && /camReps/.test(train) && /completeWorkout/.test(train) && /tick\(/.test(train) && /Skip rest/.test(train) && /Undo last rep/.test(train));
 
+// Found on the emulator: a frozen plank countdown and lost quick taps.
+ok('"End workout?" no longer stops the countdown, so "Keep going" never leaves a rest or hold frozen', !/stopTimer\(\),? ?setConfirmEnd\(true\)/.test(train) && !/stopTimer\(\); setConfirmEnd\(true\)/.test(train) && /const endEarly = \(\) => \{ stopTimer\(\);/.test(train));
+ok('quick +1 taps read the live count (none are lost) and a set can only finish once', /const n = countRef\.current \+ 1/.test(train) && /if \(finished\.current === key\) return;/.test(train) && /finished\.current = '';/.test(train));
+ok('the hold button follows the real countdown, so a stopped hold can be started again', /label=\{running \? 'Holding…' : 'Start hold'\}/.test(train) && /setRunning\(false\)/.test(train));
+
 console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');

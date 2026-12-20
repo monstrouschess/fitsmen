@@ -144,5 +144,11 @@ const reps = (ex: ExId, n: number, peak = PEAK[ex], ms = 1800) => [...hold(REST[
   ok('front-facing squats: 5 full squats -> 5', runFront([...hold(176, 900), ...Array.from({ length: 5 }, () => rep(176, 80)).flat()]).reps === 5);
   ok('front-facing squats: shallow dips (knee about 145°) -> 0', runFront([...hold(176, 900), ...Array.from({ length: 5 }, () => rep(176, 145)).flat()]).reps === 0);
 
+  // Found on the emulator: the pose library drops empty frames and only logs a detector that fails to start.
+  ok('silence from the camera reaches the counter as "no body" (status goes to Can’t see you)', step(createCounter('pushup', 10, 0), { t: 1000, lm: null, w: 0, h: 0 }).counter.status === 'no_body' && /now - l\.at > SILENCE_MS\) cb\.current\.onFrame\(null/.test(cc));
+  ok('a pose model that never answers is retried on the CPU, then the coach says to count by hand', /setDelegate\(Delegate\.CPU\)/.test(cc) && /GPU_RETRY_MS/.test(cc) && /cb\.current\.onSilent\(\)/.test(cc) && /tap Manual to count by hand/.test(cc));
+  ok('no camera on that side -> a clear message, never the library\'s bare "Loading..."', /useCameraDevice\(facing\)/.test(cc) && /if \(!device\) return null;/.test(cc) && /No front camera was found/.test(cc));
+  ok('the big rep number sets its own line height, so it is never clipped', /big: \{[^}]*lineHeight: 66/.test(cc) && !/<Text style=\{s\.big\}>\{view\.reps\}<Text/.test(cc));
+
   console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');
 })();

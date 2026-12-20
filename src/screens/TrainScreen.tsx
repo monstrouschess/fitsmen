@@ -28,7 +28,12 @@ export default function TrainScreen() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [ei, setEi] = useState(0);
   const [set, setSet] = useState(1);
-  const [count, setCount] = useState(0);
+  const [count, setCountState] = useState(0);
+  // The live rep count. Taps read this, not the last render, so quick taps are never lost and a set can't finish twice.
+  const countRef = useRef(0);
+  const setCount = (n: number) => { countRef.current = n; setCountState(n); };
+  const finished = useRef('');   // "exercise-set" of the last finished set: a second finishSet for it is ignored
+  const [running, setRunning] = useState(false);   // a countdown is ticking (so a stopped hold can be started again)
   const [left, setLeft] = useState(0);
   const [guideId, setGuideId] = useState<string | null>(null);
   const [showLib, setShowLib] = useState(false);
@@ -43,12 +48,12 @@ export default function TrainScreen() {
   const run = useRef({ id: '', startedAt: 0, logs: [] as { id: string; name: string; log: SetLog }[], saved: false });
   const pop = useRef(new Animated.Value(0)).current;
 
-  const stopTimer = () => { if (timer.current) clearInterval(timer.current); timer.current = null; };
+  const stopTimer = () => { if (timer.current) clearInterval(timer.current); timer.current = null; setRunning(false); };
   useEffect(() => () => { stopTimer(); stopSpeaking(); }, []);   // timers and speech never outlive this screen
   const vs = clean(data.voice);
   /** Counts toward a fixed end time, so the countdown stays right even if the phone sleeps or the app is backgrounded. */
   const tick = (secs: number, onEnd: () => void) => {
-    stopTimer(); setLeft(secs);
+    stopTimer(); setLeft(secs); setRunning(true);
     const endAt = Date.now() + secs * 1000;
     timer.current = setInterval(() => {
       const l = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
@@ -67,16 +72,19 @@ export default function TrainScreen() {
     setResult(res);
     return res;
   };
-  const start = () => { run.current = { id: `w-${Date.now()}`, startedAt: Date.now(), logs: [], saved: false }; setResult(null); setEi(0); setSet(1); setCount(0); setPhase('work'); };
+  const start = () => { run.current = { id: `w-${Date.now()}`, startedAt: Date.now(), logs: [], saved: false }; finished.current = ''; setResult(null); setEi(0); setSet(1); setCount(0); setPhase('work'); };
   const leave = () => { stopTimer(); stopSpeaking(); setConfirmEnd(false); setPhase('idle'); };
   const endEarly = () => { stopTimer(); setConfirmEnd(false); if (save('partial')) setPhase('done'); else setPhase('idle'); };
 
   const finishSet = () => {
+    const key = `${ei}-${set}`;
+    if (finished.current === key) return;   // a double tap on the last rep, or the camera and a tap together
+    finished.current = key;
     run.current.logs.push({ id: ex.id, name: ex.name, log: { exerciseId: ex.id, set, ...(timed ? { seconds: ex.seconds } : { reps: ex.reps, source: camReps.current >= ex.reps! ? 'camera' as const : 'manual' as const }) } });
     camReps.current = 0;
     const lastSet = set >= ex.sets, lastEx = ei >= list.length - 1;
     if (lastSet && lastEx) {
-      stopTimer(); const res = save('completed'); setPhase('done');
+      stopTimer(); setConfirmEnd(false); const res = save('completed'); setPhase('done');
       if (vs.workoutLines) speak(lineFor(data.programme && data.programme.days[new Date().getDay() % 7] === null ? 'restDay' : 'workoutDone', data.coach), vs, data.coach);
       pop.setValue(0); Animated.spring(pop, { toValue: 1, useNativeDriver: true, friction: 5 }).start();
       return res;
@@ -86,7 +94,7 @@ export default function TrainScreen() {
     tick(ex.rest, () => {
       if (vs.workoutLines) speak(lineFor('restOver', data.coach), vs, data.coach); if (lastSet) { setEi((i) => i + 1); setSet(1); } else setSet((s) => s + 1); setCount(0); setPhase('work'); });
   };
-  const rep = () => { const n = count + 1; setCount(n); if (!timed && n >= ex.reps!) finishSet(); };
+  const rep = () => { if (finished.current === `${ei}-${set}`) return; const n = countRef.current + 1; setCount(n); if (!timed && n >= ex.reps!) finishSet(); };
   const startHold = () => tick(ex.seconds!, finishSet);
   const { flow, act } = useReminders();
   useEffect(() => { if (!flow.startRequested) return; if (phase === 'idle' && list.length) start(); act({ t: 'consumeStart' }); }, [flow.startRequested]);
@@ -95,7 +103,7 @@ export default function TrainScreen() {
   useEffect(() => { setWorkoutFocus(inWorkout); }, [inWorkout]);
   useEffect(() => () => setWorkoutFocus(false), []);   // never leave the tab bar hidden
   // Android Back during a workout asks first instead of dropping the session.
-  useHardwareBack(() => { if (run.current.logs.length) { stopTimer(); setConfirmEnd(true); } else leave(); }, inWorkout && !confirmEnd && guideId === null && !camOpen);
+  useHardwareBack(() => { if (run.current.logs.length) setConfirmEnd(true); else leave(); }, inWorkout && !confirmEnd && guideId === null && !camOpen);
 
   const guideModal = (
     <Modal visible={guideId !== null} animationType="slide" onRequestClose={() => setGuideId(null)}>
@@ -197,7 +205,7 @@ export default function TrainScreen() {
   return (
     <Screen glow={false}><SafeAreaView style={{ flex: 1 }} edges={['top']}><View style={[s.page, { flex: 1 }]}>
       <View style={s.headRow}>
-        <IconButton icon="close" label="End workout" onPress={() => (run.current.logs.length ? (stopTimer(), setConfirmEnd(true)) : leave())} />
+        <IconButton icon="close" label="End workout" onPress={() => (run.current.logs.length ? setConfirmEnd(true) : leave())} />
         <Text style={[type.label, { color: colors.textDim }]}>Exercise {ei + 1} of {list.length}</Text>
         <IconButton icon="help" label="Exercise guide and video" onPress={() => setGuideId(ex.id)} />
       </View>
@@ -233,11 +241,11 @@ export default function TrainScreen() {
       ))}
 
       <View style={{ flex: 1 }} />
-      {!timed && phase === 'work' && count > 0 && <Pressable onPress={() => { setCount(count - 1); camReps.current = Math.min(camReps.current, count - 1); }} style={{ alignSelf: 'center', marginBottom: space.md, padding: 8 }} accessibilityRole="button"><Text style={[type.label, { color: colors.textDim }]}>Undo last rep</Text></Pressable>}
+      {!timed && phase === 'work' && count > 0 && <Pressable onPress={() => { const n = Math.max(0, countRef.current - 1); setCount(n); camReps.current = Math.min(camReps.current, n); }} style={{ alignSelf: 'center', marginBottom: space.md, padding: 8 }} accessibilityRole="button"><Text style={[type.label, { color: colors.textDim }]}>Undo last rep</Text></Pressable>}
       <View style={{ paddingBottom: space.md }}>
         {resting
           ? <Button label="Skip rest" icon="play-skip-forward" onPress={() => { stopTimer(); if (set >= ex.sets) { setEi(ei + 1); setSet(1); } else setSet(set + 1); setCount(0); setPhase('work'); }} />
-          : timed ? <PrimaryButton label={left ? 'Holding…' : 'Start hold'} icon={left ? 'hourglass-outline' : 'play'} onPress={left ? undefined : startHold} />
+          : timed ? <PrimaryButton label={running ? 'Holding…' : 'Start hold'} icon={running ? 'hourglass-outline' : 'play'} onPress={running ? undefined : startHold} />
           : <PrimaryButton label="+1 rep" icon="add" onPress={rep} />}
       </View>
 

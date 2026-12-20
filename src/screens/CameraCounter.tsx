@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useReducer, useRef, useState } from 'rea
 import { AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useCameraPermission } from 'react-native-vision-camera';
+import { useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
 import { Delegate, MediapipeCamera, RunningMode, usePoseDetection, type PoseDetectionResultBundle } from 'react-native-mediapipe-posedetection';
 import { Card, Chip, Pill, PrimaryButton, Button } from '../components/ui';
-import { colors, radius, space, type } from '../theme';
+import { colors, font, radius, space, type } from '../theme';
 import { camReduce, camStart, cameraOn } from '../lib/cameraFlow';
 import { createCounter, step, type Counter, type ExId, type Landmark } from '../lib/repCounter';
 import CoachAvatar from '../components/CoachAvatar';
@@ -24,12 +24,38 @@ const STATUS: Record<Counter['status'], { label: string; tone: 'purple' | 'succe
 };
 
 /** Only mounted while the camera session is active, so unmounting this component switches the camera and pose model off. */
-function PoseCamera({ facing, onFrame, onError }: { facing: 'front' | 'back'; onFrame: (lm: Landmark[] | null, w: number, h: number) => void; onError: (m: string) => void }) {
+/** Frames with no person are dropped by the pose library, so silence is fed to the counter as "no body". */
+export const SILENCE_MS = 1200;
+/** No pose at all for this long on the GPU: retry on the CPU (the library only logs a detector that fails to start). */
+export const GPU_RETRY_MS = 8000;
+/** Still no pose this long after the CPU retry: say plainly that counting may not work here. */
+export const GIVE_UP_MS = 20000;
+export const SILENT_CUE = 'I still can’t see you. If you are in view, tap Manual to count by hand.';
+
+/** Only mounted while the camera session is active, so unmounting this component switches the camera and pose model off. */
+function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 'back'; onFrame: (lm: Landmark[] | null, w: number, h: number) => void; onError: (m: string) => void; onSilent: () => void }) {
+  const device = useCameraDevice(facing);
   const [delegate, setDelegate] = useState(Delegate.GPU);
+  const last = useRef({ at: Date.now(), any: false, w: 0, h: 0 });
+  const cb = useRef({ onFrame, onSilent }); cb.current = { onFrame, onSilent };   // the interval always calls the latest handlers
   const solution = usePoseDetection({
-    onResults: (r: PoseDetectionResultBundle) => onFrame(r.results[0]?.landmarks[0] ?? null, r.inputImageWidth, r.inputImageHeight),
+    onResults: (r: PoseDetectionResultBundle) => { last.current = { at: Date.now(), any: true, w: r.inputImageWidth, h: r.inputImageHeight }; onFrame(r.results[0]?.landmarks[0] ?? null, r.inputImageWidth, r.inputImageHeight); },
     onError: (e) => { if (delegate === Delegate.GPU) setDelegate(Delegate.CPU); else onError(String((e as any)?.message ?? 'Pose detection failed.')); },
   }, RunningMode.LIVE_STREAM, MODEL, { numPoses: 1, delegate, fpsMode: 15, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+  useEffect(() => { if (!device) onError(facing === 'front' ? 'No front camera was found. Try the back camera, or count by hand.' : 'No back camera was found. Try the front camera, or count by hand.'); }, [device, facing]);
+  // Watchdog: silence becomes "can't see you"; a pose model that never answers gets one CPU retry, then a clear message.
+  useEffect(() => {
+    if (!device) return;
+    const since = Date.now(); let warned = false;
+    const id = setInterval(() => {
+      const now = Date.now(), l = last.current;
+      if (now - l.at > SILENCE_MS) cb.current.onFrame(null, l.w, l.h);
+      if (!l.any && delegate === Delegate.GPU && now - since > GPU_RETRY_MS) setDelegate(Delegate.CPU);
+      else if (!l.any && !warned && delegate === Delegate.CPU && now - since > GIVE_UP_MS) { warned = true; cb.current.onSilent(); }
+    }, 500);
+    return () => clearInterval(id);
+  }, [device, delegate]);
+  if (!device) return null;   // the library would show a bare "Loading..." here
   return <MediapipeCamera style={StyleSheet.absoluteFillObject} solution={solution} activeCamera={facing} resizeMode="cover" />;
 }
 
@@ -77,7 +103,7 @@ export default function CameraCounter(p: Props) {
   return (
     <Modal visible animationType="slide" onRequestClose={p.onExit}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        {cameraOn(cam) && <PoseCamera facing={facing} onFrame={onFrame} onError={(m) => { setError(m); dispatch({ t: 'pause' }); }} />}
+        {cameraOn(cam) && <PoseCamera facing={facing} onFrame={onFrame} onError={(m) => { setError(m); dispatch({ t: 'pause' }); }} onSilent={() => say(SILENT_CUE)} />}
         <SafeAreaView style={{ flex: 1 }}>
           {(cam.state === 'explain' || cam.state === 'asking' || cam.state === 'denied') && (
             <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 40 }}>
@@ -108,7 +134,7 @@ export default function CameraCounter(p: Props) {
               ) : (
                 <View style={s.panel}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text style={s.big}>{view.reps}<Text style={type.caption}> / {p.target}</Text></Text><Pill label={st.label} tone={st.tone} />
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}><Text style={s.big}>{view.reps}</Text><Text style={type.caption}>/ {p.target}</Text></View><Pill label={st.label} tone={st.tone} />
                   </View>
                   <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
                   <View style={s.coachRow}>
@@ -136,5 +162,5 @@ const s = StyleSheet.create({
   bubble: { flex: 1, backgroundColor: colors.surfaceHigh, borderRadius: 14, borderTopLeftRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   panel: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: colors.borderStrong },
-  big: { fontSize: 64, fontWeight: '700', color: colors.text },
+  big: { fontFamily: font.display, fontSize: 60, lineHeight: 66, letterSpacing: -1.5, color: colors.text, fontVariant: ['tabular-nums'] },
 });
