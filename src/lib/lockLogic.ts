@@ -58,3 +58,25 @@ export const lockList = (apps: LockApp[]): string[] => [...new Set([...ALWAYS_PK
 export const toggleApp = (apps: LockApp[], id: string): LockApp[] => apps.map((x) => (x.id === id && !isAlwaysLocked(x) ? { ...x, on: !x.on } : x));
 /** Names to show, always-locked first. */
 export const lockedNames = (apps: LockApp[]): string[] => [...ALWAYS_LOCKED.map((a) => a.name), ...apps.filter((a) => a.on && !isAlwaysLocked(a)).map((a) => a.name)];
+
+/**
+ * Reads a typed time: "11:15pm", "11.15 pm", "2315", "23:15", "11pm", "930", "12am", "midnight".
+ * Without am/pm it picks the reading that falls inside [min, max] (minutes after midnight; 1440 = midnight).
+ * Returns null when it can't be read or is outside the allowed range.
+ */
+export function parseClock(text: string, min: number, max: number): number | null {
+  const t = text.trim().toLowerCase().replace(/\s+/g, '');
+  if (!t) return null;
+  if (/^(midnight|12midnight)$/.test(t)) return min <= 1440 && 1440 <= max ? 1440 : null;
+  const m = t.match(/^(\d{1,2})(?:[:.h]?(\d{2}))?(am|pm|a|p)?$/) ?? t.match(/^(\d{1,2})(\d{2})(am|pm|a|p)?$/);
+  if (!m) return null;
+  const h = Number(m[1]), mm = m[2] ? Number(m[2]) : 0, suf = m[3]?.[0];
+  if (mm > 59 || h > 24 || (suf && (h < 1 || h > 12))) return null;
+  const candidates: number[] = [];
+  if (suf === 'a') candidates.push((h % 12) * 60 + mm);
+  else if (suf === 'p') candidates.push(((h % 12) + 12) * 60 + mm);
+  else candidates.push(h * 60 + mm, ((h % 12) + 12) * 60 + mm, (h % 12) * 60 + mm);
+  // 12:00 am is midnight: count it as the end of the evening (1440), not the start of the day.
+  const fit = candidates.map((c) => (c === 0 || c === 24 * 60 ? 1440 : c)).find((c) => c >= min && c <= max);
+  return fit ?? null;
+}

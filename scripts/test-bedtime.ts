@@ -1,5 +1,5 @@
 import { readFileSync } from 'fs';
-import { BED_TIMES, WAKE_TIMES, validBedtime, clock, sleepHours, DEFAULT_BEDTIME, lockList, toggleApp, isAlwaysLocked, lockedNames } from '../src/lib/lockLogic';
+import { BED_TIMES, WAKE_TIMES, validBedtime, clock, sleepHours, DEFAULT_BEDTIME, lockList, toggleApp, isAlwaysLocked, lockedNames, parseClock } from '../src/lib/lockLogic';
 import { STEPS, checkStep } from '../src/lib/onboardingSteps';
 import { empty } from './emptyData';
 
@@ -49,6 +49,19 @@ ok('other apps can be switched on and off', toggleApp(apps, 'snapchat')[2].on ==
 ok('names shown: the three first, then picked ones', lockedNames(apps).join(', ') === 'Instagram, TikTok, YouTube, Reddit');
 ok('setup asks which apps lock, after the bedtime', STEPS.findIndex((s) => s.id === 'apps') === STEPS.findIndex((s) => s.id === 'wake') + 1 && !STEPS.find((s) => s.id === 'apps')!.skip);
 ok('the phone gets the full list, always-locked included', /lockList\(data\.focus\.apps\)/.test(app));
+
+// Typing a time
+const bed = (t: string) => { const r = parseClock(t, 21 * 60, 24 * 60); return r === null ? null : clock(r); };
+const wake = (t: string) => { const r = parseClock(t, 6 * 60, 9 * 60); return r === null ? null : clock(r); };
+ok('bedtime can be typed many ways', ['11:15pm', '11.15 pm', '2315', '23:15', '11:15'].every((t) => bed(t) === '11:15 pm') && bed('11pm') === '11:00 pm' && bed('11') === '11:00 pm');
+ok('midnight typed as 12am, 12, 0000 or midnight', ['12am', '12', '0000', 'midnight'].every((t) => bed(t) === '12:00 am'));
+ok('wake-up can be typed without am', wake('7') === '7:00 am' && wake('630') === '6:30 am' && wake('6:45am') === '6:45 am');
+ok('typed times outside the limits are refused', bed('1am') === null && bed('8pm') === null && wake('5am') === null && wake('10am') === null && wake('7pm') === null);
+ok('nonsense is refused', bed('abc') === null && bed('11:75pm') === null && bed('25') === null && bed('') === null);
+ok('a typed time like 11:15 pm is still a valid bedtime', validBedtime({ bed: 23 * 60 + 15, wake: 6 * 60 + 45 }));
+const picker = src('src/components/BedtimePicker.tsx');
+ok('tapping the time lets you type it, and wrong input says what to type', /Tap the time to type it/.test(picker) && /Type a time between/.test(picker) && /<TextInput/.test(picker));
+ok('− and + work from a typed time and stop at the limits', /Math\.min\(max, Math\.floor\(value \/ 30\) \* 30 \+ 30\)/.test(picker) && /Math\.max\(min, Math\.ceil\(value \/ 30\) \* 30 - 30\)/.test(picker));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
