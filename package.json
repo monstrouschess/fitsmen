@@ -28,7 +28,6 @@
     "test:plate": "npx tsx scripts/test-plate.ts",
     "lint": "eslint .",
     "test:lock": "npx tsx scripts/test-lock.ts",
-    "ios": "expo run:ios",
     "postinstall": "patch-package"
   },
   "dependencies": {

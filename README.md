@@ -44,8 +44,16 @@ Nothing has been published. These are the steps; the ones that need your account
 - You need a privacy policy URL, the Data safety form, a content rating, and the target audience. Because FITSMEN is meant for teenagers too, Google applies stricter policies to apps whose audience includes under-18s.
 - Build the store bundle: `npx eas-cli build --profile production --platform android` (makes an `.aab`), then upload it in Play Console or use `npx eas-cli submit --platform android`.
 
-### Building on your own computer instead
-Install Android Studio (Android SDK + Java 17), then `npx expo run:android` for a debug build on a USB-connected phone, or `npx expo run:android --variant release` for a release build. This was not run in the authoring environment (no Android SDK there).
+### Building on your own computer instead (this is how the test APK was made)
+A test APK built this way is in `release/FITSMEN-0.1.0-test.apk` (git-ignored). It is signed with the debug key, so it is fine for testing and for friends, but a Play Store build needs your own release key (EAS makes one for you, see above).
+
+Needs Java 17 and the Android SDK (Android Studio installs both; the command-line tools are enough).
+1. `npx expo prebuild --platform android` once (creates the git-ignored `android/` folder).
+2. **The SDK path must not contain spaces.** The C++ build fails with link errors if it does (for example under `C:\Users\Zaid R\...`). Make a junction such as `mklink /J D:\fitsmen-build\sdk "C:\Users\<you>\Android\sdk"`, put `sdk.dir=D:/fitsmen-build/sdk` in `android/local.properties`, and set `ANDROID_HOME` to the same path.
+3. If Gradle says "Unable to establish loopback connection", point the temp folder at a short path without spaces: set `TMP` and `TEMP` to `D:\fitsmen-build\tmp`, and `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=D:/fitsmen-build/tmp -Djava.io.tmpdir=D:/fitsmen-build/tmp`.
+4. In `android/`: `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64` (arm64 for phones, x86_64 for the emulator). The first build takes a long time; after a JS-only change it takes about two minutes.
+5. The APK lands in `android/app/build/outputs/apk/release/app-release.apk`. Install it with `adb install -r <file>`.
+`patches/` holds one small CMake patch for react-native-worklets-core, applied by `patch-package` after `npm install`.
 
 ### Design preview in a browser (development only)
 `npm run preview:web` renders the screens in a browser so layout can be checked quickly. It is a design tool, not a supported platform: camera counting, notifications and speech do nothing there. `app.config.js`, `metro.config.js` and `tools/web-preview/` exist only for this.
@@ -55,7 +63,7 @@ Install Android Studio (Android SDK + Java 17), then `npx expo run:android` for 
 
 ## Supabase (needed for real accounts, cloud sync, the coach and Friends)
 1. Make a free project at supabase.com.
-2. SQL Editor > New query > paste each file in `supabase/migrations/` **in order** (`0001_profiles.sql`, then `0002_social.sql`) > Run. They are safe to run again. (`supabase/schema.sql` is the old single file and equals 0001.)
+2. SQL Editor > New query > paste each file in `supabase/migrations/` **in order** (`0001_profiles.sql`, `0002_social.sql`, then `0003_leaderboard.sql`) > Run. They are safe to run again. (`supabase/schema.sql` is the old single file and equals 0001.)
 3. Project Settings > API: copy the Project URL and the `anon public` key.
 4. Copy `.env.example` to `.env`, paste both values, then restart `npx expo start`.
 5. Password reset uses a 6-digit code: Authentication > Email Templates > "Reset Password", and add `{{ .Token }}` to the email body.
@@ -71,10 +79,10 @@ DONE = works. UNTESTED = written, type-checked, not yet run on a phone. DEMO = s
 | Home (real name, level, today's workout, recent activity) and Progress (real data only) | Logic TESTED, screens UNTESTED on a phone. No sample data remains in the app |
 | Train: workout player (manual counting), plays today's programme | Works. Now saves every finished or ended-early workout (UI UNTESTED on a phone) |
 | Sign up, log in, log out, forgot/reset password, session persistence | UNTESTED, CREDS (shows a warning and stays disabled until Supabase is set up) |
-| Local mode (no account) | UNTESTED |
-| 8-step onboarding with progress bar | UNTESTED |
+| Local mode (no account) | Works on an Android emulator (release APK) |
+| 8-step onboarding with progress bar | Works on an Android emulator. The emulator run found and fixed a bug where "Approve and activate" did nothing |
 | Training days 5/6/7 + up to 2 preferred rest days (logic) | DONE (logic tested; 7 days = Sunday recovery session) |
-| Quick draft programme (rule-based, NOT AI) with review and approve | DONE logic, UI UNTESTED |
+| Quick draft programme (rule-based, NOT AI) with review and approve | Logic TESTED; review and approve work on an Android emulator |
 | Manual programme builder (exercises, sets, reps, seconds) | UNTESTED |
 | AI programme builder | TODO (CREDS). Shown as "Not connected" |
 | Per-day reminder times, rest days excluded, at least one workout day | UNTESTED |
@@ -83,8 +91,8 @@ DONE = works. UNTESTED = written, type-checked, not yet run on a phone. DEMO = s
 | Full-screen reminder (rotating messages, glow), Start Workout, Snooze 5/10, confirmation, cancel | Logic TESTED. Screens UNTESTED on a phone |
 | Snooze countdown that survives closing the app/restart (recovers from saved end time, return notification) | Logic TESTED. Real behaviour UNTESTED on a phone |
 | Start Workout from the reminder opens Train and begins the session, never touches the lock | Logic TESTED, UI UNTESTED |
-| Distraction Lock app selection, on/off, emergency release | Saved and working in the UI |
-| **Actually restricting other apps** | **NOT IMPLEMENTED. Needs native code and Apple/Google setup (see the Android notes below). The app says so and never pretends.** |
+| Distraction Lock app selection, on/off, emergency release | Works on an Android emulator (installed-app list, permissions, countdown, release) |
+| **Actually restricting other apps** | **Built (native Kotlin module, needs Usage access + Display over other apps). Works on an Android emulator: chosen apps show the lock screen, other apps open normally, survives swiping FITSMEN away. NOT yet tried on a physical phone.** See `docs/DISTRACTION_LOCK.md` |
 | Persistence: username, avatar, border, coach, answers, schedule, reminders, programme | UNTESTED (AsyncStorage) |
 | Cloud sync of that data | UNTESTED, CREDS |
 | Coach chat screen (history, new chat, typing indicator, starter questions, errors, retry) | UNTESTED on a phone, type-checked |
@@ -107,13 +115,7 @@ DONE = works. UNTESTED = written, type-checked, not yet run on a phone. DEMO = s
 | Home "Habits & routines" section (progress, today's items, empty state) | Logic TESTED. Layout UNTESTED on a phone |
 | Habit history (calendar, per-day detail: completed / skipped / not marked / not scheduled) | Logic TESTED. Screen UNTESTED on a phone |
 | Habit XP and achievements (modest, once only, separate from workout XP) | TESTED (logic) |
-| Coach voice, food scanner, friends, PR Zone, journaling and breathing screens | TODO |
-| Workout notifications: one weekly reminder per workout day at its own time, none on rest days, no duplicates, permission handling, time-zone resync | Logic TESTED (44 tests with a fake notification system). Real delivery UNTESTED on a phone |
-| Full-screen reminder (rotating messages, glow), Start Workout, Snooze 5/10, confirmation, cancel | Logic TESTED. Screens UNTESTED on a phone |
-| Snooze countdown that survives closing the app/restart (recovers from saved end time, return notification) | Logic TESTED. Real behaviour UNTESTED on a phone |
-| Start Workout from the reminder opens Train and begins the session, never touches the lock | Logic TESTED, UI UNTESTED |
-| Distraction Lock app selection, on/off, emergency release | Saved and working in the UI |
-| **Actually restricting other apps** | **NOT IMPLEMENTED. Needs native code and Apple/Google setup (see the Android notes below). The app says so and never pretends.** |
+| Coach voice, food lookup and plate scan, Friends and leaderboards, PR Zone, journaling and breathing | Built, logic TESTED (see PROJECT_STATUS.md). Screens UNTESTED on a phone. Plate scan, recipes and Friends need Supabase and the AI key |
 
 ## AI coach setup (needed before the coach works)
 The AI key never goes in the app. It lives in a Supabase server function.
