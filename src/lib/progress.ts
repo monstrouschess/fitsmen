@@ -61,7 +61,25 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'first_habit', name: 'First Habit Check-in', desc: 'Mark a habit as done', icon: 'checkmark-circle' },
   { id: 'habit_builder', name: 'Habit Builder', desc: 'Complete 20 habit check-ins in total, at your own pace', icon: 'sparkles' },
   { id: 'first_routine', name: 'Routine Complete', desc: 'Finish every step of a routine', icon: 'sunny' },
+  { id: 'ten_workouts', name: 'Ten Workouts', desc: 'Complete 10 workouts', icon: 'medal' },
+  { id: 'hundred_sets', name: 'Hundred Sets', desc: 'Finish 100 sets in total, at any pace', icon: 'layers' },
+  { id: 'twentyfive_workouts', name: 'Twenty-Five Workouts', desc: 'Complete 25 workouts', icon: 'flame' },
+  { id: 'ten_weeks', name: 'Ten Active Weeks', desc: 'Train in 10 different weeks (breaks are fine)', icon: 'planet' },
+  { id: 'fifty_workouts', name: 'Fifty Workouts', desc: 'Complete 50 workouts', icon: 'diamond' },
 ];
+/** How far along a locked badge is, for the gallery ("3 of 5"). Null when it is a one-off with nothing to count. */
+export function badgeProgress(id: string, records: WorkoutRecord[], habitCheckIns = 0): { have: number; need: number } | null {
+  const c = done(records);
+  const weeks = new Set(c.map((r) => weekStart(r.date))).size;
+  const bestWeek = Math.max(0, ...[...c.reduce((m, r) => m.set(weekStart(r.date), (m.get(weekStart(r.date)) ?? 0) + 1), new Map<string, number>()).values()]);
+  const sets = records.reduce((a, r) => a + r.setsCompleted, 0);
+  const n: Record<string, [number, number]> = {
+    first_week: [bestWeek, 3], five_workouts: [c.length, 5], ten_workouts: [c.length, 10], twentyfive_workouts: [c.length, 25], fifty_workouts: [c.length, 50],
+    consistency: [weeks, 4], ten_weeks: [weeks, 10], hundred_sets: [sets, 100], habit_builder: [habitCheckIns, 20],
+  };
+  const p = n[id];
+  return p ? { have: Math.min(p[0], p[1]), need: p[1] } : null;
+}
 export function evaluateAchievements(records: WorkoutRecord[], d: Pick<Data, 'days' | 'restDays'>): string[] {
   const c = done(records);
   const weeks = new Map<string, WorkoutRecord[]>();
@@ -75,6 +93,11 @@ export function evaluateAchievements(records: WorkoutRecord[], d: Pick<Data, 'da
   if (records.some((r) => r.prs.length > 0)) out.push('first_pr');
   if (weeks.size >= 4) out.push('consistency');
   if (train.length > 0 && [...weeks.values()].some((w) => train.every((i) => w.some((r) => r.programmeDay === i)))) out.push('programme_completed');
+  if (c.length >= 10) out.push('ten_workouts');
+  if (c.length >= 25) out.push('twentyfive_workouts');
+  if (c.length >= 50) out.push('fifty_workouts');
+  if (weeks.size >= 10) out.push('ten_weeks');
+  if (records.reduce((a, r) => a + r.setsCompleted, 0) >= 100) out.push('hundred_sets');
   return out;
 }
 function restOf(d: Pick<Data, 'days' | 'restDays'>): number[] {
@@ -127,4 +150,10 @@ export function coachHistory(data: Data, now = Date.now()) {
     personalRecordsBeaten: w.filter((r) => r.prs.length).length ? w.filter((r) => r.prs.length).map((r) => `${r.date}: ${r.prs.join(', ')}`) : 'none recorded yet',
     recentWorkouts: [...w].sort((a, b) => b.startedAt - a.startedAt).slice(0, 10).map((r) => ({ date: r.date, name: r.name, status: r.status, minutes: Math.round(r.durationSec / 60), xp: r.xp, done: describeRecord(r).slice(0, 220) })),
   };
+}
+
+/** Weekly goal ring: training days done this week against the days chosen in setup. */
+export function weeklyGoal(done: number, days: number) {
+  const goal = Math.max(1, Math.min(7, days || 3));
+  return { done, goal, pct: Math.min(1, done / goal), met: done >= goal };
 }

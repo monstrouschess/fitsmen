@@ -7,7 +7,7 @@ import { Delegate, MediapipeCamera, RunningMode, usePoseDetection, type PoseDete
 import { Card, Chip, Pill, PrimaryButton, Button } from '../components/ui';
 import { colors, font, radius, space, type } from '../theme';
 import { camReduce, camStart, cameraOn } from '../lib/cameraFlow';
-import { createCounter, step, type Counter, type ExId, type Landmark } from '../lib/repCounter';
+import { createCounter, step, formScore, type Counter, type ExId, type Landmark } from '../lib/repCounter';
 import CoachAvatar from '../components/CoachAvatar';
 import { speak, stopSpeaking } from '../lib/speak';
 import { repCue, positionCue, type VoiceSettings } from '../lib/voice';
@@ -141,6 +141,10 @@ export default function CameraCounter(p: Props) {
                     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}><Text style={s.big}>{view.reps}</Text>{p.exercise === 'plank' ? <Text style={type.caption}>seconds</Text> : !rec && <Text style={type.caption}>/ {p.target}</Text>}</View><Pill label={st.label} tone={st.tone} />
                   </View>
                   <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
+                  {formScore(view) && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+                    <Pill label={`Form ${formScore(view)!.score}%`} tone={formScore(view)!.score >= 85 ? 'success' : formScore(view)!.score >= 70 ? 'purple' : 'warning'} />
+                    <Text style={[type.caption, { flex: 1 }]}>{formScore(view)!.tip}</Text>
+                  </View>}
                   <View style={s.coachRow}>
                     <CoachAvatar size={48} personality={p.personality ?? 0} speaking={talking} cheer={reached} />
                     <View style={s.bubble}><Text style={type.label} numberOfLines={2}>{cue || (rec ? (reached ? 'New best. Keep your form clean.' : 'Good reps only. Stop when your form breaks.') : reached ? 'Target reached. Great set.' : 'I will count with you. Go when you are ready.')}</Text></View>

@@ -99,3 +99,24 @@ export function triesLine(t: { endedAt: number; count: number } | null, now: num
   if (t.count === 0) return 'Last night: you didn\'t try to open a locked app. Nice.';
   return `Last night you tried to open a locked app ${t.count} time${t.count === 1 ? '' : 's'}.`;
 }
+
+/* ---------------- Sleep mode ---------------- */
+/** "7 h 40 min" */
+export const fmtSleep = (minutes: number) => `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+/** Show the Sleeping now button from 3 hours before bedtime until the wake-up time. */
+export function sleepButtonTime(b: { bed: number; wake: number }, nowMinutes: number): boolean {
+  const from = b.bed - 180;   // e.g. 7:30 pm for a 10:30 pm bedtime
+  return nowMinutes >= from || nowMinutes < b.wake;
+}
+/** The latest night, if it ended in the last 18 hours. */
+export function lastNight(log: { wake: number; minutes: number }[], now: number): { wake: number; minutes: number } | null {
+  const n = log[log.length - 1];
+  return n && now - n.wake < 18 * 3_600_000 ? n : null;
+}
+/** Reminder times ("HH:MM" per day, Monday first) for the full-screen workout screen. */
+export function workoutTimes(reminders: (string | null)[], titles: (string | null)[]): { day: number; minutes: number; title: string }[] {
+  return reminders.flatMap((r, day) => {
+    const m = r?.match(/^(\d{1,2}):(\d{2})$/); if (!m) return [];
+    return [{ day, minutes: Number(m[1]) * 60 + Number(m[2]), title: titles[day] ?? 'Your workout' }];
+  });
+}

@@ -53,6 +53,8 @@ export const ACTIONS: Record<string, Action> = {
     if (!['pushup', 'squat', 'situp', 'plank'].includes(b.exercise)) throw BAD;
     return { p_opponent: need(id(b.opponentId)), p_exercise: b.exercise };
   } },
+  // A finished workout for the friends feed; the server writes the wording and checks the Workouts privacy switch.
+  postWorkout: { fn: 'fs_post_workout', args: (b) => ({ p_name: need(str(b.name, 60)) }) },
   standings: { fn: 'fs_challenge_standings', args: (b) => ({ p_challenge: need(id(b.challengeId)) }) },
 };
 

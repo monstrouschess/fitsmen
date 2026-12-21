@@ -16,6 +16,8 @@ type Native = {
   release(): Promise<void>;
   setBedtime(enabled: boolean, bed: number, wake: number, appIds: string[], weekendBed: number, weekendWake: number): boolean;
   bedtimeTries(): { endedAt: number; count: number };
+  sleepNow(): number; awakeNow(): string | null; sleepState(): { sleeping: boolean; log: string };
+  setWorkoutTimes(json: string): boolean; workoutChoice(): { choice: string; at: number }; markWorkoutChoice(what: string): boolean; previewWorkoutTime(): boolean; previewSleepPrompt(): boolean;
   bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean };
   openExactAlarmSettings(): void;
 };
@@ -53,6 +55,20 @@ export function bedtimeTries(): { endedAt: number; count: number } | null { try 
 /** exactAlarms false means Android may start the bedtime lock a few minutes late. */
 export function bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean } | null { try { return native?.bedtimeStatus() ?? null; } catch { return null; } }
 export const openExactAlarmSettings = () => { try { native?.openExactAlarmSettings(); } catch {} };
+
+/* ---------------- Sleep mode and workout time ---------------- */
+export type SleepNight = { start: number; asleep: number; wake: number; minutes: number };
+/** Sleeping now: locks the bedtime apps until the wake-up time and starts tracking. Returns the unlock time, or null. */
+export function sleepNow(): number | null { try { return native ? native.sleepNow() : null; } catch { return null; } }
+export function awakeNow(): SleepNight | null { try { const r = native?.awakeNow(); return r ? JSON.parse(r) : null; } catch { return null; } }
+export function sleepState(): { sleeping: boolean; log: SleepNight[] } { try { const s = native?.sleepState(); return s ? { sleeping: s.sleeping, log: JSON.parse(s.log) } : { sleeping: false, log: [] }; } catch { return { sleeping: false, log: [] }; } }
+/** Workout reminders for the full-screen "It's workout time" screen. day: 0 = Monday. */
+/** The last answer on the full-screen workout page: 'go', 'snooze' or 'skip', and when. */
+export function workoutChoice(): { choice: string; at: number } { try { return native?.workoutChoice() ?? { choice: '', at: 0 }; } catch { return { choice: '', at: 0 }; } }
+/** Marks Let's go as used, so reopening the app does not start the workout again. */
+export function markWorkoutChoice(what: string): void { try { native?.markWorkoutChoice(what); } catch { /* not in this build */ } }
+export function setWorkoutTimes(times: { day: number; minutes: number; title: string }[]): void { try { native?.setWorkoutTimes(JSON.stringify(times)); } catch { /* not in this build */ } }
+export const sleepModeAvailable = () => !!native;
 
 /** Ends any lock straight away. Always safe to call. */
 export async function release(): Promise<void> { try { await native?.release(); } catch {} }

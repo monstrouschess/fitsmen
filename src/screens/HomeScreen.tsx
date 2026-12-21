@@ -20,6 +20,7 @@ import { useInvite } from '../lib/inviteLink';
 import { BedtimeCard } from '../components/BedtimeCard';
 import { LevelUpCard } from './LevelUpCard';
 import { Mobility, MOBILITY_MINUTES } from '../components/Mobility';
+import { GoalRing, weeklyGoal } from '../components/GoalRing';
 import { RankUp } from '../components/RankUp';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -61,6 +62,8 @@ export default function HomeScreen() {
   const week = weekActivity(data.workouts, weekStart(todayStr));
   const todayIdx = (new Date().getDay() + 6) % 7;
   const weekCount = week.reduce((a, d) => a + d.workouts, 0);
+  const weekDone = new Set(data.workouts.filter((r) => r.status === 'completed' && week.some((d) => d.day === r.date)).map((r) => r.date)).size;
+  const goal = weeklyGoal(weekDone, data.days);
   const pr = latestRecords(data.workouts, 1)[0];
   const reminder = nextReminder(data.reminders);
   const restDay = list !== null && list.length === 0;
@@ -83,8 +86,12 @@ export default function HomeScreen() {
           {/* Today: the one thing this screen is about */}
           <View style={s.today}>
             <View style={s.todayHead}>
-              <Text style={[type.label, { color: colors.textDim }]}>{DAYS[todayIdx]}</Text>
-              {doneToday ? <Pill label="Done today" tone="success" /> : restDay ? <Pill label="Rest day" tone="neutral" /> : null}
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[type.label, { color: colors.textDim }]}>{DAYS[todayIdx]}</Text>
+                {doneToday ? <Pill label="Done today" tone="success" /> : restDay ? <Pill label="Rest day" tone="neutral" /> : null}
+                <Text style={type.small}>{goal.met ? 'Weekly goal met. Nice work.' : `Weekly goal: ${goal.goal} training days`}</Text>
+              </View>
+              <GoalRing done={weekDone} days={data.days} />
             </View>
             <View style={s.weekStrip} accessibilityLabel={`This week: ${weekCount} workout${weekCount === 1 ? '' : 's'} done`}>
               {week.map((w, i) => { const rest = data.programme ? !data.programme.days[i] : false; const did = w.workouts > 0; const isToday = i === todayIdx;

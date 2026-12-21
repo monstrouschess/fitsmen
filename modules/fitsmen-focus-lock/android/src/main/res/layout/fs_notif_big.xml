@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Expanded FITSMEN notification: a coloured card with a big title, a live timer or a progress bar, and real buttons. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/fs_root" android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:orientation="vertical" android:padding="16dp" android:background="@drawable/fs_bg_night">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/fs_emoji" android:layout_width="40dp" android:layout_height="40dp" android:gravity="center"
+      android:background="@drawable/fs_icon_bubble" android:textSize="20sp" />
+    <TextView android:id="@+id/fs_eyebrow" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+      android:layout_marginStart="10dp" android:textColor="#D9D3F5" android:textSize="12sp" android:textStyle="bold" android:letterSpacing="0.06" />
+    <Chronometer android:id="@+id/fs_chrono" android:layout_width="wrap_content" android:layout_height="wrap_content"
+      android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold" android:visibility="gone" />
+  </LinearLayout>
+  <TextView android:id="@+id/fs_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+    android:textColor="#FFFFFF" android:textSize="22sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
+  <TextView android:id="@+id/fs_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+    android:textColor="#E6E1FA" android:textSize="14sp" android:maxLines="3" android:ellipsize="end" />
+  <ProgressBar android:id="@+id/fs_progress" style="@android:style/Widget.ProgressBar.Horizontal"
+    android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="12dp"
+    android:progressDrawable="@drawable/fs_progress" android:max="100" android:visibility="gone" />
+  <TextView android:id="@+id/fs_caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"
+    android:textColor="#CFC8F0" android:textSize="12sp" android:visibility="gone" />
+  <LinearLayout android:id="@+id/fs_buttons" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginTop="14dp" android:orientation="horizontal">
+    <TextView android:id="@+id/fs_btn1" android:layout_width="0dp" android:layout_weight="1.3" android:layout_height="40dp" android:gravity="center"
+      android:background="@drawable/fs_pill_solid" android:textColor="#120C2E" android:textSize="14sp" android:textStyle="bold" android:visibility="gone" />
+    <TextView android:id="@+id/fs_btn2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center"
+      android:layout_marginStart="8dp" android:background="@drawable/fs_pill_ghost" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:visibility="gone" />
+    <TextView android:id="@+id/fs_btn3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center"
+      android:layout_marginStart="8dp" android:background="@drawable/fs_pill_ghost" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:visibility="gone" />
+  </LinearLayout>
+</LinearLayout>

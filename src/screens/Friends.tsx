@@ -11,13 +11,13 @@ import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { supabase } from '../lib/supabase';
 import { call, loadState, syncMine, readCache, writeCache, FriendsError, type FriendsState, type Friend, type Challenge } from '../lib/friendsApi';
-import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, duelBonuses, type ChallengeKind, type Privacy } from '../lib/friendsLogic';
+import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, duelBonuses, feedLines, seasonOf, prevSeason, seasonName, seasonDaysLeft, seasonBoard, seasonAward, type ChallengeKind, type Privacy } from '../lib/friendsLogic';
 import { placeBoard, boardLine, tierFor, type Board, type Placed } from '../lib/ranks';
 import { useInvite } from '../lib/inviteLink';
 import { levelInfo, rankNumber, xpTotal } from '../lib/progress';
 import { fmtValue } from '../lib/records';
 
-type Tab = 'records' | 'board' | 'friends' | 'requests' | 'challenges';
+type Tab = 'records' | 'board' | 'friends' | 'requests' | 'challenges' | 'feed';
 type View_ = { v: 'main' } | { v: 'add' } | { v: 'privacy' } | { v: 'friend'; id: string } | { v: 'compare'; id: string } | { v: 'report'; id: string; name: string } | { v: 'newChallenge' };
 const REPORT_CATEGORIES: [string, string][] = [['harassment', 'Bullying or harassment'], ['inappropriate_name', 'Inappropriate name or avatar'], ['spam', 'Spam'], ['other', 'Something else']];
 const BLOCKED_NAMES = 'fitsmen:friends:blocked-names';
@@ -49,6 +49,10 @@ export default function FriendsScreen() {
       // Duel wins pay bonus XP once.
       const due = duelBonuses(s.duels ?? [], uid, Date.now(), data.bonusXp);
       if (Object.keys(due).length) set({ bonusXp: { ...(data.bonusXp ?? {}), ...due } });
+      // The previous season: a badge for the top 3 among friends, kept forever.
+      const ended = prevSeason(seasonOf(Date.now()));
+      const place = seasonAward(seasonBoard(s.weeks ?? [], ended, s.friends.filter((f) => f.shareXp).map((f) => f.id), uid));
+      if (place && !data.seasonBadges?.[ended]) set({ seasonBadges: { ...(data.seasonBadges ?? {}), [ended]: place } });
     } catch (e) {
       if (alive.current) setErr(e instanceof FriendsError ? e.kind : 'server');
     } finally { if (alive.current) setLoading(false); }
@@ -104,7 +108,7 @@ export default function FriendsScreen() {
       onStart={(kind, ids) => act(async () => { const r = await call<{ id: string }>('createChallenge', { kind, friendIds: ids }); await call('challengeProgress', { challengeId: r.id, value: valueFor(kind, data) }); }, 'Challenge started. It runs until Sunday.', () => { setTab('challenges'); back(); })} />;
     else body = (
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => refresh(true)} tintColor={colors.purple} colors={[colors.purple]} />}>
-        <View style={{ marginBottom: space.md }}><Segmented options={[['records', 'Records'], ['board', 'Ranks'], ['challenges', 'Weekly'], ['friends', state.incoming.length ? 'Friends •' : 'Friends']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
+        <View style={{ marginBottom: space.md }}><Segmented options={[['records', 'Records'], ['board', 'Ranks'], ['challenges', 'Weekly'], ['feed', 'Feed'], ['friends', state.incoming.length ? 'Friends •' : 'Friends']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>
         {err ? <View style={{ marginBottom: space.md }}><Notice text={`${errorText(err)} Showing what was loaded ${ago(state.loadedAt)}.`}><Button label="Try again" size="sm" variant="ghost" icon="refresh" onPress={() => refresh(true)} style={{ marginTop: 6 }} /></Notice></View> : null}
         {note ? <View style={{ marginBottom: space.md }}><Notice text={note} tone="accent" /></View> : null}
 
@@ -118,6 +122,8 @@ export default function FriendsScreen() {
           }} />}
         {tab === 'board' && <Leaderboard state={state} data={data} busy={busy} onOpen={(id) => setView({ v: 'friend', id })} onAdd={() => setView({ v: 'add' })}
           onJoin={() => act(() => call('setProfile', { username: me.username, avatar: me.avatar, border: me.border, shareLevel: me.shareLevel, shareXp: true, shareWorkouts: me.shareWorkouts, shareRecords: me.shareRecords }).then(() => call('publishStats', statsPayload(data, Date.now()))), 'You joined the leaderboard. Friends who joined can see your weekly XP.')} />}
+
+        {tab === 'feed' && <Feed state={state} me={me} onAdd={() => setView({ v: 'add' })} />}
 
         {tab === 'friends' && (state.incoming.length > 0 || state.outgoing.length > 0) && (<View style={{ marginBottom: space.lg }}>
           {state.incoming.length > 0 && <><Heading title="Asking to be your friend" /><Group>{state.incoming.map((r) => (
@@ -180,7 +186,7 @@ export default function FriendsScreen() {
 /* ---------------- leaderboard ---------------- */
 const MEDAL = ['#F2B93B', '#B9C3D1', '#D08A4E'];
 function Leaderboard({ state, data, busy, onOpen, onJoin, onAdd }: { state: FriendsState; data: any; busy: boolean; onOpen: (id: string) => void; onJoin: () => void; onAdd: () => void }) {
-  const [mode, setMode] = useState<'week' | 'level'>('week');
+  const [mode, setMode] = useState<'week' | 'season' | 'level'>('week');
   const me = state.me!;
   const myLevel = levelInfo(xpTotal(data)).level;
   const weekRows: Board[] = [
@@ -191,11 +197,21 @@ function Leaderboard({ state, data, busy, onOpen, onJoin, onAdd }: { state: Frie
     ...state.friends.filter((f) => f.level != null).map((f) => ({ id: f.id, username: f.username, avatar: f.avatar, value: f.level!, level: f.level, you: false })),
     ...(me.shareLevel ? [{ id: me.id, username: me.username, avatar: me.avatar, value: myLevel, level: myLevel, you: true }] : []),
   ];
-  const board = placeBoard(mode === 'week' ? weekRows : levelRows);
-  const unit = mode === 'week' ? 'XP' : 'levels';
+  const now = Date.now(), season = seasonOf(now);
+  const curWeek = (() => { const d = new Date(now); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+  // Your own current week comes from this phone (always up to date); everything else from the server.
+  const seasonWeeks = [...(state.weeks ?? []).filter((w) => !(w.userId === me.id && w.weekStart === curWeek)), ...(me.shareXp ? [{ userId: me.id, weekStart: curWeek, weekXp: weekXp(data, now) }] : [])];
+  const byId = new Map(state.friends.map((f) => [f.id, f] as const));
+  const seasonRows: Board[] = seasonBoard(seasonWeeks, season, state.friends.filter((f) => f.shareXp).map((f) => f.id), me.shareXp ? me.id : '').flatMap((r) => {
+    const p = r.you ? { username: me.username, avatar: me.avatar, level: me.shareLevel ? myLevel : null } : byId.get(r.userId);
+    return p ? [{ id: r.userId, username: p.username, avatar: p.avatar, value: r.xp, level: p.level ?? null, you: r.you }] : [];
+  });
+  const board = placeBoard(mode === 'week' ? weekRows : mode === 'season' ? seasonRows : levelRows);
+  const xpMode = mode !== 'level';
+  const unit = xpMode ? 'XP' : 'levels';
   const podium = board.slice(0, 3);
   const rest = board.slice(3);
-  const joined = mode === 'week' ? me.shareXp : me.shareLevel;
+  const joined = xpMode ? me.shareXp : me.shareLevel;
   return (
     <View>
       <GameCard style={{ paddingBottom: 18 }}>
@@ -203,17 +219,17 @@ function Leaderboard({ state, data, busy, onOpen, onJoin, onAdd }: { state: Frie
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View>
             <Text style={{ fontFamily: font.display, fontSize: 22, color: game.text, letterSpacing: -0.5 }}>Leaderboard</Text>
-            <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim, marginTop: 2 }}>{mode === 'week' ? 'XP earned this week. Resets every Monday.' : 'Highest level reached.'}</Text>
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim, marginTop: 2 }}>{mode === 'week' ? 'XP earned this week. Resets every Monday.' : mode === 'season' ? `${seasonName(season)} season, ${seasonDaysLeft(now)} day${seasonDaysLeft(now) === 1 ? '' : 's'} left. Top 3 earn a badge.` : 'Highest level reached.'}</Text>
           </View>
         </View>
         <View style={s.modeRow}>
-          {(['week', 'level'] as const).map((m) => (
+          {(['week', 'season', 'level'] as const).map((m) => (
             <Pressable key={m} onPress={() => setMode(m)} accessibilityRole="tab" accessibilityState={{ selected: mode === m }} style={[s.modeBtn, mode === m && s.modeOn]}>
-              <Text style={{ fontFamily: font.semibold, fontSize: 13, color: mode === m ? game.bg : game.dim }}>{m === 'week' ? 'This week' : 'All time'}</Text>
+              <Text style={{ fontFamily: font.semibold, fontSize: 13, color: mode === m ? game.bg : game.dim }}>{m === 'week' ? 'This week' : m === 'season' ? 'Season' : 'All time'}</Text>
             </Pressable>))}
         </View>
         {board.length === 0 ? (
-          <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 16 }}>Nobody has joined yet. When friends share their {mode === 'week' ? 'XP' : 'level'}, they show up here.</Text>
+          <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 16 }}>Nobody has joined yet. When friends share their {xpMode ? 'XP' : 'level'}, they show up here.</Text>
         ) : (
           <View style={s.podium}>
             {[1, 0, 2].map((i) => { const e = podium[i]; if (!e) return <View key={i} style={{ flex: 1 }} />;
@@ -222,7 +238,7 @@ function Leaderboard({ state, data, busy, onOpen, onJoin, onAdd }: { state: Frie
                 <Pressable key={e.id} style={{ flex: 1, alignItems: 'center' }} onPress={e.you ? undefined : () => onOpen(e.id)} accessibilityRole={e.you ? undefined : 'button'} accessibilityLabel={`Place ${e.place}, ${e.username}, ${e.value} ${unit}`}>
                   <View style={{ borderRadius: 30, borderWidth: 2, borderColor: MEDAL[e.place - 1] ?? game.line, padding: 2 }}><Avatar value={e.avatar} name={e.username} size={e.place === 1 ? 56 : 46} /></View>
                   <Text style={{ fontFamily: font.semibold, fontSize: 13, color: game.text, marginTop: 6 }} numberOfLines={1}>{e.you ? 'You' : e.username}</Text>
-                  <Text style={{ fontFamily: font.display, fontSize: 16, color: MEDAL[e.place - 1] ?? game.text, fontVariant: ['tabular-nums'] }}>{e.value.toLocaleString()}{mode === 'week' ? ' XP' : ''}</Text>
+                  <Text style={{ fontFamily: font.display, fontSize: 16, color: MEDAL[e.place - 1] ?? game.text, fontVariant: ['tabular-nums'] }}>{e.value.toLocaleString()}{xpMode ? ' XP' : ''}</Text>
                   <LinearGradient colors={[(MEDAL[e.place - 1] ?? '#666') + 'CC', (MEDAL[e.place - 1] ?? '#666') + '33']} style={[s.step, { height: h }]}>
                     <Text style={{ fontFamily: font.display, fontSize: 22, color: game.bg }}>{e.place}</Text>
                   </LinearGradient>
@@ -236,9 +252,9 @@ function Leaderboard({ state, data, busy, onOpen, onJoin, onAdd }: { state: Frie
             <Avatar value={e.avatar} name={e.username} size={32} />
             <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 15, color: game.text }} numberOfLines={1}>{e.you ? `${e.username} (you)` : e.username}</Text>
             {e.level ? <RankBadge level={e.level} size={30} /> : null}
-            <Text style={{ fontFamily: font.display, fontSize: 15, color: game.text, minWidth: 64, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{e.value.toLocaleString()}{mode === 'week' ? ' XP' : ''}</Text>
+            <Text style={{ fontFamily: font.display, fontSize: 15, color: game.text, minWidth: 64, textAlign: 'right', fontVariant: ['tabular-nums'] }}>{e.value.toLocaleString()}{xpMode ? ' XP' : ''}</Text>
           </Pressable>))}</View>}
-        <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim, marginTop: 14 }}>{boardLine(board, mode === 'week' ? 'XP' : 'levels')}</Text>
+        <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim, marginTop: 14 }}>{boardLine(board, xpMode ? 'XP' : 'levels')}</Text>
       </GameCard>
       {!joined && <View style={{ marginTop: space.md }}>
         <Notice text={mode === 'week' ? 'You are not on the weekly leaderboard. Joining shares your weekly and total XP with friends who also joined. You can leave any time in Privacy.' : 'Your level is hidden from friends, so you are not on this board. You can share it in Privacy.'} tone="accent" icon="trophy-outline">
@@ -471,7 +487,34 @@ export function ChallengeCard({ c, busy, onLeave, compact }: { c: Challenge; bus
   );
 }
 
+/** What you and your friends have been doing: finished workouts (only if shared), new records and duel wins. */
+function Feed({ state, me, onAdd }: { state: FriendsState; me: NonNullable<FriendsState['me']>; onAdd: () => void }) {
+  const lines = feedLines(state.feed ?? [], me, state.friends, Date.now());
+  if (!lines.length) return (
+    <Empty icon="pulse-outline" title="Nothing here yet" body={state.friends.length ? 'Finished workouts, new records and duel wins from you and your friends show up here.' : 'Add friends to see their workouts, records and duel wins here.'}>
+      {state.friends.length === 0 && <Button label="Add a friend" icon="person-add-outline" onPress={onAdd} />}
+    </Empty>
+  );
+  return (<>
+    <Group>{lines.map((l) => (
+      <View key={l.id} style={s.feedRow}>
+        <Avatar value={l.avatar} name={l.who} size={38} />
+        <View style={{ flex: 1 }}>
+          <Text style={type.body} numberOfLines={2}><Text style={{ fontFamily: font.semibold }}>{l.who}</Text> {l.text}</Text>
+          <Text style={type.small}>{l.when}</Text>
+        </View>
+        <View style={[s.feedIcon, { backgroundColor: l.icon === 'trophy' ? colors.tint : l.icon === 'flash' ? colors.successSoft : colors.surfaceHigher }]}>
+          <Ionicons name={l.icon} size={16} color={l.icon === 'trophy' ? colors.purple : l.icon === 'flash' ? colors.success : colors.textDim} />
+        </View>
+      </View>))}
+    </Group>
+    <Text style={[type.small, { marginTop: space.sm }]}>Workouts show here only for people who share them (Privacy). Records and duel wins are always shared with friends.</Text>
+  </>);
+}
+
 const s = StyleSheet.create({
+  feedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space.md, paddingVertical: 12 },
+  feedIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   page: { paddingHorizontal: 20, paddingTop: space.sm, paddingBottom: space.xl },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.md },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },

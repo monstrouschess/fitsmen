@@ -312,13 +312,14 @@ export function Field(p: TextInputProps & { label: string; error?: string; hint?
 
 /** Top-level tab switch inside a screen or modal. */
 export function Segmented<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
+  const tight = options.length >= 5;   // five tabs on a phone: smaller text so no label is cut off
   return (
     <View style={s.seg} accessibilityRole="tablist">
       {options.map(([k, l]) => {
         const on = k === value;
         return (
-          <Pressable key={k} onPress={() => onChange(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={l} style={[s.segItem, on && s.segOn]}>
-            <Text style={{ fontFamily: on ? font.semibold : font.medium, fontSize: 14, color: on ? colors.text : colors.textDim }} numberOfLines={1}>{l}</Text>
+          <Pressable key={k} onPress={() => onChange(k)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={l} style={[s.segItem, on && s.segOn, tight && { paddingHorizontal: 2 }]}>
+            <Text style={{ fontFamily: on ? font.semibold : font.medium, fontSize: tight ? 13 : 14, letterSpacing: tight ? -0.2 : 0, color: on ? colors.text : colors.textDim }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{l}</Text>
           </Pressable>
         );
       })}

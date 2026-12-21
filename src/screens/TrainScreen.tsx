@@ -19,12 +19,20 @@ import ExerciseDetail from './ExerciseDetail';
 import ExerciseLibrary from './ExerciseLibrary';
 import CoachAvatar from '../components/CoachAvatar';
 import { setWorkoutFocus } from '../lib/workoutFocus';
+import { postWorkout } from '../lib/friendsApi';
+import { Mobility, WARMUP, WARMUP_TEXT, WARMUP_MINUTES } from '../components/Mobility';
+import { swapOptions, swapTo } from '../lib/swap';
 
 type Phase = 'idle' | 'work' | 'rest' | 'done';
 
 export default function TrainScreen() {
   const { today, todayPlan, completeWorkout, data } = useStore();
-  const list = today() ?? defaultList;
+  const base = today() ?? defaultList;
+  // Swaps last for this session only: the programme is never changed.
+  const [swaps, setSwaps] = useState<Record<number, (typeof base)[number]>>({});
+  const list = base.map((e, i) => swaps[i] ?? e);
+  const [warm, setWarm] = useState(false);
+  const [swapOpen, setSwapOpen] = useState(false);
   const plan = todayPlan();
   const [phase, setPhase] = useState<Phase>('idle');
   const [ei, setEi] = useState(0);
@@ -71,9 +79,10 @@ export default function TrainScreen() {
     const exercises = list.map((e) => ({ id: e.id, name: e.name, sets: r.logs.filter((l) => l.id === e.id).map((l) => l.log) }));
     const res = completeWorkout({ id: r.id, startedAt: r.startedAt, endedAt: Date.now(), name: plan?.title ?? 'Starter session', status, plannedSets: list.reduce((a, e) => a + e.sets, 0), programmeDay: plan?.index, exercises });
     setResult(res);
+    if (status === 'completed') void postWorkout(plan?.title ?? 'Starter session');   // the friends feed; only if Workouts is shared
     return res;
   };
-  const start = () => { run.current = { id: `w-${Date.now()}`, startedAt: Date.now(), logs: [], saved: false }; finished.current = ''; setResult(null); setEi(0); setSet(1); setCount(0); setPhase('work'); };
+  const start = () => { setWarm(false); setSwaps({}); run.current = { id: `w-${Date.now()}`, startedAt: Date.now(), logs: [], saved: false }; finished.current = ''; setResult(null); setEi(0); setSet(1); setCount(0); setPhase('work'); };
   const leave = () => { stopTimer(); stopSpeaking(); setConfirmEnd(false); setPhase('idle'); };
   const endEarly = () => { stopTimer(); setConfirmEnd(false); if (save('partial')) setPhase('done'); else setPhase('idle'); };
 
@@ -98,7 +107,7 @@ export default function TrainScreen() {
   const rep = () => { if (finished.current === `${ei}-${set}`) return; const n = countRef.current + 1; setCount(n); if (!timed && n >= ex.reps!) finishSet(); };
   const startHold = () => tick(ex.seconds!, finishSet);
   const { flow, act } = useReminders();
-  useEffect(() => { if (!flow.startRequested) return; if (phase === 'idle' && list.length) start(); act({ t: 'consumeStart' }); }, [flow.startRequested]);
+  useEffect(() => { if (!flow.startRequested) return; if (phase === 'idle' && list.length) setWarm(true); act({ t: 'consumeStart' }); }, [flow.startRequested]);
 
   const inWorkout = phase === 'work' || phase === 'rest';
   useEffect(() => { setWorkoutFocus(inWorkout); }, [inWorkout]);
@@ -150,8 +159,9 @@ export default function TrainScreen() {
           </Group>
           <Text style={[type.small, { marginTop: 10 }]}>Camera counting is available where you see the camera icon.</Text>
         </ScrollView>
-        <View style={s.footer}><PrimaryButton label="Start workout" icon="play" onPress={start} /></View>
+        <View style={s.footer}><PrimaryButton label="Start workout" icon="play" onPress={() => setWarm(true)} /><Text style={[type.small, { textAlign: 'center', marginTop: 6 }]}>Starts with a {WARMUP_MINUTES}-minute warm-up you can skip.</Text></View>
         {guideModal}
+        <Mobility visible={warm} moves={WARMUP} text={WARMUP_TEXT} onClose={() => setWarm(false)} onDone={start} />
       </SafeAreaView></Screen>
     );
   }
@@ -215,6 +225,7 @@ export default function TrainScreen() {
 
       <Text style={[type.display, { marginTop: space.lg }]} numberOfLines={2}>{resting ? 'Rest' : ex.name}</Text>
       <Text style={type.caption}>{resting ? `Next: ${set >= ex.sets ? list[ei + 1]?.name ?? 'finish' : `${ex.name}, set ${set + 1}`}` : `Set ${set} of ${ex.sets}, target ${timed ? `${target}s` : `${target} reps`}`}</Text>
+      {!resting && set === 1 && count === 0 && !running && !camOpen && <Button label="Swap exercise" icon="swap-horizontal" size="sm" variant="ghost" onPress={() => setSwapOpen(true)} style={{ alignSelf: 'flex-start', marginTop: 6 }} />}
 
       <View style={s.center}>
         <Text style={[s.big, resting && { color: colors.purpleBright }]} accessibilityLiveRegion="polite">{resting ? left : timed ? (left || target) : count}</Text>
@@ -252,6 +263,17 @@ export default function TrainScreen() {
       </View>
 
       {guideModal}
+      <Modal visible={swapOpen} transparent animationType="fade" onRequestClose={() => setSwapOpen(false)}>
+        <View style={s.overlay}><View style={s.sheet}>
+          <Text style={type.display}>Swap {ex.name}</Text>
+          <Text style={[type.body, { color: colors.textDim, marginVertical: 12 }]}>For today only. Your programme stays the same.</Text>
+          {(() => { const opts = swapOptions(base[ei], data.equipment, list.map((e) => e.id)).filter((o) => o.id !== ex.id); return opts.length ? (
+            <Group>{opts.map((o) => <Row key={o.id} title={o.name} subtitle={o.muscles.primary.slice(0, 2).join(', ')} onPress={() => { setSwaps((m) => ({ ...m, [ei]: swapTo(base[ei], o) })); setCount(0); setSwapOpen(false); }} />)}</Group>
+          ) : <Text style={type.caption}>No other exercise fits your equipment right now.</Text>; })()}
+          {swaps[ei] && <Button label={`Back to ${base[ei].name}`} icon="arrow-undo" onPress={() => { setSwaps((m) => { const n = { ...m }; delete n[ei]; return n; }); setSwapOpen(false); }} style={{ marginTop: space.md }} />}
+          <Button label="Cancel" variant="ghost" onPress={() => setSwapOpen(false)} style={{ marginTop: 8 }} />
+        </View></View>
+      </Modal>
       <Modal visible={confirmEnd} transparent animationType="fade" onRequestClose={() => setConfirmEnd(false)}>
         <View style={s.overlay}><View style={s.sheet}>
           <Text style={type.display}>End workout here?</Text>

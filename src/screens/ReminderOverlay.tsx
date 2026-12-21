@@ -48,7 +48,7 @@ export default function ReminderOverlay() {
             {o.screen === 'reminder' && (<View style={s.center}>
               <Ionicons name="alarm" size={64} color={colors.text} />
               <Text style={[type.caption, { marginTop: space.lg }]}>{DAYS[o.dayIndex]}{time ? ` · ${fmt(time)}` : ''}</Text>
-              <Text style={[type.display, { fontSize: 40, textAlign: 'center', marginVertical: 8 }]}>{pickMessage(Date.now(), o.dayIndex)}</Text>
+              <Text style={[type.display, { fontSize: 40, lineHeight: 48, paddingBottom: 4, textAlign: 'center', marginVertical: 8 }]}>{pickMessage(Date.now(), o.dayIndex)}</Text>
               <Text style={[type.title, { color: colors.textDim, textAlign: 'center' }]}>{title}</Text>
               <View style={s.actions}>
                 <PrimaryButton label="Start Workout" onPress={startWorkout} />

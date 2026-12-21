@@ -1,5 +1,5 @@
 // Home: your bedtime lock at a glance, with Change (times and apps) in a sheet.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,8 +8,9 @@ import { colors, space, type } from '../theme';
 import { useStore } from '../store';
 import { BedtimePicker } from './BedtimePicker';
 import { AppPicker } from './AppPicker';
-import { DEFAULT_BEDTIME, clock, lockedNames, triesLine } from '../lib/lockLogic';
-import { status as lockStatus, bedtimeTries } from '../lib/focusLock';
+import { DEFAULT_BEDTIME, clock, lockedNames, triesLine, sleepButtonTime, lastNight, fmtSleep } from '../lib/lockLogic';
+import { status as lockStatus, bedtimeTries, sleepState, sleepNow, awakeNow, sleepModeAvailable } from '../lib/focusLock';
+import { AppState } from 'react-native';
 
 export function BedtimeCard() {
   const { data, set } = useStore();
@@ -19,6 +20,13 @@ export function BedtimeCard() {
   const missing = lock.available && (!lock.usageAccess || !lock.overlay);
   const names = lockedNames(data.focus.apps);
   const tries = triesLine(bedtimeTries(), Date.now());   // private: only this phone knows it
+  // Re-read the sleep state when the app comes back (the notification buttons change it from outside).
+  const [, setTick] = useState(0);
+  useEffect(() => { const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setTick((t) => t + 1); }); return () => sub.remove(); }, []);
+  const sleep = sleepState();
+  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const night = lastNight(sleep.log, Date.now());
+  const [sleepMsg, setSleepMsg] = useState('');
   return (
     <>
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Bedtime lock ${clock(b.bed)} to ${clock(b.wake)}. Change`}>
@@ -35,6 +43,15 @@ export function BedtimeCard() {
         <Text style={[type.label, { color: colors.purple }]}>Change</Text>
       </Card>
       </Pressable>
+      {sleepModeAvailable() && (sleep.sleeping || sleepButtonTime(b, nowMin)) && (
+        <View style={{ marginTop: 10 }}>
+          {sleep.sleeping
+            ? <PrimaryButton label="I'm awake" icon="sunny-outline" onPress={() => { const r = awakeNow(); setSleepMsg(r ? `You slept ${fmtSleep(r.minutes)}.` : ''); setTick((t) => t + 1); }} />
+            : <PrimaryButton label="Sleeping now" icon="moon" onPress={() => { const end = sleepNow(); setSleepMsg(end ? `Sleep well. Apps locked until ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''); setTick((t) => t + 1); }} />}
+        </View>
+      )}
+      {sleepMsg ? <Text style={[type.small, { marginTop: 6, color: colors.purple }]}>{sleepMsg}</Text>
+        : night ? <Text style={[type.small, { marginTop: 6 }]}>Last night: {fmtSleep(night.minutes)} of sleep (counting 20 min to fall asleep).</Text> : null}
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
           <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled">

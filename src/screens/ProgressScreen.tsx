@@ -8,9 +8,11 @@ import { TIERS, xpForLevel } from '../lib/ranks';
 import { LADDER } from '../lib/progress';
 import { colors, font, game, radius, space, type } from '../theme';
 import { useStore, WorkoutRecord } from '../store';
+import { seasonName } from '../lib/friendsLogic';
+const SEASON_MEDAL = ['#F5C451', '#C9CED6', '#D68A4E'];
 import HabitsHub from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
-import { ACHIEVEMENTS, bests, dateStr, describeRecord, levelInfo, rankFor, stats, xpTotal, xpBreakdown, weekActivity, weekStart, weeklyCounts } from '../lib/progress';
+import { ACHIEVEMENTS, badgeProgress, bests, dateStr, describeRecord, levelInfo, rankFor, stats, xpTotal, xpBreakdown, weekActivity, weekStart, weeklyCounts } from '../lib/progress';
 
 const L = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const nice = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -69,6 +71,7 @@ export default function ProgressScreen() {
   const [hub, setHub] = useState(false);
   const [tool, setTool] = useState<Tool | null>(null);
   const [allHistory, setAllHistory] = useState(false);
+  const [pick, setPick] = useState<string | null>(null);
   const w = data.workouts;
   const rec = w.find((r) => r.id === open);
   if (rec) return <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}><Detail r={rec} back={() => setOpen(null)} /></SafeAreaView></Screen>;
@@ -81,7 +84,10 @@ export default function ProgressScreen() {
   const first = new Date(now.getFullYear(), now.getMonth() + mo, 1);
   const dim = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const cells = [...Array((first.getDay() + 6) % 7).fill(null), ...Array.from({ length: dim }, (_, i) => i + 1)];
-  const mark = (d: number) => { const k = dateStr(new Date(first.getFullYear(), first.getMonth(), d).getTime()); const rs = w.filter((r) => r.date === k); return rs.some((r) => r.status === 'completed') ? 'done' : rs.length ? 'part' : ''; };
+  const keyOf = (d: number) => dateStr(new Date(first.getFullYear(), first.getMonth(), d).getTime());
+  const picked = pick ? w.filter((r) => r.date === pick).sort((a, z) => a.startedAt - z.startedAt) : [];
+  const checkIns = Object.keys(data.daily?.done ?? {}).length;
+  const mark = (d: number) => { const k = keyOf(d); const rs = w.filter((r) => r.date === k); return rs.some((r) => r.status === 'completed') ? 'done' : rs.length ? 'part' : ''; };
   const b = xpBreakdown(data);
   const history = [...w].sort((a, z) => z.startedAt - a.startedAt);
   const shown = allHistory ? history : history.slice(0, 20);
@@ -131,16 +137,22 @@ export default function ProgressScreen() {
 
           <Card style={{ marginTop: space.lg }}>
             <View style={s.monthRow}>
-              <Pressable onPress={() => setMo(mo - 1)} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={10} style={s.monthBtn}><Ionicons name="chevron-back" size={20} color={colors.text} /></Pressable>
+              <Pressable onPress={() => { setMo(mo - 1); setPick(null); }} accessibilityRole="button" accessibilityLabel="Previous month" hitSlop={10} style={s.monthBtn}><Ionicons name="chevron-back" size={20} color={colors.text} /></Pressable>
               <Text style={type.title}>{first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</Text>
-              <Pressable onPress={() => mo < 0 && setMo(mo + 1)} disabled={mo >= 0} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={10} style={[s.monthBtn, mo >= 0 && { opacity: 0.3 }]}><Ionicons name="chevron-forward" size={20} color={colors.text} /></Pressable>
+              <Pressable onPress={() => { if (mo < 0) { setMo(mo + 1); setPick(null); } }} disabled={mo >= 0} accessibilityRole="button" accessibilityLabel="Next month" hitSlop={10} style={[s.monthBtn, mo >= 0 && { opacity: 0.3 }]}><Ionicons name="chevron-forward" size={20} color={colors.text} /></Pressable>
             </View>
             <View style={s.grid}>{L.map((x, i) => <Text key={i} style={[s.cell, type.small]}>{x}</Text>)}{cells.map((d, i) => { const m = d ? mark(d) : '';
-              return <View key={i} style={s.cell}>{d ? <View style={[s.day, m === 'done' && { backgroundColor: colors.purple }, m === 'part' && { borderWidth: 1.5, borderColor: colors.purple }]}><Text style={{ color: m ? colors.text : colors.textDim, fontSize: 13, fontFamily: font.medium }}>{d}</Text></View> : null}</View>; })}</View>
+              const k = d ? keyOf(d) : ''; const sel = !!d && pick === k;
+              return <View key={i} style={s.cell}>{d ? <Pressable onPress={() => setPick(sel ? null : k)} accessibilityRole="button" accessibilityLabel={`${d}: ${m === 'done' ? 'workout completed' : m === 'part' ? 'partial workout' : 'nothing logged'}`} hitSlop={2} style={[s.day, m === 'done' && { backgroundColor: colors.purple }, m === 'part' && { borderWidth: 1.5, borderColor: colors.purple }, k === today && !m && { borderWidth: 1.5, borderColor: colors.borderStrong }, sel && s.daySel]}><Text style={{ color: m === 'done' ? '#FFFFFF' : m ? colors.text : colors.textDim, fontSize: 13, fontFamily: font.medium }}>{d}</Text></Pressable> : null}</View>; })}</View>
             <View style={{ flexDirection: 'row', gap: 16 }}>
               <View style={s.legend}><View style={[s.legendDot, { backgroundColor: colors.purple }]} /><Text style={type.small}>Completed</Text></View>
               <View style={s.legend}><View style={[s.legendDot, { borderWidth: 1.5, borderColor: colors.purple }]} /><Text style={type.small}>Partial</Text></View>
             </View>
+            {pick ? (<View style={{ marginTop: space.md }}>
+              <Text style={type.label}>{new Date(pick + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+              {picked.length ? picked.map((r) => <Row key={r.id} title={r.name} subtitle={`${r.status === 'completed' ? 'Completed' : 'Partial'}, ${r.setsCompleted} sets, ${Math.max(1, Math.round(r.durationSec / 60))} min`} value={`+${r.xp} XP`} onPress={() => setOpen(r.id)} />)
+                : <Text style={[type.caption, { marginTop: 4 }]}>No workout logged. Rest days count as part of training.</Text>}
+            </View>) : <Text style={[type.small, { marginTop: space.sm }]}>Tap a day to see what you did.</Text>}
           </Card>
 
           {pbs.length > 0 && <>
@@ -157,8 +169,19 @@ export default function ProgressScreen() {
                 : <View style={s.badgeIcon}><Ionicons name="lock-closed-outline" size={18} color={colors.textFaint} /></View>}
               <Text style={[type.label, { marginTop: 8 }, got ? { color: game.text } : { color: colors.textDim }]} numberOfLines={2}>{a.name}</Text>
               <Text style={[type.small, { marginTop: 2 }, got && { color: game.dim }]} numberOfLines={3}>{got ? `Unlocked ${nice(got)}` : a.desc}</Text>
+              {!got && (() => { const p = badgeProgress(a.id, w, checkIns); return p ? <View style={{ marginTop: 8 }}><Meter value={p.have / p.need} height={4} /><Text style={[type.small, { marginTop: 3 }]}>{p.have} of {p.need}</Text></View> : null; })()}
             </View>); })}
         </View>
+
+        <Heading title="Season badges" style={{ marginTop: space.lg }} />
+        {Object.keys(data.seasonBadges ?? {}).length ? (
+          <View style={s.badges}>{Object.entries(data.seasonBadges!).sort((a, z) => z[0].localeCompare(a[0])).map(([season, place]) => (
+            <View key={season} style={[s.badge, s.badgeGot]} accessibilityLabel={`${seasonName(season)} season, place ${place}`}>
+              <View style={[s.badgeIcon, { backgroundColor: SEASON_MEDAL[place - 1] ?? '#B58CFF' }]}><Ionicons name="trophy" size={20} color="#1A1300" /></View>
+              <Text style={[type.label, { marginTop: 8, color: game.text }]}>{seasonName(season)} {season.slice(0, 4)}</Text>
+              <Text style={[type.small, { marginTop: 2, color: game.dim }]}>{place === 1 ? '1st' : place === 2 ? '2nd' : '3rd'} among friends</Text>
+            </View>))}</View>
+        ) : <Text style={type.caption}>Finish a month in the top 3 of the Season leaderboard (Friends, Ranks) to earn one. Each month starts fresh.</Text>}
 
         {w.length > 0 && <View>
           <Heading title="Workout history" style={{ marginTop: space.lg }} />
@@ -187,10 +210,11 @@ const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginVertical: 12 },
   cell: { width: `${100 / 7}%`, alignItems: 'center', justifyContent: 'center', paddingVertical: 3, textAlign: 'center' },
   day: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  daySel: { transform: [{ scale: 1.12 }], shadowColor: '#5B3DF5', shadowOpacity: 0.35, shadowRadius: 6, elevation: 4, borderWidth: 2, borderColor: colors.purpleBright },
   legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  badge: { width: '31.4%', padding: 12, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  badge: { width: '31%', flexGrow: 0, padding: 12, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   badgeIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },
   badgeGot: { backgroundColor: game.bg, borderColor: game.bg },
   ladder: { flexDirection: 'row', justifyContent: 'space-between', marginTop: space.md, paddingHorizontal: 4 },

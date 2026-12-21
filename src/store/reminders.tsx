@@ -55,9 +55,15 @@ export function ReminderProvider({ children }: { children: React.ReactNode }) {
   const sync = () => { const sig = currentSignature(dataRef.current); if (sig !== lastSig.current) { lastSig.current = sig; scheduleFromData(dataRef.current, false); } };
   useEffect(() => { sync(); }, [data.reminders, data.programme, data.restDays, data.days]);
 
+  // The full-screen workout page (Android) already asked. "Let's go" goes straight to the workout; Snooze or Not today
+  // means the in-app reminder does not ask the same question again.
+  const goHandled = useRef(0);
+  const fullScreenAnswer = () => { const c = lock.workoutChoice(); const age = Date.now() - c.at; return c.choice && age >= 0 && age < 10 * 60_000 ? c : null; };
+  const checkGo = () => { const c = fullScreenAnswer(); if (c?.choice === 'go' && goHandled.current !== c.at) { goHandled.current = c.at; lock.markWorkoutChoice('started'); startWorkout(); } };
+  useEffect(() => { checkGo(); const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setTimeout(checkGo, 300); }); return () => sub.remove(); }, []);
   // Notification taps (including cold start) and notifications arriving while the app is open.
   const handle = useCallback((type: unknown, dayIndex: unknown) => {
-    if (type === 'workout' && typeof dayIndex === 'number') act({ t: 'open', dayIndex });
+    if (type === 'workout' && typeof dayIndex === 'number') { const c = fullScreenAnswer(); if (c?.choice === 'go') checkGo(); else if (!c) act({ t: 'open', dayIndex }); }
     if (type === 'snooze_return') act({ t: 'expire', now: Number.MAX_SAFE_INTEGER });
   }, [act]);
   const last = Notifications.useLastNotificationResponse();

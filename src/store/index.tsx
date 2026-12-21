@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { Exercise } from '../data/exercises';
 import { resolveItem } from '../lib/programmeItems';
 import { Approval, Activation, applyActivation, applyRestore, stripProgramme } from '../lib/programmeGuard';
-import { applyWorkout, levelInfo, xpTotal } from '../lib/progress';
+import { applyWorkout, evaluateAchievements, levelInfo, xpTotal } from '../lib/progress';
 import { Daily, Out, emptyDaily, dailyAchievements, ymd } from '../lib/daily';
 import type { Entry, JOut } from '../lib/journal';
 import { VoiceSettings, defaultVoice } from '../lib/voice';
@@ -29,6 +29,8 @@ export type Data = {
   bedtime?: { bed: number; wake: number; weekendBed?: number; weekendWake?: number };
   /** Bonus XP, e.g. 'duel:<id>': 30. Each key is paid once. */
   bonusXp?: Record<string, number>;
+  /** Season badges: 'YYYY-MM' to your place (1-3) among friends that month. */
+  seasonBadges?: Record<string, number>;
   /** Highest rank already celebrated with the rank-up animation. */
   seenRank?: number;
   /** Week (Monday date) the level-up offer was last shown or turned down. */
@@ -140,6 +142,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Updates dataRef at once, like every other action, so a set() followed by another action in the same tap
   // (onboarding: set answers, then activate the plan) builds on it instead of overwriting it with stale data.
   const set = (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => { const next = { ...dataRef.current, ...stripProgramme(p) }; dataRef.current = next; setData(next); };   // can never change the programme
+  // Badges added in an update unlock for work already done (dated by the latest workout), without waiting for the next session.
+  useEffect(() => {
+    if (!ready) return;
+    const cur = dataRef.current;
+    const missing = evaluateAchievements(cur.workouts, cur).filter((id) => !cur.achievements[id]);
+    if (!missing.length) return;
+    const last = cur.workouts.reduce((d, w) => (w.date > d ? w.date : d), '');
+    set({ achievements: { ...cur.achievements, ...Object.fromEntries(missing.map((id) => [id, last])) } });
+  }, [ready, data.workouts.length]);
   const activateProgramme = (p: Programme, a?: Approval): Activation => { const r = applyActivation(dataRef.current, p, a); if (r.ok) { dataRef.current = r.data; setData(r.data); } return r; };
   const restoreProgramme = (a?: Approval): Activation => { const r = applyRestore(dataRef.current, a); if (r.ok) { dataRef.current = r.data; setData(r.data); } return r; };
   const signOut = async () => { await supabase?.auth.signOut(); set({ localOnly: false }); };

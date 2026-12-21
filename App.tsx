@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { checkBeaten } from './src/lib/beatenWatch';
-import { scheduleWindDown } from './src/lib/notify';
+import { scheduleWindDown, cancelWindDown } from './src/lib/notify';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -9,8 +9,8 @@ import * as Notifications from 'expo-notifications';
 import Tabs from './src/navigation/Tabs';
 import AuthScreen from './src/screens/AuthScreen';
 import Onboarding from './src/screens/Onboarding';
-import { setBedtime } from './src/lib/focusLock';
-import { lockList, validBedtime } from './src/lib/lockLogic';
+import { setBedtime, setWorkoutTimes, sleepModeAvailable } from './src/lib/focusLock';
+import { lockList, validBedtime, workoutTimes } from './src/lib/lockLogic';
 import { StoreProvider, useStore } from './src/store';
 import { colors, scheme } from './src/theme';
 import { ReminderProvider } from './src/store/reminders';
@@ -29,8 +29,12 @@ function BedtimeSync() {
   React.useEffect(() => {
     if (!b || !validBedtime(b)) return;
     setBedtime(b.bed, b.wake, pkgs ? pkgs.split(',') : [], b.weekendBed ?? b.bed, b.weekendWake ?? b.wake);
-    scheduleWindDown(b);
+    // With the full app the phone shows its own "Going to sleep?" prompt (with a Sleeping now button) instead.
+    if (sleepModeAvailable()) cancelWindDown(); else scheduleWindDown(b);
   }, [b?.bed, b?.wake, b?.weekendBed, b?.weekendWake, pkgs]);
+  // Workout reminders also open the full-screen "It's workout time" screen.
+  const times = JSON.stringify(workoutTimes(data.reminders, (data.programme?.days ?? []).map((d) => d?.title ?? null)));
+  React.useEffect(() => { setWorkoutTimes(JSON.parse(times)); }, [times]);
   return null;
 }
 /** Checks for beaten records and finished duels when the app opens or comes back, and pays duel XP once. */

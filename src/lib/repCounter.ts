@@ -96,6 +96,8 @@ export type Counter = {
   depthRef: number | null;
   /** Plank: time held in position, and when the body left it. */
   holdMs?: number; outSince?: number | null;
+  /** Form: the deepest point of the rep in progress, and a 0-100 score per counted rep. */
+  repExtreme?: number | null; repScores?: number[]; shallow?: number; fast?: number;
 };
 export const createCounter = (ex: ExId, target: number, startReps = 0): Counter => ({
   ex, target, reps: startReps, armed: false, phase: 'rest', peakHit: false, peakFrames: 0, restFrames: 0, ema: null,
@@ -175,16 +177,43 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
   let counted = false;
   if (c.phase === 'rest') {
     if (!leaving && c.top != null) n.top = down ? Math.max(c.top * 0.9 + ema * 0.1, Math.min(c.top, ema) ) : Math.min(c.top * 0.9 + ema * 0.1, Math.max(c.top, ema));
-    if (leaving) n = { ...n, phase: 'out', leftRestAt: f.t, peakHit: false, peakFrames: 0 };
+    if (leaving) n = { ...n, phase: 'out', leftRestAt: f.t, peakHit: false, peakFrames: 0, repExtreme: ema };
     else return { counter: { ...n, status: 'ready', message: 'Ready.' }, counted: false };
   } else {
+    n.repExtreme = c.repExtreme == null ? ema : down ? Math.min(c.repExtreme, ema) : Math.max(c.repExtreme, ema);
     if (atPeak) { n.peakFrames = c.peakFrames + 1; if (n.peakFrames >= 2) n.peakHit = true; }
     if (atRest) {
-      if (c.peakHit && f.t - c.leftRestAt >= cfg.minCycleMs && f.t - c.lastCountAt >= cfg.minGapMs) { n.reps = c.reps + 1; n.lastCountAt = f.t; counted = true; }
+      if (c.peakHit && f.t - c.leftRestAt >= cfg.minCycleMs && f.t - c.lastCountAt >= cfg.minGapMs) {
+        n.reps = c.reps + 1; n.lastCountAt = f.t; counted = true;
+        const q = repQuality(c.ex, n.repExtreme ?? ema, f.t - c.leftRestAt);
+        n.repScores = [...(c.repScores ?? []), q.score]; n.shallow = (c.shallow ?? 0) + (q.shallow ? 1 : 0); n.fast = (c.fast ?? 0) + (q.fast ? 1 : 0);
+      }
       n = { ...n, phase: 'rest', peakHit: false, peakFrames: 0 };
     }
   }
   if (n.reps >= n.target) return { counter: { ...n, status: 'reached', message: 'Target reached. You can finish the set.' }, counted };
   const msg = n.phase === 'rest' ? 'Ready.' : n.peakHit ? 'Now return to the start position.' : HINT[c.ex];
   return { counter: { ...n, status: n.phase === 'out' ? 'tracking' : 'ready', message: msg }, counted };
+}
+
+/* ---------------- Form score ---------------- */
+// Depth: a rep that only just reaches the counting line scores 70; going 15 degrees past it scores 100.
+// Control: a rep faster than 0.9 s loses 15 points. The tip names the most common problem.
+export const FAST_MS = 900;
+export function repQuality(ex: ExId, extreme: number, cycleMs: number): { score: number; shallow: boolean; fast: boolean } {
+  if (ex === 'plank') return { score: 100, shallow: false, fast: false };
+  const cfg = CFG[ex]; const down = cfg.peak < cfg.rest;
+  const margin = down ? cfg.peak - extreme : extreme - cfg.peak;
+  let score = Math.max(50, Math.min(100, 70 + margin * 2));
+  const fast = cycleMs < FAST_MS; if (fast) score -= 15;
+  return { score: Math.max(0, Math.round(score)), shallow: margin < 5, fast };
+}
+const TIP: Record<ExId, string> = { pushup: 'Lower your chest a little further each rep.', squat: 'Sit a little deeper, hips back.', situp: 'Come up a little higher each rep.', plank: '' };
+/** Average form for the set so far (null before 2 reps) and one tip. */
+export function formScore(c: Counter): { score: number; tip: string } | null {
+  const s = c.repScores ?? [];
+  if (c.ex === 'plank' || s.length < 2) return null;
+  const score = Math.round(s.reduce((a, b) => a + b, 0) / s.length);
+  const tip = (c.fast ?? 0) > s.length / 3 ? 'Slow down: about one second down, one second up.' : (c.shallow ?? 0) > s.length / 3 ? TIP[c.ex] : score >= 85 ? 'Clean reps. Keep that form.' : TIP[c.ex];
+  return { score, tip };
 }

@@ -202,3 +202,47 @@ export function beatenAlerts(rows: RecordRow[], duels: Duel[], me: string, names
   }
   return out.slice(0, 5);
 }
+
+/** "2 h ago", "yesterday", "3 d ago" for the activity feed. */
+export function agoShort(iso: string, now: number): string {
+  const m = Math.max(0, Math.floor((now - Date.parse(iso)) / 60000));
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'yesterday' : `${d} d ago`;
+}
+export type FeedLine = { id: number; who: string; you: boolean; avatar: string; text: string; icon: 'barbell' | 'trophy' | 'flash'; when: string };
+/** Activity from you and friends, newest first. Items from people no longer on the list (removed, blocked) are dropped. */
+export function feedLines(items: { id: number; userId: string; kind: string; body: string; at: string }[], me: { id: string; username: string; avatar: string }, friends: { id: string; username: string; avatar: string }[], now: number, max = 25): FeedLine[] {
+  const people = new Map(friends.map((f) => [f.id, f] as const));
+  return [...items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((i) => {
+    const p = i.userId === me.id ? me : people.get(i.userId);
+    if (!p || now - Date.parse(i.at) > 14 * 86400000) return [];
+    return [{ id: i.id, who: i.userId === me.id ? 'You' : p.username, you: i.userId === me.id, avatar: p.avatar, text: i.body, icon: i.kind === 'record' ? 'trophy' as const : i.kind === 'duel' ? 'flash' as const : 'barbell' as const, when: agoShort(i.at, now) }];
+  }).slice(0, max);
+}
+
+/* ---------- monthly seasons ---------- */
+// A season is a calendar month (UTC, like the server's weeks). Season XP = the weekly XP of weeks that start in that month.
+// Only people who share XP are on it. Top 3 among at least 2 people earn that month's season badge. Nothing is ever taken away.
+export const seasonOf = (t: number) => new Date(t).toISOString().slice(0, 7);
+export function prevSeason(season: string): string { const [y, m] = season.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; }
+export function seasonName(season: string): string { const [y, m] = season.split('-').map(Number); return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }); }
+export function seasonDaysLeft(now: number): number { const d = new Date(now); const end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); return Math.max(1, Math.ceil((end - now) / 86400000)); }
+export type SeasonRow = { userId: string; xp: number; place: number; you: boolean };
+export function seasonBoard(weeks: { userId: string; weekStart: string; weekXp: number | null }[], season: string, allowed: string[], me: string): SeasonRow[] {
+  const ok = new Set([...allowed, me]);
+  const sum = new Map<string, number>();
+  for (const w of weeks) if (ok.has(w.userId) && w.weekStart.slice(0, 7) === season && w.weekXp != null) sum.set(w.userId, (sum.get(w.userId) ?? 0) + Math.max(0, w.weekXp));
+  const rows = [...sum.entries()].filter(([, xp]) => xp > 0).sort((a, b) => b[1] - a[1]);
+  let place = 0, last = -1;
+  return rows.map(([userId, xp], i) => { if (xp !== last) { place = i + 1; last = xp; } return { userId, xp, place, you: userId === me }; });
+}
+/** Your season badge for a finished season: 1, 2 or 3 when you placed there among 2 or more people; null otherwise. */
+export function seasonAward(board: SeasonRow[]): 1 | 2 | 3 | null {
+  if (board.length < 2) return null;
+  const mine = board.find((r) => r.you);
+  return mine && mine.place <= 3 ? (mine.place as 1 | 2 | 3) : null;
+}

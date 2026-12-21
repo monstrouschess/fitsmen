@@ -4,6 +4,7 @@ import { DAYS } from './plan';
 import { DayInfo, NotifyApi, signature, syncWorkoutReminders } from './reminderFlow';
 import type { Data } from '../store';
 import { windDownTimes, clock } from './lockLogic';
+import { sleepModeAvailable } from './focusLock';
 
 const channelId = 'reminders';
 const ensureChannel = async () => { if (Platform.OS === 'android') await N.setNotificationChannelAsync(channelId, { name: 'Workout reminders', importance: N.AndroidImportance.HIGH }); };
@@ -39,12 +40,19 @@ export async function scheduleWindDown(b: { bed: number; weekendBed?: number }):
   } catch { /* notifications unavailable: no warning, the lock still works */ }
 }
 
+export async function cancelWindDown(): Promise<void> { for (let w = 1; w <= 7; w++) await N.cancelScheduledNotificationAsync(`winddown-${w}`).catch(() => undefined); }
+
 /** Reschedules all workout reminders from saved data. ask=true may show the system permission prompt. */
 export async function scheduleFromData(d: Data, ask: boolean): Promise<string> {
   try {
-    const r = await syncWorkoutReminders(expoApi, dayInfos(d), ask);
+    // On Android builds with the FITSMEN module, the workout card (Start / In 15 min / Not today) comes from the module's own
+    // alarm, so the plain reminder is not scheduled as well (no double reminders). Permission is still asked here.
+    const nativeCard = sleepModeAvailable();
+    const days = dayInfos(d);
+    const r = await syncWorkoutReminders(expoApi, nativeCard ? [] : days, ask);
+    const count = nativeCard ? days.filter((x) => x.time).length : r.scheduled;
     if (r.status === 'denied') return 'Notifications are turned off for FITSMEN, so no reminders were scheduled. Turn them on in your phone settings.';
     if (r.status === 'not_asked') return 'Reminders are not scheduled yet because notification permission has not been given.';
-    return `Scheduled ${r.scheduled} weekly reminder${r.scheduled === 1 ? '' : 's'}. Rest days get none.`;
+    return `Scheduled ${count} weekly reminder${count === 1 ? '' : 's'}. Rest days get none.`;
   } catch { return 'Reminders could not be scheduled on this device.'; }
 }

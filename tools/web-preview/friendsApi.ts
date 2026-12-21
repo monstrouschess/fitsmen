@@ -30,6 +30,20 @@ let state: FriendsState = {
     { id: 'du1', challenger: 'f4', opponent: ME, exercise: 'pushup', target: 42, createdAt: new Date(now - 4 * 3600e3).toISOString(), expiresAt: new Date(now + 20 * 3600e3).toISOString(), status: 'open', beatValue: null },
     { id: 'du2', challenger: ME, opponent: 'f1', exercise: 'plank', target: 70, createdAt: new Date(now - 30 * 3600e3).toISOString(), expiresAt: new Date(now - 6 * 3600e3).toISOString(), status: 'open', beatValue: null },
   ],
+  weeks: [
+    { userId: 'f4', weekStart: '2026-12-07', weekXp: 520 }, { userId: 'f4', weekStart: '2026-12-14', weekXp: 610 }, { userId: 'f4', weekStart: '2026-12-21', weekXp: 410 },
+    { userId: 'f1', weekStart: '2026-12-07', weekXp: 300 }, { userId: 'f1', weekStart: '2026-12-14', weekXp: 450 }, { userId: 'f1', weekStart: '2026-12-21', weekXp: 340 },
+    { userId: 'f5', weekStart: '2026-12-14', weekXp: 220 }, { userId: 'f5', weekStart: '2026-12-21', weekXp: 180 },
+    { userId: ME, weekStart: '2026-12-07', weekXp: 380 }, { userId: ME, weekStart: '2026-12-14', weekXp: 420 },
+  ],
+  feed: [
+    { id: 6, userId: 'f4', kind: 'workout', body: 'finished Upper body', at: new Date(now - 25 * 60e3).toISOString() },
+    { id: 5, userId: 'f1', kind: 'record', body: 'set a new record: 95 s plank', at: new Date(now - 3 * 3600e3).toISOString() },
+    { id: 4, userId: ME, kind: 'workout', body: 'finished Legs and core', at: new Date(now - 5 * 3600e3).toISOString() },
+    { id: 3, userId: 'f4', kind: 'duel', body: 'won a duel with 42 push-ups', at: new Date(now - 20 * 3600e3).toISOString() },
+    { id: 2, userId: 'f1', kind: 'workout', body: 'finished Full body', at: new Date(now - 28 * 3600e3).toISOString() },
+    { id: 1, userId: ME, kind: 'record', body: 'set a new record: 30 push-ups', at: new Date(now - 50 * 3600e3).toISOString() },
+  ],
   loadedAt: now,
 };
 export async function call(action?: string, body: any = {}): Promise<any> {

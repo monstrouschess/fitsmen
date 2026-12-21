@@ -17,7 +17,24 @@ export const MOBILITY = [
 ] as const;
 export const MOBILITY_MINUTES = Math.round(MOBILITY.reduce((a, m) => a + m.secs, 0) / 60);
 
-export function Mobility({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+/** A short warm-up before a workout: about 3 minutes, gentle, skippable. */
+export const WARMUP = [
+  { name: 'March on the spot', secs: 40, how: 'Lift your knees to a comfortable height and swing your arms. Breathe easily.' },
+  { name: 'Arm circles', secs: 30, how: 'Arms out to the sides. Make small circles, then bigger ones. Switch direction halfway.' },
+  { name: 'Hip circles', secs: 30, how: 'Hands on hips, feet apart. Draw slow circles with your hips, both ways.' },
+  { name: 'Slow squats', secs: 30, how: 'Squat halfway down and up, slowly. Only as low as feels easy.' },
+  { name: 'Leg swings', secs: 30, how: 'Hold a wall. Swing one leg forward and back, gently, then swap legs at 15 seconds.' },
+  { name: 'Shoulder rolls', secs: 20, how: 'Roll your shoulders up, back and down. Relax your neck.' },
+] as const;
+export const WARMUP_MINUTES = Math.round(WARMUP.reduce((a, m) => a + m.secs, 0) / 60);
+type Move = { readonly name: string; readonly secs: number; readonly how: string };
+type GuideText = { doneTitle: string; doneText: string; doneLabel: string; skipLabel?: string };
+const MOBILITY_TEXT: GuideText = { doneTitle: 'Nice and loose', doneText: "That's your rest-day mobility done. Your body recovers best when you rest like this.", doneLabel: 'Close' };
+export const WARMUP_TEXT: GuideText = { doneTitle: 'Warmed up', doneText: 'Your muscles and joints are ready. Time for the workout.', doneLabel: 'Start workout', skipLabel: 'Skip warm-up' };
+
+export function Mobility({ visible, onClose, onDone, moves = MOBILITY, text = MOBILITY_TEXT }: { visible: boolean; onClose: () => void; onDone?: () => void; moves?: readonly Move[]; text?: GuideText }) {
+  const MOBILITY = moves;
+  const done = onDone ?? onClose;
   const [i, setI] = useState(0);
   const [left, setLeft] = useState<number>(MOBILITY[0].secs);
   const [paused, setPaused] = useState(false);
@@ -39,8 +56,8 @@ export function Mobility({ visible, onClose }: { visible: boolean; onClose: () =
         <View style={s.bar}><View style={[s.fill, { width: `${(Math.min(i, MOBILITY.length) / MOBILITY.length) * 100}%` }]} /></View>
         {finished ? (
           <View style={{ flex: 1, justifyContent: 'center' }}>
-            <Text style={type.hero}>Nice and loose</Text>
-            <Text style={[type.body, { marginTop: 8, color: colors.textDim }]}>That's your rest-day mobility done. Your body recovers best when you rest like this.</Text>
+            <Text style={type.hero}>{text.doneTitle}</Text>
+            <Text style={[type.body, { marginTop: 8, color: colors.textDim }]}>{text.doneText}</Text>
           </View>
         ) : (
           <View style={{ flex: 1, justifyContent: 'center' }}>
@@ -51,11 +68,11 @@ export function Mobility({ visible, onClose }: { visible: boolean; onClose: () =
           </View>
         )}
         <View style={{ gap: 10 }}>
-          {finished ? <PrimaryButton label="Close" onPress={onClose} /> : <>
+          {finished ? <PrimaryButton label={text.doneLabel} onPress={done} /> : <>
             <PrimaryButton label={paused ? 'Resume' : 'Pause'} onPress={() => setPaused(!paused)} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}><Button label="Skip move" onPress={next} /></View>
-              <View style={{ flex: 1 }}><Button label="Stop" onPress={onClose} /></View>
+              <View style={{ flex: 1 }}><Button label={text.skipLabel ?? 'Stop'} onPress={text.skipLabel ? done : onClose} /></View>
             </View>
           </>}
         </View>
