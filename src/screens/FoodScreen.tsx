@@ -160,7 +160,7 @@ function RangeCard({ kcal, protein, range, proteinGoal }: { kcal: number; protei
         <View style={{ flex: 1 }}>
           <Text style={{ fontFamily: font.semibold, fontSize: 12, color: '#B9AEFF' }}>{FOCUS_TITLE[range.focus]}</Text>
           <Text style={{ fontFamily: font.display, fontSize: 21, color: game.text, letterSpacing: -0.4, marginTop: 2 }}>{range.min.toLocaleString()}–{range.max.toLocaleString()}</Text>
-          <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim }}>kcal a day{range.estimate ? ' (estimate)' : ''}</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: 13, color: game.dim }}>kcal a day{range.estimate ? ' (estimate)' : ''}. Reach the first number; the second is an upper limit, not a target.</Text>
           <Text style={{ fontFamily: font.regular, fontSize: 13.5, color: game.text, marginTop: 8 }}>{intakeLine(kcal, range, new Date().getHours())}</Text>
         </View>
       </View>

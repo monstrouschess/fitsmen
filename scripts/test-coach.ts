@@ -69,16 +69,24 @@ const reply = (text: string) => async () => new Response(JSON.stringify({ conten
   await call({ messages: msgs, context: ctx, personality: 0 }, { ...gem, COACH_MODEL: 'gemini-4-hydrogen' }, gFetch);
   ok('COACH_MODEL overrides the gemini model', JSON.parse(gInit.body).model === 'gemini-4-hydrogen');
   ok('plain openai provider sends no reasoning_effort', await (async () => { let b: any; await call({ messages: msgs, context: ctx, personality: 0 }, { COACH_PROVIDER: 'openai', COACH_API_KEY: 'k', COACH_BASE_URL: 'http://p/v1', COACH_MODEL: 'm' }, async (_u: any, i: any) => { b = JSON.parse(i.body); return gFetch('', i); }); return !('reasoning_effort' in b) && b.max_tokens === 900; })());
-  // Free tiers fail for a moment sometimes: one retry, never for client errors or rate limits
+  // Free tiers are often "busy" (503 high demand, 429): 3 tries on the main model, then lighter fallback models. Never for client errors.
   let calls = 0;
   r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => (++calls === 1 ? new Response('{"error":"overloaded"}', { status: 503 }) : reply('Back again')()));
   ok('a 503 from the AI is retried once and the reply gets through', r.status === 200 && (await r.json()).reply === 'Back again' && calls === 2);
   calls = 0; r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => { calls++; return new Response('{}', { status: 503 }); });
-  ok('two failures in a row -> one clear "busy" message', r.status === 502 && (await r.json()).message === 'The AI is busy right now. Try again in a moment.' && calls === 2);
+  ok('busy every time -> 3 tries, then one clear "busy" message', r.status === 502 && (await r.json()).message === 'The AI is busy right now. Try again in a moment.' && calls === 3);
   calls = 0; await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => { calls++; return new Response('{}', { status: 400 }); });
   ok('a bad request is not retried', calls === 1);
   calls = 0; await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => { calls++; return new Response('{}', { status: 429 }); });
-  ok('a rate limit is not retried', calls === 1);
+  ok('a free-tier rate limit is retried like "busy"', calls === 3);
+  { // Gemini: main model overloaded 3 times, the lighter fallback answers
+    const models: string[] = [];
+    const gr = await call({ messages: msgs, context: ctx, personality: 0 }, { COACH_PROVIDER: 'gemini', COACH_API_KEY: 'k' }, async (_u: any, i: any) => {
+      const m = JSON.parse(i.body).model; models.push(m);
+      return m === 'gemini-flash-latest' ? new Response(JSON.stringify({ choices: [{ message: { content: 'From the lighter model' } }] }), { status: 200 }) : new Response('{"error":{"code":503,"message":"high demand"}}', { status: 503 });
+    });
+    ok('Gemini overloaded: falls back to a lighter model and the reply gets through', gr.status === 200 && (await gr.json()).reply === 'From the lighter model' && models.length === 4 && models[3] === 'gemini-flash-latest');
+  }
   calls = 0; r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => (++calls === 1 ? new Response('{"content":[]}', { status: 200 }) : reply('Second try')()));
   ok('an empty AI reply is retried once', (await r.json()).reply === 'Second try' && calls === 2);
   ok('every personality is told: professional, no slang or emojis', systems.every((s) => s.includes('no slang') && s.includes('no emojis')));

@@ -42,11 +42,17 @@ export function bodyFocus(age: number, sex: Sex | undefined, heightCm: number, w
   return bmi < thin ? 'build' : bmi >= over ? 'fitter' : 'steady';
 }
 
-/** Activity factor from training days a week and session length. */
+/**
+ * Activity factor from training minutes a week. "Very active" (1.725) is for about 7.5 hours a week or more; an hour
+ * of training most days is "active" (1.55). (2026-12-22: the old cut-offs called 5 hours "very active" and made ranges
+ * about 400-600 kcal too high for active teens.)
+ */
 export function activity(days: number, minutes: number): number {
   const load = days * Math.min(90, Math.max(10, minutes));
-  return load >= 300 ? 1.725 : load >= 150 ? 1.55 : load >= 60 ? 1.45 : 1.375;
+  return load >= 450 ? 1.725 : load >= 200 ? 1.55 : load >= 90 ? 1.45 : 1.375;
 }
+/** A little extra for growth, which tapers off as growing slows: +10% up to 14, +8% at 15, +6% at 16-17, none from 18. */
+export const growthFactor = (age: number) => (age <= 14 ? 1.1 : age === 15 ? 1.08 : age < 18 ? 1.06 : 1);
 
 export function calorieRange(p: { age: number | null; sex?: Sex; heightCm: number; weightKg: number; days: number; minutes: number }): Range | null {
   const { age, heightCm: h, weightKg: w } = p;
@@ -54,10 +60,10 @@ export function calorieRange(p: { age: number | null; sex?: Sex; heightCm: numbe
   const base = 10 * w + 6.25 * h - 5 * age;
   const bmr = p.sex === 'male' ? base + 5 : p.sex === 'female' ? base - 161 : base - 78;
   // Teens grow: a little extra on top so growth is never short-changed.
-  const maintenance = Math.round((bmr * activity(p.days, p.minutes) * (age < 18 ? 1.1 : 1)) / 10) * 10;
+  const maintenance = Math.round((bmr * activity(p.days, p.minutes) * growthFactor(age)) / 10) * 10;
   const focus = bodyFocus(age, p.sex, h, w);
   const teen = age < 18;
-  const [lo, hi] = focus === 'build' ? [250, 500] : focus === 'fitter' ? [teen ? 0 : -150, 100] : [-100, 200];
+  const [lo, hi] = focus === 'build' ? [200, 400] : focus === 'fitter' ? [teen ? 0 : -150, 100] : [-100, 200];
   const round = (n: number) => Math.round(n / 50) * 50;
   return { min: round(maintenance + lo), max: round(maintenance + hi), maintenance, focus, estimate: !p.sex };
 }

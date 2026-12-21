@@ -5,7 +5,7 @@ import { cameraKind, PUSHUP_MIN_LINE, PUSHUP_COUNT_LINE } from '../src/lib/repCo
 import { tapLocked } from '../src/lib/tapGuard';
 import { reliabilitySteps } from '../src/lib/lockLogic';
 import { upcEtoA, barcodeVariants } from '../src/lib/food';
-import { parseHeightCm, parseWeightKg } from '../src/lib/calories';
+import { parseHeightCm, parseWeightKg, calorieRange, activity, growthFactor } from '../src/lib/calories';
 import { RANK_ART, RANK_MOTTO, BORDERS, rankPerks, XP_WAYS, TIERS } from '../src/lib/ranks';
 import { LADDER } from '../src/lib/progress';
 import { SET_XP, COMPLETE_XP, PR_XP } from '../src/lib/progress';
@@ -117,6 +117,14 @@ ok('cheer counts per post, and which ones you gave', cc.get(1)!.counts.fire === 
 const mig = src('supabase/migrations/0008_raids_cheers.sql');
 ok('server: raids allowed, boss defeat posts once, cheers only between friends, never on your own post', /'raid'\)\)/.test(mig) && /defeated_at is null/.test(mig) && /if owner = p_caller then/.test(mig) && /not_friends/.test(mig) && /grant execute on function public\.%s to service_role/.test(mig));
 ok('the friends function accepts cheers (only fire, strong, clap)', /cheer: \{ fn: 'fs_cheer'/.test(src('supabase/functions/friends/handler.ts')));
+// ---------- Calories (2026-12-22: ranges were about 400-600 too high for active teens) ----------
+ok('an hour most days is active, not very active; very active from 7.5 hours a week', activity(6, 60) === 1.55 && activity(5, 90) === 1.725 && activity(3, 30) === 1.45);
+ok('the growth boost fades out by 18', growthFactor(13) === 1.1 && growthFactor(16) === 1.06 && growthFactor(18) === 1);
+const r16 = calorieRange({ age: 16, sex: 'male', heightCm: 178, weightKg: 60, days: 6, minutes: 60 })!, r17 = calorieRange({ age: 17, sex: 'male', heightCm: 190, weightKg: 85, days: 6, minutes: 60 })!;
+ok('realistic teen ranges: 16 y, 178 cm, 60 kg, 6 x 60 min about 2,600-2,900; a big 17-year-old stays under 3,500', r16.min === 2600 && r16.max === 2900 && r17.max <= 3500);
+ok('the card says the top number is an upper limit, not a target', /the second is an upper limit, not a target/.test(src('src/screens/FoodScreen.tsx')));
+ok('the coach sees the range and explains it (never below the minimum, never a diet for teens)', /foodRange: foodRangeContext\(d\)/.test(src('src/lib/coachLogic.ts')) && /APP DATA foodRange/.test(src('supabase/functions/coach/handler.ts')) && /never suggest eating below the minimum/.test(src('supabase/functions/coach/handler.ts')));
+ok('coach: busy AI is retried 3 times, then lighter models', /GEMINI_FALLBACK_MODELS = \['gemini-flash-latest', 'gemini-flash-lite-latest'\]/.test(src('supabase/functions/coach/handler.ts')));
 // ---------- Update patch ----------
 ok('the update patch is applied after every install (GitHub Pages cannot send the protocol header)', existsSync('patches/expo-updates+29.0.20.patch') && /null, 0, 1 -> \{/.test(src('node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt')) && /"postinstall": "patch-package"/.test(src('package.json')));
 

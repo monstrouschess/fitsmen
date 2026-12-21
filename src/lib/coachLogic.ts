@@ -4,6 +4,7 @@ import { coachHistory } from './progress';
 import { addDays, dayProgress, daysText, emptyDaily, ymd } from './daily';
 import { isCustomId, itemName } from './programmeItems';
 import type { Data, DayPlan } from '../store';
+import { ageFrom, calorieRange, parseHeightCm, parseWeightKg } from './calories';
 
 export type Proposal = { summary: string; reason: string; days: (DayPlan | null)[]; status: 'pending' | 'applied' | 'declined' };
 export const STARTERS = ['Explain my programme', "What can I swap in today's workout?", 'Why do rest days matter?', 'Give me a balanced meal-prep idea', 'How do I stay consistent?'];
@@ -25,8 +26,17 @@ export function buildContext(d: Data) {
     programme: d.programme ? { source: d.programme.source, days: d.programme.days.map((p, i) => (p ? { day: DAYS[i], title: p.title, exercises: p.items.map((it) => ({ id: it.id, name: itemName(it), sets: it.sets, reps: it.reps, seconds: it.seconds })) } : null)) } : 'no approved programme yet',
     history: coachHistory(d),
     habitsAndRoutines: habitsContext(d),
+    foodRange: foodRangeContext(d),
     allowedExercises: [...pool.map((e) => ({ id: e.id, name: e.name, timed: e.seconds !== undefined, equipment: e.equip ?? 'none' })), ...ownCustom(d)],
   };
+}
+
+/** The daily calorie range the Food tab shows, so the coach can explain it (never change it). */
+function foodRangeContext(d: Data) {
+  const age = d.birthDate ? ageFrom(d.birthDate, ymd(Date.now())) : (Number(d.age) || null);
+  const h = parseHeightCm(d.heightCm), w = parseWeightKg(d.weightKg);
+  const r = h && w ? calorieRange({ age, sex: d.sex, heightCm: h, weightKg: w, days: d.days, minutes: d.duration }) : null;
+  return r ? { minKcal: r.min, upperLimitKcal: r.max, focus: r.focus, note: 'Shown on the Food tab. The first number is what to reach; the second is an upper limit, not a target.' } : 'not shown (height, weight or birthdate missing)';
 }
 
 /** Client-side re-check before anything touches the saved programme. */
