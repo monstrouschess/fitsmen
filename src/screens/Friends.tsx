@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View, RefreshControl } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +11,7 @@ import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { supabase } from '../lib/supabase';
 import { call, loadState, syncMine, readCache, writeCache, FriendsError, type FriendsState, type Friend, type Challenge } from '../lib/friendsApi';
-import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, duelBonuses, feedLines, seasonOf, prevSeason, seasonName, seasonDaysLeft, seasonBoard, seasonAward, type ChallengeKind, type Privacy } from '../lib/friendsLogic';
+import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, duelBonuses, feedLines, seasonOf, prevSeason, seasonName, seasonDaysLeft, seasonBoard, seasonAward, type ChallengeKind, type Privacy, bossFor, raidState, raidLine, CHEERS, cheerCounts, type CheerRow as CheerRowT } from '../lib/friendsLogic';
 import { placeBoard, boardLine, tierFor, type Board, type Placed } from '../lib/ranks';
 import { useInvite } from '../lib/inviteLink';
 import { levelInfo, rankNumber, xpTotal } from '../lib/progress';
@@ -441,7 +441,7 @@ function NewChallenge({ friends, busy, note, onBack, onStart }: { friends: Frien
   return (
     <ScrollView contentContainerStyle={s.page}>
       <SubHeader onBack={onBack} backLabel="Friends" title="New challenge" />
-      <Text style={[type.caption, { marginBottom: space.md }]}>Runs until Sunday. It adds up what everyone does together. Nobody is ranked.</Text>
+      <Text style={[type.caption, { marginBottom: space.md }]}>Runs until Sunday. It adds up what everyone does together. Nobody is ranked. In a squad raid, every set anyone finishes is a hit on the boss.</Text>
       <Group>{(Object.keys(KIND) as ChallengeKind[]).map((k) => (
         <Row key={k} icon={KIND[k].icon as any} title={KIND[k].title} onPress={() => setKind(k)}
           right={<Ionicons name={kind === k ? 'radio-button-on' : 'radio-button-off'} size={22} color={kind === k ? colors.purpleBright : colors.textFaint} />} />))}
@@ -455,6 +455,7 @@ function NewChallenge({ friends, busy, note, onBack, onStart }: { friends: Frien
 }
 
 export function ChallengeCard({ c, busy, onLeave, compact }: { c: Challenge; busy?: boolean; onLeave?: () => void; compact?: boolean }) {
+  if (c.kind === 'raid') return <RaidCard c={c} busy={busy} onLeave={onLeave} compact={compact} />;
   const mine = c.entries.find((e) => e.you)?.value ?? 0;
   const top = Math.max(1, ...c.entries.map((e) => e.value));
   return (
@@ -487,9 +488,57 @@ export function ChallengeCard({ c, busy, onLeave, compact }: { c: Challenge; bus
   );
 }
 
+/** Co-op squad raid: the squad's sets this week are hits on one boss. HP bar, who helped (alphabetical), and the win. */
+function RaidCard({ c, busy, onLeave, compact }: { c: Challenge; busy?: boolean; onLeave?: () => void; compact?: boolean }) {
+  const boss = bossFor(c.id);
+  const r = raidState(c.total, c.entries.length, c.hp, c.defeatedAt);
+  const mine = c.entries.find((e) => e.you)?.value ?? 0;
+  const shake = React.useRef(new Animated.Value(0)).current;
+  React.useEffect(() => { if (r.down) return; Animated.loop(Animated.sequence([Animated.timing(shake, { toValue: 1, duration: 1400, useNativeDriver: true }), Animated.timing(shake, { toValue: 0, duration: 1400, useNativeDriver: true })])).start(); }, [r.down]);
+  return (
+    <View style={[s.chCard, compact && { marginBottom: 0 }]}>
+      <LinearGradient pointerEvents="none" colors={r.down ? ['rgba(22,163,122,0.45)', 'transparent'] : ['rgba(236,72,153,0.35)', 'rgba(91,61,245,0.2)', 'transparent']} start={{ x: 1, y: 0 }} end={{ x: 0.2, y: 1 }} style={StyleSheet.absoluteFill} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={s.chIcon}><Ionicons name="flame" size={18} color="#FFB4D6" /></View>
+        <Text style={{ flex: 1, fontFamily: font.semibold, fontSize: 16, color: game.text }}>Squad raid</Text>
+        {r.down ? <Pill label="Boss down" tone="success" /> : !c.active ? <Pill label="Finished" tone="neutral" /> : <Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim }}>Ends Sunday</Text>}
+      </View>
+      <View style={{ alignItems: 'center', marginTop: 14 }}>
+        <Animated.Text style={{ fontSize: 64, opacity: r.down ? 0.35 : 1, transform: [{ translateY: shake.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) }, { rotate: r.down ? '90deg' : '0deg' }] }} allowFontScaling={false}>{boss.art}</Animated.Text>
+        <Text style={{ fontFamily: font.display, fontSize: 22, color: game.text, marginTop: 4 }}>{boss.name}</Text>
+        <View style={{ alignSelf: 'stretch', height: 14, borderRadius: 7, backgroundColor: game.track, marginTop: 10, overflow: 'hidden' }} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: r.max, now: r.left }}>
+          {r.left > 0 && <LinearGradient colors={['#EC4899', '#F43F5E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 14, width: `${(r.left / r.max) * 100}%` }} />}
+        </View>
+        <Text style={{ fontFamily: font.semibold, fontSize: 13, color: game.dim, marginTop: 6, fontVariant: ['tabular-nums'] }}>{r.down ? 'Defeated' : `${r.left} / ${r.max} HP`}</Text>
+      </View>
+      <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 10, textAlign: 'center' }}>{raidLine(c.total, c.entries.length, mine, c.active, c.hp, c.defeatedAt)}</Text>
+      {!compact && <View style={{ marginTop: 14, gap: 8 }}>
+        <Text style={{ fontFamily: font.semibold, fontSize: 13, color: game.dim }}>The squad</Text>
+        {c.entries.map((e) => (
+          <View key={e.userId} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Avatar value={e.avatar} name={e.username} size={28} />
+            <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 14, color: game.text }} numberOfLines={1}>{e.you ? `${e.username} (you)` : e.username}</Text>
+            <Text style={{ fontFamily: font.display, fontSize: 15, color: e.value ? '#FFB4D6' : game.dim, fontVariant: ['tabular-nums'] }}>{e.value ? `${e.value} hits` : 'resting'}</Text>
+          </View>))}
+      </View>}
+      {onLeave && c.active && <Pressable onPress={busy ? undefined : onLeave} accessibilityRole="button" style={{ marginTop: 14, alignSelf: 'flex-start' }}><Text style={{ fontFamily: font.semibold, fontSize: 14, color: '#C9B8FF' }}>Leave the squad</Text></Pressable>}
+    </View>
+  );
+}
+
 /** What you and your friends have been doing: finished workouts (only if shared), new records and duel wins. */
 function Feed({ state, me, onAdd }: { state: FriendsState; me: NonNullable<FriendsState['me']>; onAdd: () => void }) {
   const lines = feedLines(state.feed ?? [], me, state.friends, Date.now());
+  // Cheers change on screen straight away; the server is told in the background (and the change is undone if it says no).
+  const [local, setLocal] = React.useState<CheerRowT[]>(state.cheers ?? []);
+  React.useEffect(() => { setLocal(state.cheers ?? []); }, [state.cheers]);
+  const counts = cheerCounts(local, me.id);
+  const cheer = (id: number, kind: string) => {
+    const on = counts.get(id)?.mine.has(kind);
+    const next = on ? local.filter((r) => !(r.activity_id === id && r.user_id === me.id && r.kind === kind)) : [...local, { activity_id: id, user_id: me.id, kind }];
+    setLocal(next);
+    call('cheer', { activityId: id, kind }).catch(() => setLocal(local));
+  };
   if (!lines.length) return (
     <Empty icon="pulse-outline" title="Nothing here yet" body={state.friends.length ? 'Finished workouts, new records and duel wins from you and your friends show up here.' : 'Add friends to see their workouts, records and duel wins here.'}>
       {state.friends.length === 0 && <Button label="Add a friend" icon="person-add-outline" onPress={onAdd} />}
@@ -502,18 +551,33 @@ function Feed({ state, me, onAdd }: { state: FriendsState; me: NonNullable<Frien
         <View style={{ flex: 1 }}>
           <Text style={type.body} numberOfLines={2}><Text style={{ fontFamily: font.semibold }}>{l.who}</Text> {l.text}</Text>
           <Text style={type.small}>{l.when}</Text>
+          <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
+            {CHEERS.map(([kind, emoji, label]) => {
+              const n = counts.get(l.id)?.counts[kind] ?? 0; const mineOn = counts.get(l.id)?.mine.has(kind);
+              if (l.you && !n) return null;   // your own post: only show cheers you got
+              return (
+                <Pressable key={kind} disabled={l.you} onPress={() => cheer(l.id, kind)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${label}, ${n}`}
+                  style={[s.cheer, mineOn && s.cheerOn]}>
+                  <Text style={{ fontSize: 14 }} allowFontScaling={false}>{emoji}</Text>
+                  {n > 0 && <Text style={{ fontFamily: font.semibold, fontSize: 12.5, color: mineOn ? colors.purple : colors.textDim }}>{n}</Text>}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-        <View style={[s.feedIcon, { backgroundColor: l.icon === 'trophy' ? colors.tint : l.icon === 'flash' ? colors.successSoft : colors.surfaceHigher }]}>
+        <View style={[s.feedIcon, { backgroundColor: l.icon === 'trophy' ? colors.tint : l.icon === 'flash' || l.icon === 'flame' ? colors.successSoft : colors.surfaceHigher }]}>
           <Ionicons name={l.icon} size={16} color={l.icon === 'trophy' ? colors.purple : l.icon === 'flash' ? colors.success : colors.textDim} />
         </View>
       </View>))}
     </Group>
-    <Text style={[type.small, { marginTop: space.sm }]}>Workouts show here only for people who share them (Privacy). Records and duel wins are always shared with friends.</Text>
+    <Text style={[type.small, { marginTop: space.sm }]}>Tap 🔥 💪 👏 to cheer a friend. Workouts show here only for people who share them (Privacy). Records, duel wins and raid wins are always shared with friends.</Text>
   </>);
 }
 
 const s = StyleSheet.create({
   feedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space.md, paddingVertical: 12 },
+  cheer: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border },
+  cheerOn: { backgroundColor: colors.tint, borderColor: colors.purple },
   feedIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   page: { paddingHorizontal: 20, paddingTop: space.sm, paddingBottom: space.xl },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.md },

@@ -3,7 +3,7 @@ import type { Data } from '../store';
 import { exerciseRecords } from './records';
 import { levelInfo, rankFor, xpTotal } from './progress';
 
-export type ChallengeKind = 'workouts' | 'sets' | 'habit_checkins';
+export type ChallengeKind = 'workouts' | 'sets' | 'habit_checkins' | 'raid';
 export type Privacy = { shareLevel: boolean; shareXp: boolean; shareWorkouts: boolean; shareRecords: boolean };
 /** Off by default except level (username and avatar are always visible to friends). */
 export const DEFAULT_PRIVACY: Privacy = { shareLevel: true, shareXp: false, shareWorkouts: false, shareRecords: false };
@@ -86,9 +86,9 @@ export function weekNumbers(data: Pick<Data, 'workouts' | 'daily'>, now: number)
   const done = Object.keys(data.daily?.done ?? {}).filter((k) => k.startsWith('h|') && days.has(k.split('|')[1]));
   return { workouts: wk.filter((w) => w.status === 'completed').length, sets: wk.reduce((a, w) => a + w.setsCompleted, 0), habitCheckins: done.length };
 }
-export const CAPS: Record<ChallengeKind, number> = { workouts: 21, sets: 400, habit_checkins: 210 };
+export const CAPS: Record<ChallengeKind, number> = { workouts: 21, sets: 400, habit_checkins: 210, raid: 400 };
 export function challengeValue(kind: ChallengeKind, n: ReturnType<typeof weekNumbers>) {
-  const v = kind === 'workouts' ? n.workouts : kind === 'sets' ? n.sets : n.habitCheckins;
+  const v = kind === 'workouts' ? n.workouts : kind === 'sets' || kind === 'raid' ? n.sets : n.habitCheckins;   // a raid hit = one set
   return Math.max(0, Math.min(CAPS[kind], Math.round(v)));
 }
 
@@ -112,6 +112,7 @@ export function statsPayload(data: Data, now: number) {
 
 /* ---------- wording: cooperative, never ranking or shaming ---------- */
 export const KIND: Record<ChallengeKind, { title: string; unit: string; one: string; icon: string }> = {
+  raid: { title: 'Squad raid: beat the weekly boss together', unit: 'hits', one: 'hit', icon: 'flame-outline' },
   workouts: { title: 'Workouts together this week', unit: 'workouts', one: 'workout', icon: 'barbell-outline' },
   sets: { title: 'Sets together this week', unit: 'sets', one: 'set', icon: 'layers-outline' },
   habit_checkins: { title: 'Habit check-ins together this week', unit: 'check-ins', one: 'check-in', icon: 'checkmark-done-outline' },
@@ -213,14 +214,14 @@ export function agoShort(iso: string, now: number): string {
   const d = Math.round(h / 24);
   return d === 1 ? 'yesterday' : `${d} d ago`;
 }
-export type FeedLine = { id: number; who: string; you: boolean; avatar: string; text: string; icon: 'barbell' | 'trophy' | 'flash'; when: string };
+export type FeedLine = { id: number; who: string; you: boolean; avatar: string; text: string; icon: 'barbell' | 'trophy' | 'flash' | 'flame'; when: string };
 /** Activity from you and friends, newest first. Items from people no longer on the list (removed, blocked) are dropped. */
 export function feedLines(items: { id: number; userId: string; kind: string; body: string; at: string }[], me: { id: string; username: string; avatar: string }, friends: { id: string; username: string; avatar: string }[], now: number, max = 25): FeedLine[] {
   const people = new Map(friends.map((f) => [f.id, f] as const));
   return [...items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).flatMap((i) => {
     const p = i.userId === me.id ? me : people.get(i.userId);
     if (!p || now - Date.parse(i.at) > 14 * 86400000) return [];
-    return [{ id: i.id, who: i.userId === me.id ? 'You' : p.username, you: i.userId === me.id, avatar: p.avatar, text: i.body, icon: i.kind === 'record' ? 'trophy' as const : i.kind === 'duel' ? 'flash' as const : 'barbell' as const, when: agoShort(i.at, now) }];
+    return [{ id: i.id, who: i.userId === me.id ? 'You' : p.username, you: i.userId === me.id, avatar: p.avatar, text: i.body, icon: i.kind === 'record' ? 'trophy' as const : i.kind === 'duel' ? 'flash' as const : i.kind === 'raid' ? 'flame' as const : 'barbell' as const, when: agoShort(i.at, now) }];
   }).slice(0, max);
 }
 
@@ -245,4 +246,48 @@ export function seasonAward(board: SeasonRow[]): 1 | 2 | 3 | null {
   if (board.length < 2) return null;
   const mine = board.find((r) => r.you);
   return mine && mine.place <= 3 ? (mine.place as 1 | 2 | 3) : null;
+}
+
+/* ---------- co-op squad raids ---------- */
+// A squad (you and up to 9 friends) fights one boss a week. Every set anyone finishes is one hit. The boss has 30 HP
+// per squad member, so it is about three normal workouts each. Nobody is ranked; a boss that survives just leaves on Sunday.
+export const RAID_HP_PER_MEMBER = 30;
+export const raidHp = (members: number) => RAID_HP_PER_MEMBER * Math.max(1, members);
+export const BOSSES: [string, string][] = [
+  ['Couch Kraken', '🦑'], ['Scroll Monster', '👾'], ['Snooze Dragon', '🐉'], ['Lazy Golem', '🗿'], ['Excuse Goblin', '👹'],
+  ['Sofa Serpent', '🐍'], ['Sugar Yeti', '🦍'], ['Late-Night Ghost', '👻'], ['Remote Control Robot', '🤖'], ['Fog Giant', '🌫️'],
+];
+/** The boss for a raid: the same for everyone in the squad (picked from the raid id). */
+export function bossFor(id: string): { name: string; art: string } {
+  let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const [name, art] = BOSSES[h % BOSSES.length];
+  return { name, art };
+}
+/** Boss HP left (never below 0) and whether it is down. */
+export function raidState(total: number, members: number, hp?: number | null, defeatedAt?: string | null) {
+  const max = hp ?? raidHp(members);
+  const left = Math.max(0, max - total);
+  return { max, left, down: !!defeatedAt || left === 0, pct: max ? Math.min(1, total / max) : 0 };
+}
+export function raidLine(total: number, members: number, mine: number, active: boolean, hp?: number | null, defeatedAt?: string | null): string {
+  const r = raidState(total, members, hp, defeatedAt);
+  if (r.down) return `Boss down! Your squad hit it ${total} times. Every one of you helped.`;
+  if (!active) return `The boss got away with ${r.left} HP left. Squads that train together get stronger. Start another any time.`;
+  if (total === 0) return `Every set anyone finishes is one hit. ${r.max} hits to win.`;
+  return `${r.left} HP left. ${mine > 0 ? `You hit it ${mine} time${mine === 1 ? '' : 's'}.` : 'Finish a set to land your first hit.'}`;
+}
+
+/* ---------- cheers on the feed ---------- */
+export const CHEERS: [kind: 'fire' | 'strong' | 'clap', emoji: string, label: string][] = [['fire', '🔥', 'Fire'], ['strong', '💪', 'Strong'], ['clap', '👏', 'Clap']];
+export type CheerRow = { activity_id: number; user_id: string; kind: string };
+/** Cheer counts per feed item, and which ones you gave. */
+export function cheerCounts(rows: CheerRow[], me: string): Map<number, { counts: Record<string, number>; mine: Set<string> }> {
+  const out = new Map<number, { counts: Record<string, number>; mine: Set<string> }>();
+  for (const r of rows) {
+    const e = out.get(r.activity_id) ?? { counts: {}, mine: new Set<string>() };
+    e.counts[r.kind] = (e.counts[r.kind] ?? 0) + 1;
+    if (r.user_id === me) e.mine.add(r.kind);
+    out.set(r.activity_id, e);
+  }
+  return out;
 }
