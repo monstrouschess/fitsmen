@@ -36,7 +36,8 @@ export default function ReminderOverlay() {
   const time = data.reminders[o.dayIndex];
   const cap = capability();
   const wanted = lockWanted();
-  const close = () => (o.screen === 'confirm' ? act({ t: 'cancelConfirm' }) : o.screen === 'snoozing' ? act({ t: 'cancelAll' }) : act({ t: 'dismiss' }));
+  // No "not now": the reminder stays until you start or snooze. Only a preview can be closed. Back from "Snooze?" goes back.
+  const close = () => (o.screen === 'confirm' ? act({ t: 'cancelConfirm' }) : o.preview && o.screen === 'reminder' ? act({ t: 'dismiss' }) : undefined);
 
   return (
     <Modal visible animationType="fade" onRequestClose={close}>
@@ -55,7 +56,7 @@ export default function ReminderOverlay() {
                 <Ghost label="Snooze 5 Minutes" onPress={() => act({ t: 'askSnooze', minutes: 5 })} />
                 <Ghost label="Snooze 10 Minutes" onPress={() => act({ t: 'askSnooze', minutes: 10 })} />
               </View>
-              <Pressable onPress={close} accessibilityRole="button" style={{ marginTop: space.lg }}><Text style={type.caption}>Not now</Text></Pressable>
+              {o.preview && <Pressable onPress={close} accessibilityRole="button" style={{ marginTop: space.lg }}><Text style={type.caption}>Close preview</Text></Pressable>}
             </View>)}
 
             {o.screen === 'confirm' && (<View style={s.center}>
@@ -63,7 +64,7 @@ export default function ReminderOverlay() {
               <Card style={{ marginTop: space.lg, width: '100%' }}>
                 <Text style={type.body}>You're choosing to delay your workout. Distraction Lock can temporarily restrict the apps you've selected until your reminder returns.</Text>
               </Card>
-              {wanted && cap.available && <Card style={s.card}><Text style={type.body}>Selected apps: {data.focus.apps.filter((a) => a.on).map((a) => a.name).join(', ')}. They stay restricted for {o.minutes} minutes. You can release them at any time, and emergency calls are never restricted.</Text></Card>}
+              {wanted && cap.available && <Card style={s.card}><Text style={type.body}>Selected apps: {data.focus.apps.filter((a) => a.on).map((a) => a.name).join(', ')}. They stay locked for the full {o.minutes} minutes, with no early unlock. Calls always work.</Text></Card>}
               {wanted && !cap.available && <Card style={{ ...s.card, borderColor: colors.warning + '88' }}><Text style={type.body}>{cap.headline}. Nothing will be restricted. Confirming only starts the {o.minutes}-minute countdown.</Text><Text style={[type.caption, { marginTop: 6 }]}>{cap.detail}</Text></Card>}
               {!wanted && <Card style={s.card}><Text style={type.body}>Distraction Lock is off, so no apps will be restricted. You can turn it on in Profile.</Text></Card>}
               <View style={s.actions}>
@@ -78,8 +79,6 @@ export default function ReminderOverlay() {
               <Card style={{ width: '100%' }}><Text style={type.body}>{LOCK_TEXT[flow.snooze.lock]}</Text></Card>
               <View style={s.actions}>
                 <PrimaryButton label="Start workout now" onPress={startWorkout} />
-                <Ghost label={flow.snooze.lock === 'active' ? 'Release lock and end snooze' : 'End snooze now'} onPress={() => act({ t: 'endSnooze' })} danger={flow.snooze.lock === 'active'} />
-                <Ghost label="Cancel and close" onPress={() => act({ t: 'cancelAll' })} />
               </View>
             </View>)}
           </ScrollView>

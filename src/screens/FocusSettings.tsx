@@ -8,7 +8,7 @@ import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { useReminders } from '../store/reminders';
 import { capability, status as lockStatus, openUsageAccessSettings, openOverlaySettings, installedApps, activate, release, reliability, openBatterySettings, openAutoStartSettings, type LockStatus } from '../lib/focusLock';
-import { END_WAIT_S, endWaitLeft, reliabilitySteps } from '../lib/lockLogic';
+import { reliabilitySteps } from '../lib/lockLogic';
 import { LOCK_MINUTES, lockEnd, mergeInstalled, remaining, PKG_RE, lockList, lockedNames } from '../lib/lockLogic';
 import { AppPicker } from '../components/AppPicker';
 import { scheduleFromData } from '../lib/notify';
@@ -49,8 +49,7 @@ export default function FocusSettings() {
         <Chip label="Lock during snooze" on={data.focus.enabled} onPress={() => upd(apps, true)} /><Chip label="Off" on={!data.focus.enabled} onPress={() => upd(apps, false)} />
       </View>
 
-      {flow.snooze && <Card style={{ marginTop: space.lg }}><Text style={type.body}>A snooze is running.</Text>
-        <View style={{ marginTop: 8, alignItems: 'flex-start' }}><Button size="sm" label="Cancel snooze and release lock" onPress={() => act({ t: 'cancelAll' })} /></View></Card>}
+      {flow.snooze && <Card style={{ marginTop: space.lg }}><Text style={type.body}>A snooze is running. Your apps open when it ends.</Text></Card>}
     </View>
   );
 }
@@ -84,7 +83,6 @@ function LockPanel() {
   const [minutes, setMinutes] = useState(30);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [endFrom, setEndFrom] = useState(0);   // "End early" waits a minute, so it is never an impulse tap
   const [q, setQ] = useState('');
   const [name, setName] = useState(''); const [pkg, setPkg] = useState('');
   const refresh = useCallback(() => setSt(lockStatus()), []);
@@ -107,8 +105,7 @@ function LockPanel() {
   };
   const bedtime = st.active && st.kind === 'bedtime';
   const pill = !st.available ? 'Not in this build' : bedtime ? 'Bedtime lock is on' : st.active ? `Locked for ${remaining(st.endsAt, now)}` : ready ? 'Ready' : 'Permissions needed';
-  const waitLeft = endFrom ? endWaitLeft(endFrom, now) : null;
-  useEffect(() => { if (endFrom && waitLeft === 0) { setEndFrom(0); release().then(refresh); } }, [endFrom, waitLeft]);
+
   return (
     <View>
       <View style={s.hero}>
@@ -124,11 +121,7 @@ function LockPanel() {
           <Text style={{ fontFamily: font.display, fontSize: 44, color: game.text, marginTop: 12, letterSpacing: -1.5, fontVariant: ['tabular-nums'] }}>{remaining(st.endsAt, now)}</Text>
           {bedtime ? <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>Your apps open at your wake-up time. There is no early unlock, so get some sleep. Calls always work.</Text>
             : <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>{chosen.length} app{chosen.length === 1 ? '' : 's'} locked. Opening one shows the lock screen instead.</Text>}
-          {!bedtime && <View style={{ marginTop: 14 }}>
-            {waitLeft ? <Button label={`Ending in ${waitLeft}s. Tap to keep the lock`} icon="lock-closed" variant="ghost" onPress={() => setEndFrom(0)} />
-              : <Button label="End early" icon="lock-open-outline" variant="ghost" onPress={() => { setEndFrom(Date.now()); setNow(Date.now()); }} />}
-            {waitLeft ? <Text style={{ fontFamily: font.regular, fontSize: 12.5, color: game.dim, marginTop: 6 }}>Wait {END_WAIT_S} seconds to end it. Most urges pass in less.</Text> : null}
-          </View>}
+          {!bedtime && <Text style={{ fontFamily: font.regular, fontSize: 12.5, color: game.dim, marginTop: 8 }}>No early unlock. Calls always work.</Text>}
         </>) : (<>
           <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 8 }}>Lock the apps that pull you away, for a set time. When the time is up they unlock by themselves, even if FITSMEN is closed.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>

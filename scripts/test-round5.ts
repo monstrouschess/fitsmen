@@ -3,7 +3,9 @@
 import { readFileSync, readdirSync, existsSync } from 'fs';
 import { cameraKind, PUSHUP_MIN_LINE, PUSHUP_COUNT_LINE } from '../src/lib/repCounter';
 import { tapLocked } from '../src/lib/tapGuard';
-import { endWaitLeft, END_WAIT_S, reliabilitySteps } from '../src/lib/lockLogic';
+import { reliabilitySteps } from '../src/lib/lockLogic';
+import { upcEtoA, barcodeVariants } from '../src/lib/food';
+import { parseHeightCm, parseWeightKg } from '../src/lib/calories';
 import { RANK_ART, RANK_MOTTO, BORDERS, rankPerks, XP_WAYS, TIERS } from '../src/lib/ranks';
 import { LADDER } from '../src/lib/progress';
 import { SET_XP, COMPLETE_XP, PR_XP } from '../src/lib/progress';
@@ -29,12 +31,15 @@ ok('the publish script hashes every file (sha256) and writes a manifest for the 
 // ---------- Bedtime: no early unlock ----------
 const block = src(K + 'BlockActivity.kt'), svc = src(K + 'FocusLockService.kt'), bed = src(K + 'Bedtime.kt'), mod = src(K + 'FitsmenFocusLockModule.kt');
 ok('the lock screen has no emergency unlock', !/Emergency unlock/.test(block) && !/Emergency release/.test(svc));
-ok('at bedtime the End early button is hidden', /if \(isBedtime\) \{[\s\S]*?endEarly\.visibility = View\.GONE/.test(block));
+ok('the lock screen has no way to end any lock early', !/endEarly|End lock early/.test(block));
 ok('release refuses a bedtime lock, from the app too', /fun endEarly\(ctx: Context\): Boolean \{\s*if \(LockState\.isBedtime\(ctx\)\) return false/.test(svc) && /AsyncFunction\("release"\) \{ FocusLockService\.endEarly\(ctx\) \}/.test(mod));
 ok('a focus lock cannot replace a bedtime lock (that would end it early)', /LockState\.isBedtime\(c\) \|\| !hasUsageAccess/.test(mod));
 ok('changing the bedtime during the night never shortens tonight\'s lock', /if \(LockState\.endsAt\(c\) >= end\) \{ ensureRunning\(c\); return \}/.test(bed));
 ok('during the night the lock checks itself every 15 minutes, so a killed lock comes back', /now \+ 15 \* 60_000L/.test(bed));
-ok('a Distraction Lock ends early only after a 60-second wait', /END_WAIT_MS = 60_000L/.test(block) && END_WAIT_S === 60 && endWaitLeft(1000, 1000) === 60 && endWaitLeft(1000, 31_000) === 30 && endWaitLeft(1000, 61_500) === 0 && endWaitLeft(0, 5) === null);
+ok('the app has no End early, Not now or Cancel snooze buttons', !/End early|Not now|Cancel snooze and release|Release lock and end snooze|Cancel and close/.test(src('src/screens/FocusSettings.tsx') + src('src/screens/ReminderOverlay.tsx')) && !/"Not today"/.test(src(K + 'WorkoutTime.kt')) && /override fun onBackPressed\(\) \{ WorkoutTime\.snooze/.test(src(K + 'WorkoutTime.kt')));
+ok('barcodes: UPC-E is scanned and expanded; 12-digit codes are also tried with a leading 0', upcEtoA('04252614') === '042100005264' && barcodeVariants('012345678905').includes('0012345678905') && /'upc-e'/.test(src('src/screens/BarcodeScanner.tsx')) && /torch=/.test(src('src/screens/BarcodeScanner.tsx')));
+ok('a barcode result is the halal check only: no calories, no Add to today', !/Add to today|Per 100 g/.test(src('src/screens/FoodScreen.tsx').slice(src('src/screens/FoodScreen.tsx').indexOf('function FoodView'), src('src/screens/FoodScreen.tsx').indexOf('function FoodView') + 4000)));
+ok('height and weight: cm, metres, feet and inches, kg and pounds', parseHeightCm("5'9") === 175 && parseHeightCm('172') === 172 && parseHeightCm('1.8m') === 180 && parseHeightCm('5 ft 9') === 175 && parseHeightCm('9') === null && parseWeightKg('150 lb') === 68 && parseWeightKg('65kg') === 65 && parseWeightKg('3') === null);
 ok('the lock screen counts down live and shows tries tonight', /handler\.postDelayed\(this, 1000\)/.test(block) && /You've tried \$n times tonight/.test(block));
 ok('calls always work (said on the lock screen)', /Calls and emergency calls always work/.test(block));
 const fsx = src('src/screens/FocusSettings.tsx');

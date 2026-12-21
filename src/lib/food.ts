@@ -85,6 +85,29 @@ export function validBarcode(raw: string): boolean {
   return (10 - (sum % 10)) % 10 === check;
 }
 
+/** UPC-E (8 digits, small packs) to the full 12-digit UPC-A it stands for, or null if it is not a valid UPC-E. */
+export function upcEtoA(raw: string): string | null {
+  const d = raw.replace(/\s/g, '');
+  if (!/^[01]\d{7}$/.test(d)) return null;
+  const n = d.slice(1, 7), sys = d[0], check = d[7], last = n[5];
+  const body = last <= '2' ? n.slice(0, 2) + last + '0000' + n.slice(2, 5)
+    : last === '3' ? n.slice(0, 3) + '00000' + n.slice(3, 5)
+    : last === '4' ? n.slice(0, 4) + '00000' + n[4]
+    : n.slice(0, 5) + '0000' + last;
+  const a = sys + body + check;
+  return validBarcode(a) ? a : null;
+}
+/** The codes to try for one scanned barcode: as read, UPC-E expanded, and with or without the leading 0 that turns UPC-A into EAN-13. */
+export function barcodeVariants(raw: string): string[] {
+  const d = raw.replace(/\s/g, '');
+  const out = [d];
+  const a = d.length === 8 ? upcEtoA(d) : null;
+  if (a) out.push(a, '0' + a);
+  if (d.length === 12) out.push('0' + d);
+  if (d.length === 13 && d.startsWith('0')) out.push(d.slice(1));
+  return [...new Set(out)];
+}
+
 export type FoodErrorKind = 'offline' | 'timeout' | 'not_found' | 'bad_barcode' | 'server' | 'empty_query';
 export const FOOD_ERROR: Record<FoodErrorKind, string> = {
   offline: 'You seem to be offline. Food lookup needs an internet connection.',

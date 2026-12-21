@@ -43,7 +43,7 @@ const st = (ing: string, labels: string[] = [], adds?: string[]) => halalCheck(l
   const g = parseLine(`123456\tGummies\t\t\t\t340\t\t\t\tM\t${REASON_IDS.indexOf('gelatine')}\t1`)!;
   ok('the halal reason ids round-trip', g.halal.status === 'doubtful' && g.halal.reasons[0].what === 'gelatine' && reasonById(9999) === null && Object.keys(STATUS_CODE).every((k) => CODE_STATUS[STATUS_CODE[k as keyof typeof STATUS_CODE]] === k));
   const ffs = src('src/lib/foodDb.ts');
-  ok('scan order: offline list first, then online, then a photo of the ingredients', /const line = foodLine\(code\)/.test(ffs) && ffs.indexOf('foodLine(code)') < ffs.indexOf('await online(code)') && /setMissing\(c\)/.test(src('src/screens/Nutrition.tsx')) && /Check the ingredients/.test(src('src/screens/Nutrition.tsx')));
+  ok('scan order: offline list first, then online, then a photo of the ingredients', ffs.includes('tries.map(foodLine)') && ffs.indexOf('tries.map(foodLine)') < ffs.indexOf('await online(c)') && /setMissing\(c\)/.test(src('src/screens/Nutrition.tsx')) && /Check the ingredients/.test(src('src/screens/Nutrition.tsx')));
   let threw = ''; try { await findFood('9999999999999', async () => { throw new FoodError('not_found'); }); } catch (e: any) { threw = e.kind; }
   ok('a barcode nobody knows ends in not_found (the app then offers the ingredients photo)', threw === 'not_found');
   const kt = src('modules/fitsmen-focus-lock/android/src/main/java/expo/modules/fitsmenfocuslock/FoodDb.kt');

@@ -26,7 +26,7 @@ import java.util.Calendar
 /**
  * "It's workout time": at each workout reminder a full-screen screen opens over whatever is on the phone
  * (it needs Display over other apps, which the lock already uses). Let's go opens FITSMEN; Snooze brings it
- * back in 15 minutes; Not today closes it. Rest days have no reminders, so they never get it.
+ * back in 15 minutes. There is no skip button (owner: discipline is key); Back snoozes too. Rest days have no reminders.
  */
 object WorkoutTime {
   const val ACTION_FIRE = "com.fitsmen.workout.FIRE"
@@ -86,12 +86,12 @@ object WorkoutTime {
     val card = FsNotif.Card(
       FsNotif.Theme.WORKOUT, "💪", "WORKOUT TIME", "It's workout time",
       "$title is ready, with a 3-minute warm-up first. Your coach is waiting.", line = "$title is ready",
-      buttons = listOf(FsNotif.Button("Start", start), FsNotif.Button("In 15 min", broadcast(c, ACTION_SNOOZE, 33, title)), FsNotif.Button("Not today", broadcast(c, ACTION_SKIP, 34, title))),
+      buttons = listOf(FsNotif.Button("Start", start), FsNotif.Button("In 15 min", broadcast(c, ACTION_SNOOZE, 33, title))),
     )
     val ch = if (FitsmenFocusLockModule.canOverlay(c)) CH_QUIET else CH
     val b = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(c, ch) else @Suppress("DEPRECATION") Notification.Builder(c))
       .setSmallIcon(SleepMode.icon(c, android.R.drawable.ic_media_play)).setColor(Color.parseColor("#5B3DF5"))
-      .setContentIntent(start).setAutoCancel(true)
+      .setContentIntent(start).setAutoCancel(true).setOngoing(true)   // cannot be swiped away: Start or In 15 min
     try { nm(c).notify(ID, FsNotif.apply(b, c.packageName, card).build()) } catch (_: SecurityException) { /* notifications are off */ }
   }
   fun clearCard(c: Context) = nm(c).cancel(ID)
@@ -151,9 +151,11 @@ class WorkoutActivity : Activity() {
     val lp = { LinearLayout.LayoutParams(MATCH_PARENT, (56 * dp).toInt()).apply { topMargin = (14 * dp).toInt() } }
     root.addView(button("Let's go", true) { WorkoutTime.choose(this, "go"); WorkoutTime.clearCard(this); packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; finish() }, lp().apply { topMargin = (40 * dp).toInt() })
     root.addView(button("Snooze 15 minutes", false) { WorkoutTime.snooze(this, title); finish() }, lp())
-    root.addView(button("Not today", false) { WorkoutTime.skip(this); finish() }, lp())
     setContentView(root)
   }
+
+  @Deprecated("Back snoozes the reminder; there is no skipping")
+  override fun onBackPressed() { WorkoutTime.snooze(this, intent.getStringExtra("title") ?: "Your workout"); finish() }
 }
 
 /** Start on the workout card: remembers "go" (the app then opens straight on the warm-up) and opens FITSMEN. No screen of its own. */

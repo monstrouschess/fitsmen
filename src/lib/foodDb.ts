@@ -2,7 +2,7 @@
 // and if a product is in neither, the ingredients can be photographed and read on the phone (see readIngredients).
 // Loaded lazily so this file also runs in tests (no native module there).
 const foodLine = (code: string): string | null => { try { return require('./focusLock').foodLine(code); } catch { return null; } };
-import { lookupBarcode, FoodError, type Food } from './food';
+import { lookupBarcode, FoodError, barcodeVariants, validBarcode, type Food } from './food';
 import { CODE_STATUS, reasonById, halalCheck, type HalalResult } from './halal';
 
 /** Turns one offline line into a Food. Exported for tests. */
@@ -27,11 +27,17 @@ export type Found = { food: Food; from: 'offline' | 'online' };
 
 /** Offline first; online only if it is not on the phone. Throws FoodError('not_found') when nobody knows it. */
 export async function findFood(code: string, online = lookupBarcode): Promise<Found> {
-  const line = foodLine(code);
+  const tries = barcodeVariants(code);
+  const line = tries.map(foodLine).find(Boolean) ?? null;
   const off = line ? parseLine(line) : null;
   if (off && off.halal.status !== 'unknown') return { food: off, from: 'offline' };
-  try { const on = await online(code); return { food: on, from: 'online' }; }
-  catch (e) { if (off) return { food: off, from: 'offline' }; throw e instanceof FoodError ? e : new FoodError('not_found'); }
+  let last: unknown = null;
+  for (const c of tries.filter(validBarcode)) {
+    try { const on = await online(c); return { food: on, from: 'online' }; }
+    catch (e) { last = e; if (!(e instanceof FoodError && e.kind === 'not_found')) break; }   // offline or slow: do not try again
+  }
+  if (off) return { food: off, from: 'offline' };
+  throw last instanceof FoodError ? last : new FoodError('not_found');
 }
 
 /** Reads the ingredients from a photo on the phone (ML Kit, no internet) and checks them. */

@@ -1,7 +1,6 @@
 package expo.modules.fitsmenfocuslock
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -22,11 +21,10 @@ import java.util.Date
 /**
  * Full-screen "this app is locked" screen with a live countdown. Back goes to the home screen.
  * Bedtime locks cannot be ended early: everyone gets a warning 30 minutes before, and the apps open at the wake-up time.
- * A Distraction Lock the user started can be ended early, but only after a 60-second wait, so it is never an impulse tap.
+ * A Distraction Lock cannot be ended early either (owner: "no emergencies"). Calls always work.
  * Calls and emergency calls are never locked.
  */
 class BlockActivity : Activity() {
-  companion object { const val END_WAIT_MS = 60_000L }
 
   private lateinit var badge: TextView
   private lateinit var title: TextView
@@ -34,9 +32,7 @@ class BlockActivity : Activity() {
   private lateinit var sub: TextView
   private lateinit var tries: TextView
   private lateinit var primary: Button
-  private lateinit var endEarly: Button
   private val handler = Handler(Looper.getMainLooper())
-  private var endWaitFrom = 0L
   private val tick = object : Runnable {
     override fun run() {
       if (!LockState.isActive(this@BlockActivity)) { finish(); return }
@@ -95,8 +91,6 @@ class BlockActivity : Activity() {
     primary = button(if (isBedtime) "Open FITSMEN" else "Do 10 push-ups instead", true) { openFitsmen() }
     root.addView(primary, lp().apply { topMargin = (32 * dp).toInt() })
     root.addView(button("Go to home screen", false) { goHome() }, lp())
-    endEarly = button("End lock early", false) { onEndEarly() }.apply { setTextColor(Color.parseColor("#A2A3AD")); background = null }
-    root.addView(endEarly, lp())
     root.addView(text(13f, "#8A8794").apply { this.text = "Calls and emergency calls always work." }, wrap(18))
     setContentView(root)
     refresh()
@@ -125,35 +119,14 @@ class BlockActivity : Activity() {
       val (_, n) = LockState.lastTries(this)
       tries.text = if (n >= 2) "You've tried $n times tonight. Put the phone down, you've got this." else ""
       tries.visibility = if (n >= 2) View.VISIBLE else View.GONE
-      endEarly.visibility = View.GONE
     } else {
       badge.text = "DISTRACTION LOCK"
       title.text = "$label is locked"
       sub.text = "Opens at $until.\n${tips[tipIndex % tips.size]}"
       tries.visibility = View.GONE
-      endEarly.visibility = View.VISIBLE
-      if (endWaitFrom > 0) {
-        val wait = END_WAIT_MS - (now - endWaitFrom)
-        if (wait <= 0) { endWaitFrom = 0; confirmEnd() }
-        else endEarly.text = "Ending in ${left(wait)}. Tap to keep the lock."
-      } else endEarly.text = "End lock early"
     }
   }
 
-  private fun onEndEarly() {
-    if (isBedtime) return
-    if (endWaitFrom > 0) { endWaitFrom = 0; refresh(); return }   // changed their mind
-    endWaitFrom = System.currentTimeMillis(); refresh()
-  }
-
-  private fun confirmEnd() {
-    AlertDialog.Builder(this)
-      .setTitle("End the lock now?")
-      .setMessage("You waited a minute. If you still want the apps back, they open straight away.")
-      .setPositiveButton("End lock") { _, _ -> FocusLockService.endEarly(this); finish() }
-      .setNegativeButton("Keep it on") { _, _ -> refresh() }
-      .show()
-  }
 
   private fun openFitsmen() {
     packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

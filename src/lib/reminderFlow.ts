@@ -46,14 +46,15 @@ export type Action =
   | { t: 'expire'; now: number } | { t: 'endSnooze' } | { t: 'cancelAll' } | { t: 'dismiss' } | { t: 'recover'; now: number; snooze: Snooze | null } | { t: 'consumeStart' };
 
 export const initialFlow: FlowState = { overlay: null, snooze: null, startRequested: false };
-const stopEffects = (s: FlowState): Effect[] => (s.snooze ? ['release_lock', 'cancel_return', 'persist'] : []);
 const back = (s: FlowState, dayIndex: number): FlowState => ({ ...s, snooze: null, overlay: { screen: 'reminder', dayIndex, preview: s.overlay?.preview ?? false } });
 
 export function reduce(s: FlowState, a: Action): { state: FlowState; effects: Effect[] } {
   const same = { state: s, effects: [] as Effect[] };
   switch (a.t) {
-    case 'open': return { state: { ...s, snooze: null, overlay: { screen: 'reminder', dayIndex: a.dayIndex, preview: !!a.preview } }, effects: stopEffects(s) };
-    case 'start': return { state: { ...s, snooze: null, overlay: null, startRequested: !s.overlay?.preview }, effects: stopEffects(s) }; // starting never activates a lock
+    // No early way out (owner: "discipline is key"): while a snooze runs, a new reminder waits, and starting the workout
+    // ends the snooze countdown but leaves the apps locked until the snooze time is up (the phone ends the lock by itself).
+    case 'open': return s.snooze ? same : { state: { ...s, overlay: { screen: 'reminder', dayIndex: a.dayIndex, preview: !!a.preview } }, effects: [] };
+    case 'start': return { state: { ...s, snooze: null, overlay: null, startRequested: !s.overlay?.preview }, effects: s.snooze ? ['cancel_return', 'persist'] : [] }; // starting never activates a lock
     case 'askSnooze': return s.overlay?.screen === 'reminder' && !s.snooze ? { state: { ...s, overlay: { ...s.overlay, screen: 'confirm', minutes: a.minutes } }, effects: [] } : same;
     case 'cancelConfirm': return s.overlay?.screen === 'confirm' ? { state: { ...s, overlay: { ...s.overlay, screen: 'reminder', minutes: undefined } }, effects: [] } : same;
     case 'confirm': {
@@ -67,8 +68,8 @@ export function reduce(s: FlowState, a: Action): { state: FlowState; effects: Ef
       if (!s.snooze) return a.ok ? { state: s, effects: ['release_lock'] } : same; // snooze already ended: undo a late activation
       return { state: { ...s, snooze: { ...s.snooze, lock: a.ok ? 'active' : 'failed' } }, effects: ['persist'] };
     case 'expire': return s.snooze && a.now >= s.snooze.endsAt ? { state: back(s, s.snooze.dayIndex), effects: ['release_lock', 'cancel_return', 'persist'] } : same;
-    case 'endSnooze': return s.snooze ? { state: back(s, s.snooze.dayIndex), effects: ['release_lock', 'cancel_return', 'persist'] } : same;
-    case 'cancelAll': return { state: { ...s, snooze: null, overlay: null }, effects: stopEffects(s) };
+    case 'endSnooze': return same;   // a snooze cannot be ended early
+    case 'cancelAll': return s.snooze ? same : { state: { ...s, overlay: null }, effects: [] };
     case 'dismiss': return s.overlay?.screen === 'reminder' ? { state: { ...s, overlay: null }, effects: [] } : same;
     case 'recover':
       if (!a.snooze) return same;

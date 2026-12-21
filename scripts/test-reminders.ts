@@ -93,11 +93,11 @@ const week = ['17:00', '18:00', '16:30', null, '17:30', '10:00', null];
   const ended = go(ten.s, { t: 'expire', now: T + 600000 });
   ok('snooze end restores reminder and releases lock', ended.s.snooze === null && ended.s.overlay!.screen === 'reminder' && ended.fx.includes('release_lock') && ended.fx.includes('cancel_return'));
   const early = go(ten.s, { t: 'endSnooze' });
-  ok('user can release early at any time (emergency override)', early.s.snooze === null && early.fx.includes('release_lock') && early.s.overlay!.screen === 'reminder');
+  ok('a snooze cannot be ended early (owner: no emergency override)', early.s.snooze !== null && !early.fx.includes('release_lock'));
   const cancelled = go(ten.s, { t: 'cancelAll' });
-  ok('cancel everything: overlay closed, lock released, no workout required', cancelled.s.overlay === null && cancelled.s.snooze === null && cancelled.fx.includes('release_lock') && !cancelled.s.startRequested);
-  ok('starting a workout mid-snooze releases the lock', go(ten.s, { t: 'start' }).fx.includes('release_lock'));
-  ok('a new workout notification during a snooze supersedes it and releases the lock', go(ten.s, { t: 'open', dayIndex: 2 }).fx.includes('release_lock'));
+  ok('cancel does nothing while a snooze runs; the apps stay locked', cancelled.s.snooze !== null && !cancelled.fx.includes('release_lock'));
+  ok('starting a workout mid-snooze starts it but keeps the apps locked until the snooze time is up', (() => { const r = go(ten.s, { t: 'start' }); return r.s.startRequested && r.s.snooze === null && !r.fx.includes('release_lock') && r.fx.includes('cancel_return'); })());
+  ok('a new workout notification during a snooze waits; the lock is not released', (() => { const r = go(ten.s, { t: 'open', dayIndex: 2 }); return r.s.snooze !== null && !r.fx.includes('release_lock'); })());
 
   // Restart recovery (state is JSON-persisted)
   const saved = JSON.parse(JSON.stringify(ten.s.snooze));

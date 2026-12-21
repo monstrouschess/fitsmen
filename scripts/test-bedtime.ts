@@ -34,7 +34,7 @@ ok('an alarm starts it every night, and it is set again after a restart or updat
 ok('without the permissions nothing is locked (no pretending)', /if \(!FitsmenFocusLockModule\.hasUsageAccess\(c\) \|\| !FitsmenFocusLockModule\.canOverlay\(c\)\) return/.test(kt));
 ok('no early unlock at bedtime: a running bedtime lock is never shortened, and release refuses it', /if \(LockState\.endsAt\(c\) >= end\) \{ ensureRunning\(c\); return \}/.test(kt) && /if \(LockState\.isBedtime\(ctx\)\) return false/.test(src('modules/fitsmen-focus-lock/android/src/main/java/expo/modules/fitsmenfocuslock/FocusLockService.kt')) && !/releasedUntil/.test(kt));
 const block = src('modules/fitsmen-focus-lock/android/src/main/java/expo/modules/fitsmenfocuslock/BlockActivity.kt');
-ok('the lock screen says get some sleep, and why', /Get some sleep/.test(block) && /Sleep is when your muscles recover/.test(block) && !/Emergency unlock/.test(block) && /endEarly\.visibility = View\.GONE/.test(block));
+ok('the lock screen says get some sleep, and why', /Get some sleep/.test(block) && /Sleep is when your muscles recover/.test(block) && !/Emergency unlock|End lock early/.test(block));
 const manifest = src('modules/fitsmen-focus-lock/android/src/main/AndroidManifest.xml');
 ok('the restart receiver is registered and not exported', /BedtimeReceiver" android:exported="false"/.test(manifest) && /RECEIVE_BOOT_COMPLETED/.test(manifest));
 

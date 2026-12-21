@@ -85,3 +85,22 @@ export function dayTotals(meals: Meal[], date: string) {
 }
 /** Protein target: 1.6 g per kg to build, 1.4 otherwise (training people). */
 export const proteinTarget = (weightKg: number, focus: Focus) => Math.round(weightKg * (focus === 'build' ? 1.6 : 1.4));
+
+/** Height in cm from what people type: "172", "172cm", "1.72m", "5'9", "5 ft 9", "5'9\"". null if it is not a height. */
+export function parseHeightCm(raw: string | number | undefined | null): number | null {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return null;
+  const ft = s.match(/^(\d)\s*(?:'|ft|feet|foot)\s*(\d{1,2}(?:\.\d+)?)?\s*(?:"|in|inches)?$/) ?? s.match(/^(\d)\s+(\d{1,2})$/);
+  const cm = ft ? Number(ft[1]) * 30.48 + Number(ft[2] ?? 0) * 2.54
+    : /^\d(?:\.\d+)?\s*m$/.test(s) ? Number(s.replace(/m$/, '')) * 100
+    : Number(s.replace(/\s*cm$/, ''));
+  return cm >= 120 && cm <= 230 ? Math.round(cm) : null;
+}
+/** Weight in kg from "68", "68kg", "150 lb", "150lbs". null if it is not a weight. */
+export function parseWeightKg(raw: string | number | undefined | null): number | null {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return null;
+  const lb = s.match(/^(\d+(?:\.\d+)?)\s*(?:lb|lbs|pounds?)$/);
+  const kg = lb ? Number(lb[1]) * 0.4536 : Number(s.replace(/\s*kgs?$/, ''));
+  return kg >= 25 && kg <= 300 ? Math.round(kg) : null;
+}

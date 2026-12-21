@@ -14,7 +14,7 @@ import { NUTRIENT_ROWS, fmtNutrient, type Food } from '../lib/food';
 import { HALAL_TITLE, HALAL_SUB, HALAL_DISCLAIMER, halalCheck, type HalalResult, type HalalLevel } from '../lib/halal';
 import { readIngredients } from '../lib/foodDb';
 import { foodDbInfo } from '../lib/focusLock';
-import { ageFrom, calorieRange, dayTotals, intakeLine, proteinTarget, FOCUS_TITLE, FOCUS_LINE, mealKcal } from '../lib/calories';
+import { parseHeightCm, parseWeightKg, ageFrom, calorieRange, dayTotals, intakeLine, proteinTarget, FOCUS_TITLE, FOCUS_LINE, mealKcal } from '../lib/calories';
 import { addFoods, slotNow, portion, SLOT_LABEL, type Meal, type MealFood } from '../lib/meals';
 import { Learn, TopicView, Lookup, PlateView, Recipes, RecipeView, Meals, MealEditor } from './Nutrition';
 import { LibRecipeView } from './RecipeLibrary';
@@ -75,21 +75,25 @@ function Today({ onScan, onLabel, onPlate, onAdd, onEdit, onDays }: { onScan: ()
   const { data, set } = useStore();
   const today = ymd(Date.now());
   const age = ageFrom(data.birthDate, today) ?? (Number(data.age) || null);
-  const range = calorieRange({ age, sex: data.sex, heightCm: Number(data.heightCm), weightKg: Number(data.weightKg), days: data.days, minutes: data.duration });
+  const hCm = parseHeightCm(data.heightCm), wKg = parseWeightKg(data.weightKg);
+  const range = hCm && wKg ? calorieRange({ age, sex: data.sex, heightCm: hCm, weightKg: wKg, days: data.days, minutes: data.duration }) : null;
   const t = dayTotals(data.meals ?? [], today);
   const meals = (data.meals ?? []).filter((m) => m.date === today);
   const [h, setH] = useState(data.heightCm); const [w, setW] = useState(data.weightKg);
   return (
     <ScrollView contentContainerStyle={s.page}>
-      {range ? <RangeCard kcal={t.kcal} protein={t.protein} range={range} proteinGoal={proteinTarget(Number(data.weightKg), range.focus)} /> : (
+      {range ? <RangeCard kcal={t.kcal} protein={t.protein} range={range} proteinGoal={proteinTarget(wKg ?? 0, range.focus)} /> : (
         <GameCard>
           <Text style={{ fontFamily: font.display, fontSize: 22, color: game.text }}>Your daily range</Text>
           <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 4 }}>Add your height and weight to see how much to eat each day, a minimum and a maximum. Private, only on your phone.</Text>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <View style={{ flex: 1 }}><DarkInput label="Height (cm)" value={h} onChange={setH} /></View>
-            <View style={{ flex: 1 }}><DarkInput label="Weight (kg)" value={w} onChange={setW} /></View>
+            <View style={{ flex: 1 }}><DarkInput label="Height (cm or 5'9)" value={h} onChange={setH} /></View>
+            <View style={{ flex: 1 }}><DarkInput label="Weight (kg or lb)" value={w} onChange={setW} /></View>
           </View>
-          <View style={{ marginTop: 12 }}><Button label="Show my range" variant="primary" onPress={Number(h) >= 120 && Number(h) <= 230 && Number(w) >= 25 && Number(w) <= 300 ? () => set({ heightCm: String(Math.round(Number(h))), weightKg: String(Math.round(Number(w))) }) : undefined} /></View>
+          {age === null ? <Text style={{ fontFamily: font.medium, fontSize: 13, color: '#FFC857', marginTop: 10 }}>Your birthdate is missing. Add it in Profile.</Text> : null}
+          {h && !parseHeightCm(h) ? <Text style={{ fontFamily: font.medium, fontSize: 13, color: '#FFC857', marginTop: 10 }}>Height like 172 (cm) or 5'8.</Text> : null}
+          {w && !parseWeightKg(w) ? <Text style={{ fontFamily: font.medium, fontSize: 13, color: '#FFC857', marginTop: 6 }}>Weight like 65 (kg) or 145 lb.</Text> : null}
+          <View style={{ marginTop: 12 }}><Button label="Show my range" variant="primary" onPress={parseHeightCm(h) && parseWeightKg(w) ? () => set({ heightCm: String(parseHeightCm(h)), weightKg: String(parseWeightKg(w)) }) : undefined} /></View>
         </GameCard>
       )}
 
@@ -115,7 +119,7 @@ function DarkInput({ label, value, onChange }: { label: string; value: string; o
   return (
     <View>
       <Text style={{ fontFamily: font.medium, fontSize: 12, color: game.dim, marginBottom: 4 }}>{label}</Text>
-      <TextInput value={value} onChangeText={(v) => onChange(v.replace(/[^\d.]/g, ''))} keyboardType="number-pad" maxLength={5} accessibilityLabel={label}
+      <TextInput value={value} onChangeText={(v) => onChange(v.replace(/[^\d.'" a-zA-Z]/g, ''))} keyboardType="default" autoCapitalize="none" maxLength={10} accessibilityLabel={label}
         style={{ height: 46, borderRadius: 12, paddingHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.1)', color: '#FFFFFF', fontFamily: font.semibold, fontSize: 18 }} />
     </View>
   );
@@ -232,17 +236,6 @@ export function HalalHero({ h, onLabel }: { h: HalalResult; onLabel?: () => void
 
 /* ---------------- One product ---------------- */
 function FoodView({ f, from, onBack, onLabel, onAdded }: { f: Food; from?: 'offline' | 'online'; onBack: () => void; onLabel: () => void; onAdded: () => void }) {
-  const { mealAction } = useStore();
-  const servingG = f.servingSize ? Number(f.servingSize.replace(/[^\d.]/g, '')) || undefined : undefined;
-  const [grams, setGrams] = useState(String(servingG ?? 100));
-  const [done, setDone] = useState('');
-  const g = Math.max(0, Math.min(3000, Number(grams) || 0));
-  const p = portion(f.per100g, g);
-  const add = () => {
-    const slot = slotNow(new Date().getHours());
-    const r = mealAction((l) => addFoods(l, ymd(Date.now()), slot, [{ name: f.brand ? `${f.name} (${f.brand})` : f.name, code: f.code, amount: `${g} g`, ...p, source: 'barcode' }], Date.now()));
-    if (r.ok) { setDone(`Added to ${SLOT_LABEL[slot].toLowerCase()}${p.kcal !== undefined ? `: ${p.kcal} kcal` : ''}.`); setTimeout(onAdded, 900); }
-  };
   return (
     <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
       <SubHeader onBack={onBack} backLabel="Scan" />
@@ -251,31 +244,7 @@ function FoodView({ f, from, onBack, onLabel, onAdded }: { f: Food; from?: 'offl
       {from === 'offline' && <View style={{ marginTop: 8, flexDirection: 'row' }}><Pill label="From your phone, offline" tone="neutral" /></View>}
       <HalalHero h={f.halal} onLabel={onLabel} />
 
-      <Heading title="Add to today" style={{ marginTop: space.lg }} />
-      <View style={s.addBox}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {servingG ? <Chip label={`1 serving (${servingG} g)`} on={g === servingG} onPress={() => setGrams(String(servingG))} /> : null}
-          {[50, 100, 200].filter((x) => x !== servingG).map((x) => <Chip key={x} label={`${x} g`} on={g === x} onPress={() => setGrams(String(x))} />)}
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginTop: 10 }}>
-          <View style={{ width: 120 }}><Field label="Grams" value={grams} onChangeText={(v) => setGrams(v.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} /></View>
-          <View style={{ flex: 1, paddingBottom: 18 }}>
-            <Text style={{ fontFamily: font.display, fontSize: 26, color: colors.text, letterSpacing: -0.8 }}>{p.kcal !== undefined ? `${p.kcal} kcal` : 'kcal not listed'}</Text>
-            {p.protein !== undefined && <Text style={type.caption}>{p.protein} g protein</Text>}
-          </View>
-        </View>
-        {done ? <Notice text={done} tone="accent" icon="checkmark-circle" /> : <PrimaryButton label="Add to today" icon="add" onPress={g > 0 ? add : undefined} />}
-      </View>
-
-      <View style={s.table}>
-        <View style={s.tRow}><Text style={[type.small, { flex: 1.4 }]}>Nutrition</Text><Text style={[type.small, s.tCell]}>Per 100 g</Text>{f.perServing && <Text style={[type.small, s.tCell]} numberOfLines={1}>Per serving</Text>}</View>
-        {NUTRIENT_ROWS.filter((r) => f.per100g[r.key] !== undefined || f.perServing?.[r.key] !== undefined).map((r) => (
-          <View key={r.key} style={s.tRow}>
-            <Text style={[type.body, { flex: 1.4 }]}>{r.label}</Text>
-            <Text style={s.tVal}>{fmtNutrient(f.per100g[r.key], r.unit)}</Text>
-            {f.perServing && <Text style={s.tVal}>{fmtNutrient(f.perServing[r.key], r.unit)}</Text>}
-          </View>))}
-      </View>
+      {/* Barcode scans are for the halal check only (owner's choice): no calories, no adding to today. */}
       {f.notes.length > 0 && <Text style={[type.small, { marginTop: space.md }]}>{f.notes.join(' ')}</Text>}
       {f.allergens.length > 0 && <><Heading title="Allergens" style={{ marginTop: space.lg }} /><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{f.allergens.map((a) => <Pill key={a} label={a} tone="warning" />)}</View></>}
       {f.ingredients && <><Heading title="Ingredients" style={{ marginTop: space.lg }} /><Text style={[type.body, { color: colors.textDim }]}>{f.ingredients}</Text></>}

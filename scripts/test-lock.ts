@@ -23,7 +23,7 @@ ok('countdown text', remaining(90_000, 0) === '1:30' && remaining(2 * 3600_000 +
 // native guarantees (static checks on the Kotlin and manifest)
 ok('never blocks calls, emergency, Settings, contacts, the home screen or FITSMEN', ['com.android.settings', 'com.google.android.dialer', 'com.android.emergency', 'com.android.phone', 'com.google.android.contacts'].every((p) => kt.includes(`"${p}"`)) && /CATEGORY_HOME/.test(kt) && /defaultDialerPackage/.test(kt) && /s\.add\(ctx\.packageName\)/.test(kt) && NEVER_BLOCK.includes('com.fitsmen.app'));
 ok('auto-release at the end time, even with the app closed (service checks the saved end time and stops itself)', /if \(!LockState\.isActive\(this\)\) \{ release\(\); return false \}/.test(kt) && /START_STICKY/.test(kt) && /getLong\("endsAt"/.test(kt));
-ok('a Distraction Lock can end early only after a 60-second wait; a bedtime lock cannot end early', !/"Emergency release"/.test(kt) && !/"Emergency unlock"/.test(kt) && /END_WAIT_MS = 60_000L/.test(kt) && /fun endEarly\(ctx: Context\): Boolean \{\s*if \(LockState\.isBedtime\(ctx\)\) return false/.test(kt));
+ok('no lock can be ended from the lock screen or its notification (owner: no emergencies, no "not today")', !/"Emergency release"/.test(kt) && !/"Emergency unlock"/.test(kt) && !/End lock early/.test(kt) && !/"Not today"/.test(kt) && /fun endEarly\(ctx: Context\): Boolean \{\s*if \(LockState\.isBedtime\(ctx\)\) return false/.test(kt));
 ok('Back on the lock screen goes home, never into the locked app', /override fun onBackPressed\(\) \{ goHome\(\) \}/.test(kt));
 ok('it refuses to start without both permissions, with no apps, or for more than 12 hours', /LockState\.isBedtime\(c\) \|\| !hasUsageAccess\(c\) \|\| !canOverlay\(c\) \|\| pkgs\.isEmpty\(\) \|\| end <= now \+ 5_000 \|\| end > now \+ 12 \* 3_600_000L/.test(kt));
 ok('manifest: usage access, overlay, special-use foreground service with a stated purpose, launcher-only app list', ['PACKAGE_USAGE_STATS', 'SYSTEM_ALERT_WINDOW', 'FOREGROUND_SERVICE_SPECIAL_USE', 'PROPERTY_SPECIAL_USE_FGS_SUBTYPE', 'android.intent.category.LAUNCHER'].every((x) => manifest.includes(x)) && !manifest.includes('QUERY_ALL_PACKAGES') && !/AccessibilityService|BIND_ACCESSIBILITY/.test(manifest + kt));
@@ -31,8 +31,8 @@ ok('nothing about app use is stored or sent: the service only compares the front
 
 // reminder snooze integration (existing flow) still asks first and releases on every exit
 const s1 = reduce(initialFlow, { t: 'open', dayIndex: 0, now: 0 } as any);
-ok('the snooze lock only starts after confirming, and every way out releases it', (() => {
+ok('the snooze lock only starts after confirming, ends when its time is up, and has no early way out', (() => {
   const src = readFileSync('src/lib/reminderFlow.ts', 'utf8');
-  return /case 'start': return \{ state: \{ \.\.\.s, snooze: null/.test(src) && (src.match(/'release_lock'/g) ?? []).length >= 4 && !!s1;
+  return /case 'endSnooze': return same;/.test(src) && /case 'expire': return s\.snooze && a\.now >= s\.snooze\.endsAt/.test(src) && !!s1;
 })());
 console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');
