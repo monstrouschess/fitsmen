@@ -7,13 +7,15 @@ import { requireOptionalNativeModule } from 'expo';
  * "unavailable" and never pretends to restrict anything.
  */
 type Native = {
-  status(): { usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number };
+  status(): { usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number; kind?: string };
   openUsageAccessSettings(): void;
   openOverlaySettings(): void;
   requestAuthorization(): Promise<boolean>;
   launchableApps(): { pkg: string; name: string }[];
   activate(appIds: string[], endsAtMs: number): Promise<boolean>;
-  release(): Promise<void>;
+  release(): Promise<boolean>;
+  reliability(): Reliability;
+  openBatterySettings(): void; openAutoStartSettings(): void; openAppSettings(): void;
   setBedtime(enabled: boolean, bed: number, wake: number, appIds: string[], weekendBed: number, weekendWake: number): boolean;
   bedtimeTries(): { endedAt: number; count: number };
   sleepNow(): number; awakeNow(): string | null; sleepState(): { sleeping: boolean; log: string };
@@ -23,11 +25,20 @@ type Native = {
 };
 const native = requireOptionalNativeModule<Native>('FitsmenFocusLock');
 
-export type LockStatus = { available: boolean; usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number };
+/** kind: 'bedtime' (cannot be ended early) or 'focus' (a Distraction Lock or a snooze lock). */
+export type LockStatus = { available: boolean; usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number; kind: 'bedtime' | 'focus' };
 export function status(): LockStatus {
-  if (!native) return { available: false, usageAccess: false, overlay: false, active: false, endsAt: 0 };
-  try { return { available: true, ...native.status() }; } catch { return { available: true, usageAccess: false, overlay: false, active: false, endsAt: 0 }; }
+  const off = { usageAccess: false, overlay: false, active: false, endsAt: 0, kind: 'focus' as const };
+  if (!native) return { available: false, ...off };
+  try { const s = native.status(); return { available: true, ...s, kind: s.kind === 'bedtime' ? 'bedtime' : 'focus' }; } catch { return { available: true, ...off }; }
 }
+
+/** What decides whether reminders and the lock arrive on time on this phone. */
+export type Reliability = { notifications: boolean; exactAlarms: boolean; battery: boolean; maker: string; autoStartPage: boolean };
+export function reliability(): Reliability | null { try { return native?.reliability() ?? null; } catch { return null; } }
+export const openBatterySettings = () => { try { native?.openBatterySettings(); } catch {} };
+export const openAutoStartSettings = () => { try { native?.openAutoStartSettings(); } catch {} };
+export const openAppSettings = () => { try { native?.openAppSettings(); } catch {} };
 export function capability(): { available: boolean; headline: string; detail: string } {
   if (!native) return { available: false, headline: 'Not in this build', detail: 'App locking needs the full FITSMEN app (it uses native Android code). In Expo Go or the browser preview nothing is locked; the snooze countdown still works.' };
   const s = status();
@@ -70,8 +81,8 @@ export function markWorkoutChoice(what: string): void { try { native?.markWorkou
 export function setWorkoutTimes(times: { day: number; minutes: number; title: string }[]): void { try { native?.setWorkoutTimes(JSON.stringify(times)); } catch { /* not in this build */ } }
 export const sleepModeAvailable = () => !!native;
 
-/** Ends any lock straight away. Always safe to call. */
-export async function release(): Promise<void> { try { await native?.release(); } catch {} }
+/** Ends a Distraction Lock or snooze lock. A bedtime lock cannot be ended early (false). Always safe to call. */
+export async function release(): Promise<boolean> { try { return !!(await native?.release()); } catch { return false; } }
 
 /** One line from the offline AU/NZ product list, or null (not in the list, or not in this build). */
 export function foodLine(code: string): string | null { try { return native?.foodLookup(code) ?? null; } catch { return null; } }

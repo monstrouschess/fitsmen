@@ -20,7 +20,8 @@ import java.util.Date
 /**
  * Runs only while a lock is active. Every 700 ms it asks Android which app is in front (Usage Access) and, if it is
  * one the user chose to lock, shows the block screen over it. It stops itself at the end time, even if FITSMEN is
- * closed, and the notification always offers an emergency release. If Android ever kills it, nothing stays blocked.
+ * closed. A bedtime lock cannot be ended early; a Distraction Lock can, from the block screen after a 60-second wait.
+ * If Android ever kills it, nothing stays blocked (a bedtime lock is started again by its 15-minute check alarm).
  */
 class FocusLockService : Service() {
   companion object {
@@ -38,6 +39,11 @@ class FocusLockService : Service() {
       LockState.clear(ctx)
       ctx.stopService(Intent(ctx, FocusLockService::class.java))
     }
+    /** Ends a Distraction Lock early. Refuses (false) during a bedtime lock. */
+    fun endEarly(ctx: Context): Boolean {
+      if (LockState.isBedtime(ctx)) return false
+      stop(ctx); return true
+    }
   }
 
   private val handler = Handler(Looper.getMainLooper())
@@ -49,7 +55,7 @@ class FocusLockService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent?.action == ACTION_RELEASE) { release(); return START_NOT_STICKY }
+    if (intent?.action == ACTION_RELEASE && !LockState.isBedtime(this)) { release(); return START_NOT_STICKY }
     val endsAt = LockState.endsAt(this)
     // Always call startForeground first: Android requires it soon after startForegroundService.
     val n = notification(endsAt)
@@ -104,16 +110,14 @@ class FocusLockService : Service() {
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Distraction Lock", NotificationManager.IMPORTANCE_LOW))
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-    val release = PendingIntent.getService(this, 1, Intent(this, FocusLockService::class.java).setAction(ACTION_RELEASE), flags)
     val open = packageManager.getLaunchIntentForPackage(packageName)?.let { PendingIntent.getActivity(this, 2, it, flags) }
     val until = if (endsAt > 0) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(endsAt)) else ""
     val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
     return b.setSmallIcon(android.R.drawable.ic_lock_idle_lock)
       .setContentTitle(if (LockState.kind(this) == "bedtime") "Bedtime: get some sleep" else "Distraction Lock is on")
-      .setContentText(if (until.isNotEmpty()) "Your chosen apps are locked until $until. Calls always work." else "Your chosen apps are locked.")
+      .setContentText(if (until.isNotEmpty()) "Your chosen apps open at $until. Calls always work." else "Your chosen apps are locked.")
       .setOngoing(true)
       .setContentIntent(open)
-      .addAction(Notification.Action.Builder(null, "Emergency release", release).build())
       .build()
   }
 }

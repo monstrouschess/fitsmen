@@ -19,7 +19,7 @@ class FitsmenFocusLockModule : Module() {
 
     Function("status") {
       val c = ctx
-      mapOf("usageAccess" to hasUsageAccess(c), "overlay" to canOverlay(c), "active" to LockState.isActive(c), "endsAt" to LockState.endsAt(c).toDouble())
+      mapOf("usageAccess" to hasUsageAccess(c), "overlay" to canOverlay(c), "active" to LockState.isActive(c), "endsAt" to LockState.endsAt(c).toDouble(), "kind" to LockState.kind(c))
     }
     Function("openUsageAccessSettings") { openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
     Function("openOverlaySettings") { openSettings(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))) }
@@ -51,7 +51,7 @@ class FitsmenFocusLockModule : Module() {
       val now = System.currentTimeMillis()
       val end = endsAtMs.toLong()
       val pkgs = appIds.filter { it.isNotBlank() && !NeverBlock.contains(c, it) }.distinct().take(60)
-      if (!hasUsageAccess(c) || !canOverlay(c) || pkgs.isEmpty() || end <= now + 5_000 || end > now + 12 * 3_600_000L) false
+      if (LockState.isBedtime(c) || !hasUsageAccess(c) || !canOverlay(c) || pkgs.isEmpty() || end <= now + 5_000 || end > now + 12 * 3_600_000L) false
       else { FocusLockService.start(c, pkgs, end); true }
     }
 
@@ -69,6 +69,8 @@ class FitsmenFocusLockModule : Module() {
     Function("setWorkoutTimes") { json: String -> WorkoutTime.save(ctx, json); true }
     Function("foodLookup") { code: String -> FoodDb.lookup(ctx, code) }
     Function("foodDbInfo") { FoodDb.meta(ctx) }
+    AsyncFunction("recipeIndex") { RecipeDb.index(ctx) }
+    AsyncFunction("recipe") { id: Int -> RecipeDb.recipe(ctx, id) }
     Function("markWorkoutChoice") { what: String -> WorkoutTime.choose(ctx, what); true }
     Function("workoutChoice") { val (choice, at) = WorkoutTime.choice(ctx); mapOf("choice" to choice, "at" to at.toDouble()) }
     /** Shows the screens and notifications right now, for a preview. */
@@ -84,8 +86,55 @@ class FitsmenFocusLockModule : Module() {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}")))
     }
 
-    /** Ends the lock straight away (also used by the emergency release). */
-    AsyncFunction("release") { FocusLockService.stop(ctx) }
+    /** Ends a Distraction Lock or a snooze lock. A bedtime lock cannot be ended early: returns false. */
+    AsyncFunction("release") { FocusLockService.endEarly(ctx) }
+
+    /** What can stop reminders and the lock on this phone: notifications, exact alarms, battery limits, the maker. */
+    Function("reliability") {
+      val c = ctx
+      val nmgr = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+      val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+      mapOf(
+        "notifications" to nmgr.areNotificationsEnabled(),
+        "exactAlarms" to Alarms.exactAllowed(c),
+        "battery" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || pm.isIgnoringBatteryOptimizations(c.packageName)),
+        "maker" to Build.MANUFACTURER.lowercase(),
+        "autoStartPage" to (autoStartIntent(c) != null),
+      )
+    }
+    Function("openBatterySettings") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        @Suppress("BatteryLife")
+        openSettings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))
+      }
+    }
+    /** The maker's "auto launch" or "background activity" page (OPPO, realme, OnePlus, Xiaomi, vivo, Huawei, Samsung), else app info. */
+    Function("openAutoStartSettings") {
+      val c = ctx
+      val i = autoStartIntent(c) ?: Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}"))
+      openSettings(i)
+    }
+    Function("openAppSettings") { openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))) }
+  }
+
+  private fun autoStartIntent(c: Context): Intent? {
+    val pages = listOf(
+      "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
+      "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+      "com.oplus.safecenter" to "com.oplus.safecenter.startupapp.view.StartupAppListActivity",
+      "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+      "com.coloros.oppoguardelf" to "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity",
+      "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+      "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+      "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
+      "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+      "com.samsung.android.lool" to "com.samsung.android.sm.battery.ui.BatteryActivity",
+    )
+    for ((pkg, cls) in pages) {
+      val i = Intent().setClassName(pkg, cls)
+      try { if (c.packageManager.resolveActivity(i, 0) != null) return i } catch (_: Exception) {}
+    }
+    return null
   }
 
   private fun openSettings(i: Intent) {

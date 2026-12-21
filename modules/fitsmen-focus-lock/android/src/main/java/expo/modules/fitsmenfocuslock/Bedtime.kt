@@ -12,7 +12,7 @@ import java.util.Calendar
  * Bedtime lock: every night at the user's bedtime the chosen apps are locked until their wake-up time.
  * Limits (also enforced in JS): bedtime between 21:00 and 00:00, wake-up between 06:00 and 09:00.
  * An alarm starts the lock even when FITSMEN is closed; it is set again after a reboot or an app update.
- * The emergency release on the lock screen still works (it ends tonight's lock only).
+ * There is no early release: a warning comes 30 minutes before, and the apps open at the wake-up time. Calls always work.
  */
 object Bedtime {
   private const val PREFS = "fitsmen_bedtime"
@@ -76,22 +76,31 @@ object Bedtime {
     val now = System.currentTimeMillis()
     SleepMode.schedulePrompt(c)
     startIfInWindow(c, now)
-    val next = nextStart(c, now)
-    val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
-    try {
-      if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
-      else am.setWindow(AlarmManager.RTC_WAKEUP, next, 10 * 60_000L, pi)   // without the alarm permission: within 10 minutes
-    } catch (_: SecurityException) { am.setWindow(AlarmManager.RTC_WAKEUP, next, 10 * 60_000L, pi) }
+    // Inside tonight's window the alarm checks again every 15 minutes, so a lock that Android killed comes back.
+    val inWindow = windowEnd(c, now)
+    val next = if (inWindow > now) minOf(now + 15 * 60_000L, inWindow + 1_000L) else nextStart(c, now)
+    Alarms.set(c, next, pi)
   }
 
+  /**
+   * Starts tonight's lock if we are inside the window. A running bedtime lock is never shortened or ended here:
+   * changing the times or the apps during the night takes effect from the next night.
+   */
   fun startIfInWindow(c: Context, now: Long) {
     val end = windowEnd(c, now)
     val pkgs = packages(c).filter { !NeverBlock.contains(c, it) }
+    if (LockState.isBedtime(c)) {
+      if (LockState.endsAt(c) >= end) { ensureRunning(c); return }
+    }
     if (end <= now || pkgs.isEmpty()) return
     if (!FitsmenFocusLockModule.hasUsageAccess(c) || !FitsmenFocusLockModule.canOverlay(c)) return
-    if (LockState.isActive(c) && LockState.kind(c) == "bedtime" && LockState.endsAt(c) == end) return
-    if (LockState.releasedUntil(c) >= end) return   // released tonight with the emergency button: stay off until morning
-    try { FocusLockService.start(c, pkgs, end, "bedtime") } catch (_: Exception) { /* Android refused to start it; nothing is locked */ }
+    val keep = if (LockState.isActive(c)) LockState.packages(c) else emptySet()   // a running focus lock's apps stay locked too
+    try { FocusLockService.start(c, (pkgs + keep).distinct(), maxOf(end, if (LockState.isActive(c)) LockState.endsAt(c) else 0L), "bedtime") } catch (_: Exception) { /* Android refused to start it; nothing is locked */ }
+  }
+
+  /** The lock is saved but its service may have been killed: start it again (it reads the saved lock). */
+  private fun ensureRunning(c: Context) {
+    try { FocusLockService.start(c, LockState.packages(c).toList(), LockState.endsAt(c), "bedtime") } catch (_: Exception) { }
   }
 }
 

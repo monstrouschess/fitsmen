@@ -1,0 +1,92 @@
+// Round 5: auto-updates, no early unlock at bedtime, reminders that arrive, the halal recipe library, push-up accuracy,
+// camera crash guard and tap guards.
+import { readFileSync, readdirSync, existsSync } from 'fs';
+import { cameraKind, PUSHUP_MIN_LINE, PUSHUP_COUNT_LINE } from '../src/lib/repCounter';
+import { tapLocked } from '../src/lib/tapGuard';
+import { endWaitLeft, END_WAIT_S, reliabilitySteps } from '../src/lib/lockLogic';
+import { filterRecipes, timeLabel, foodGroups, NO_FILTERS, type Library } from '../src/lib/recipeLib';
+
+let pass = 0, fail = 0;
+const ok = (name: string, cond: boolean) => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); };
+const src = (p: string) => readFileSync(p, 'utf8');
+const K = 'modules/fitsmen-focus-lock/android/src/main/java/expo/modules/fitsmenfocuslock/';
+
+// ---------- Auto-updates ----------
+const app = JSON.parse(src('app.json')).expo;
+ok('auto-updates are on, checked at every start, never block the app opening', app.updates?.enabled === true && app.updates.checkAutomatically === 'ON_LOAD' && app.updates.fallbackToCacheTimeout === 0);
+ok('updates come from this project\'s own GitHub Pages, per runtime version', app.updates.url === `https://monstrouschess.github.io/fitsmen/updates/android/${app.runtimeVersion}/manifest.json`);
+const upd = src('src/lib/appUpdates.ts');
+ok('a ready update shows a bar with Restart; it never restarts by itself', /reloadAsync/.test(upd) && /A new version of FITSMEN is ready/.test(src('App.tsx')) && !/reloadAsync\(\)\s*;?\s*\}\s*,\s*\[\]/.test(upd));
+const pub = src('tools/ota/publish.mjs');
+ok('the publish script hashes every file (sha256) and writes a manifest for the same runtime', /createHash\('sha256'\)/.test(pub) && /runtimeVersion: runtime/.test(pub) && /launchAsset/.test(pub));
+
+// ---------- Bedtime: no early unlock ----------
+const block = src(K + 'BlockActivity.kt'), svc = src(K + 'FocusLockService.kt'), bed = src(K + 'Bedtime.kt'), mod = src(K + 'FitsmenFocusLockModule.kt');
+ok('the lock screen has no emergency unlock', !/Emergency unlock/.test(block) && !/Emergency release/.test(svc));
+ok('at bedtime the End early button is hidden', /if \(isBedtime\) \{[\s\S]*?endEarly\.visibility = View\.GONE/.test(block));
+ok('release refuses a bedtime lock, from the app too', /fun endEarly\(ctx: Context\): Boolean \{\s*if \(LockState\.isBedtime\(ctx\)\) return false/.test(svc) && /AsyncFunction\("release"\) \{ FocusLockService\.endEarly\(ctx\) \}/.test(mod));
+ok('a focus lock cannot replace a bedtime lock (that would end it early)', /LockState\.isBedtime\(c\) \|\| !hasUsageAccess/.test(mod));
+ok('changing the bedtime during the night never shortens tonight\'s lock', /if \(LockState\.endsAt\(c\) >= end\) \{ ensureRunning\(c\); return \}/.test(bed));
+ok('during the night the lock checks itself every 15 minutes, so a killed lock comes back', /now \+ 15 \* 60_000L/.test(bed));
+ok('a Distraction Lock ends early only after a 60-second wait', /END_WAIT_MS = 60_000L/.test(block) && END_WAIT_S === 60 && endWaitLeft(1000, 1000) === 60 && endWaitLeft(1000, 31_000) === 30 && endWaitLeft(1000, 61_500) === 0 && endWaitLeft(0, 5) === null);
+ok('the lock screen counts down live and shows tries tonight', /handler\.postDelayed\(this, 1000\)/.test(block) && /You've tried \$n times tonight/.test(block));
+ok('calls always work (said on the lock screen)', /Calls and emergency calls always work/.test(block));
+const fsx = src('src/screens/FocusSettings.tsx');
+ok('the app says there is no early unlock at bedtime', /There is no early unlock/.test(fsx) && /no early unlock/.test(src('src/components/BedtimePicker.tsx')));
+
+// ---------- Reminders that arrive ----------
+const alarms = src(K + 'Alarms.kt'), manifest = src('modules/fitsmen-focus-lock/android/src/main/AndroidManifest.xml');
+ok('one alarm helper: exact when allowed, otherwise still fires while the phone sleeps', /setExactAndAllowWhileIdle/.test(alarms) && /setAndAllowWhileIdle/.test(alarms) && !/setWindow\(/.test(alarms));
+ok('no alarm uses setWindow any more (Doze could hold it for hours)', readdirSync(K).every((f) => !/setWindow\(/.test(src(K + f))));
+ok('exact alarms without a settings page on Android 13+, and the battery prompt is allowed', /USE_EXACT_ALARM/.test(manifest) && /REQUEST_IGNORE_BATTERY_OPTIMIZATIONS/.test(manifest) && /SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/.test(manifest));
+const sleep = src(K + 'SleepMode.kt');
+ok('a night nobody closed with I\'m awake ends by itself, so later warnings are not skipped', /fun tidy\(c: Context/.test(sleep) && /fun sleeping\(c: Context\): Boolean \{ tidy\(c\)/.test(sleep) && /put\("auto", true\)/.test(sleep));
+const oppo = reliabilitySteps({ notifications: true, exactAlarms: true, battery: false, maker: 'OPPO', autoStartPage: true });
+ok('OPPO phones get an Auto launch step; the battery step shows until allowed', oppo.some((x) => x.id === 'autostart' && /Auto launch/.test(x.title)) && oppo.find((x) => x.id === 'battery')!.done === false);
+ok('a Pixel gets no maker step', !reliabilitySteps({ notifications: true, exactAlarms: true, battery: true, maker: 'Google', autoStartPage: false }).some((x) => x.id === 'autostart'));
+ok('the maker settings page is opened for OPPO/ColorOS (and others), with app info as a fallback', /com\.coloros\.safecenter/.test(mod) && /ACTION_APPLICATION_DETAILS_SETTINGS/.test(mod) && /com\.coloros\.safecenter/.test(manifest));
+
+// ---------- Recipe library ----------
+const dir = 'modules/fitsmen-focus-lock/android/src/main/assets/recipes/';
+ok('the recipe library is built into the app', existsSync(dir + 'index.json') && readdirSync(dir).filter((f) => /^\d\d\.json$/.test(f)).length === 40);
+const lib: Library = JSON.parse(src(dir + 'index.json'));
+ok('thousands of recipes (over 2,500)', lib.rows.length > 2500 && lib.meta.count === lib.rows.length);
+const bit = (m: string) => 1 << lib.meta.meals.indexOf(m);
+const n = (m: string) => lib.rows.filter((r) => r[2] & bit(m)).length;
+ok('lots of breakfasts (200+), lunches and dinners', n('breakfast') >= 200 && n('lunch') >= 300 && n('dinner') >= 300);
+ok('every recipe has a time, and cuisines include South Asian, Middle Eastern and African', lib.rows.every((r) => r[4] > 0) && ['South Asian', 'Middle Eastern', 'African', 'Turkish'].every((c) => lib.meta.cuisines.includes(c)));
+ok('the source is credited with its licence', lib.meta.source === 'Wikibooks Cookbook' && lib.meta.license === 'CC BY-SA 4.0');
+const all = readdirSync(dir).filter((f) => /^\d\d\.json$/.test(f)).flatMap((f) => Object.values(JSON.parse(src(dir + f))) as { i: string[]; p: string[]; u: string }[]);
+ok('every recipe has ingredients, steps and a source page', all.length === lib.rows.length && all.every((r) => r.i.length >= 2 && r.p.length >= 1 && /^Cookbook:/.test(r.u)));
+const ALLOWED = /\b(halal [a-z ]{0,25}?(sausages?|bacon|hot ?dogs?|pepperoni|salami|chorizo|ham|marshmallows?)|vegetarian oyster sauce|(wine|cider|sherry|rice|malt) vinegar|ginger (ale|beer)|root beer|scotch bonnets?|butterscotch)\b/gi;
+const BAD = /\b(pork|bacon|ham|lard|pancetta|prosciutto|chorizo|pepperoni|salami|gelatine?|wine|beer|rum|brandy|vodka|whiske?y|sherry|sake|mirin|liqueur|cognac|bourbon|tequila|champagne|shrimps?|prawns?|crabs?|lobsters?|mussels?|oysters?|clams?|squid|octopus|crayfish|scallops?)\b/i;
+const bad = all.filter((r) => BAD.test([...r.i, ...r.p].join(' ').replace(ALLOWED, ' ')));
+ok(`no recipe has pork, alcohol, gelatin or shellfish (${bad.length} found)`, bad.length === 0);
+ok('there is no halal switch any more: everything is halal', !/Halal recipes<\/Text>/.test(src('src/screens/Nutrition.tsx')) && !/<Switch/.test(src('src/screens/Nutrition.tsx')));
+const meta = lib.meta;
+const key = (k: string) => meta.foods.findIndex((f) => f[0] === k);
+const fake: Library = { meta, rows: [
+  [0, 'Egg fried rice', bit('lunch') | bit('dinner'), 0, 20, 0, 1, 1, [key('egg'), key('rice')], [], 0],
+  [1, 'Chicken curry', bit('dinner'), 0, 45, 0, 2, 1, [key('chicken'), key('onion'), key('tomato')], [], 1],
+  [2, 'Banana smoothie', bit('breakfast') | bit('drink'), -1, 5, 0, 1, 1 << meta.equipment.findIndex((e) => e[0] === 'blender'), [key('banana'), key('milk')], [], 0],
+  [3, 'Oven omelette', bit('breakfast'), 4, 30, 1, 1, 1 << meta.equipment.findIndex((e) => e[0] === 'oven'), [key('egg')], [], 0],
+] };
+const titles = (f: Partial<typeof NO_FILTERS>) => filterRecipes(fake, { ...NO_FILTERS, ...f }).map((m) => m.row[1]).join(', ');
+ok('meal filter: breakfast', titles({ meal: 'breakfast' }) === 'Banana smoothie, Oven omelette');
+ok('what I have: only what I have, best match first', titles({ have: ['egg', 'rice'], missingOk: 0 }) === 'Egg fried rice, Oven omelette');
+ok('what I have: missing 1 shows what is missing', filterRecipes(fake, { ...NO_FILTERS, have: ['banana'], missingOk: 1 }).find((m) => m.row[1] === 'Banana smoothie')?.missing.join() === 'Milk');
+ok('equipment: recipes needing a blender are hidden without one', !titles({ equipment: ['stove', 'oven'] }).includes('Banana smoothie') && titles({ equipment: ['stove', 'oven'] }).includes('Oven omelette'));
+ok('cuisine and time filters', titles({ cuisine: 0 }) === 'Egg fried rice, Chicken curry' && titles({ maxMinutes: 15 }) === 'Banana smoothie');
+ok('search finds by title or food', titles({ q: 'curry' }) === 'Chicken curry' && titles({ q: 'banana' }) === 'Banana smoothie');
+ok('time label says "about" when estimated', timeLabel(fake.rows[3]) === 'about 30 min' && timeLabel(fake.rows[1]) === '45 min' && timeLabel([9, 'x', 0, -1, 90, 0, 0, 0, [], [], 0]) === '1 h 30 min');
+ok('food groups come first, then foods (vegetables, meat, dairy…)', foodGroups(meta).length === 8 && foodGroups(meta).every((g) => g[2].length > 0));
+ok('a real search: breakfast with eggs and bread, only what I have', filterRecipes(lib, { ...NO_FILTERS, meal: 'breakfast', have: ['egg', 'bread', 'milk', 'butter'], missingOk: 0 }).length >= 5);
+
+// ---------- Push-ups, camera, taps ----------
+ok('parallette push-ups count as push-ups on camera; pike and knee push-ups do not', cameraKind('x', 'Parallette push-ups') === 'pushup' && cameraKind('x', 'Push-ups') === 'pushup' && cameraKind('x', 'Pike push-ups') === null && cameraKind('x', 'Knee push-ups') === null);
+ok('a push-up only counts with a straight body line (back, hips and legs)', PUSHUP_MIN_LINE === 150 && PUSHUP_COUNT_LINE === 145 && /That one did not count/.test(src('src/lib/repCounter.ts')));
+ok('the camera runs the pose model on the CPU and stops offering itself after two crashes', /useState\(Delegate\.CPU\)/.test(src('src/screens/CameraCounter.tsx')) && /CRASH_LIMIT = 2/.test(src('src/screens/CameraCounter.tsx')));
+ok('a tap that lands right after the screen changes is ignored (no accidental Skip rest)', tapLocked(1000, 1500, 1200) && !tapLocked(1000, 2300, 1200) && /disabled=\{bottom\.locked\}/.test(src('src/screens/TrainScreen.tsx')));
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);

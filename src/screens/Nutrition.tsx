@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +13,7 @@ import { mealKcal } from '../lib/calories';
 import { MEAL_ERROR, SLOT_LABEL, deleteMeal, mealsByDay, saveMeal, type Meal, type MealFood, type MealSlot } from '../lib/meals';
 import { loadBarcodeScanner } from '../lib/loadCamera';
 import { capturePlate, scanPlate, recipeIdeas, PlateError, type Plate, type Recipe, type Level } from '../lib/plateApi';
-import { RECIPES } from '../data/recipes';
+import { RecipeBrowser } from './RecipeLibrary';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -153,7 +153,7 @@ export function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camer
       const shot = await capturePlate(src);
       if (!shot) { if (alive.current) onBack(); return; }
       if (!alive.current) return; setUri(shot.uri); setStage('thinking');
-      const p = await scanPlate(shot.base64, 'image/jpeg', !!data.foodPrefs?.halal, !!session);
+      const p = await scanPlate(shot.base64, 'image/jpeg', true, !!session);   // always halal
       if (alive.current) { setPlate(p); setStage('done'); }
     } catch (e) { if (alive.current) { setErr(e instanceof PlateError ? e.message : 'Something went wrong. Try again.'); setStage('error'); } }
   };
@@ -192,27 +192,21 @@ export function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camer
 }
 
 /* ---------------- Recipes ---------------- */
-export function Recipes({ onOpen }: { onOpen: (r: Recipe) => void }) {
-  const { data, set, session } = useStore();
-  const halal = !!data.foodPrefs?.halal;
+/** The halal recipe library, with AI ideas from what you have underneath. Everything is halal; there is no switch. */
+export function Recipes({ onOpen, onOpenLib }: { onOpen: (r: Recipe) => void; onOpenLib: (id: number) => void }) {
+  const { session } = useStore();
   const [have, setHave] = useState(''); const [busy, setBusy] = useState(false);
   const [ideas, setIdeas] = useState<Recipe[] | null>(null); const [err, setErr] = useState('');
-  const ask = async () => { if (busy) return; setBusy(true); setErr(''); try { setIdeas(await recipeIdeas(have, halal, !!session)); } catch (e) { setErr(e instanceof PlateError ? e.message : 'Something went wrong. Try again.'); } finally { setBusy(false); } };
+  const ask = async () => { if (busy) return; setBusy(true); setErr(''); try { setIdeas(await recipeIdeas(have, true, !!session)); } catch (e) { setErr(e instanceof PlateError ? e.message : 'Something went wrong. Try again.'); } finally { setBusy(false); } };
   return (
-    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-      <View style={s.switchRow}>
-        <View style={{ flex: 1 }}><Text style={type.body}>Halal recipes</Text><Text style={type.caption}>No pork, no alcohol, halal meat. Applies to AI ideas and plate scans.</Text></View>
-        <Switch value={halal} onValueChange={(v) => set({ foodPrefs: { ...(data.foodPrefs ?? {}), halal: v } })} trackColor={{ true: colors.ink, false: colors.surfaceHigher }} thumbColor="#FFFFFF" accessibilityLabel="Halal recipes" />
-      </View>
-      <Heading title="Ideas from what you have" style={{ marginTop: space.lg }} />
-      <Field label="Ingredients you have (optional)" value={have} onChangeText={setHave} placeholder="e.g. eggs, rice, spinach" maxLength={300} />
-      <Button label={busy ? 'Thinking…' : 'Get recipe ideas'} icon="sparkles" variant="primary" onPress={busy ? undefined : ask} />
+    <RecipeBrowser onOpen={onOpenLib} footer={<View>
+      <Heading title="Ask the coach for ideas" style={{ marginTop: space.xl }} />
+      <Field label="Ingredients you have" value={have} onChangeText={setHave} placeholder="e.g. eggs, rice, spinach" maxLength={300} />
+      <Button label={busy ? 'Thinking…' : 'Get recipe ideas'} icon="sparkles" onPress={busy ? undefined : ask} />
       {err ? <View style={{ marginTop: space.md }}><Notice text={err} /></View> : null}
       {ideas && <Group style={{ marginTop: space.md }}>{ideas.map((r) => <Row key={r.title} icon="sparkles-outline" title={r.title} subtitle={r.minutes ? `${r.minutes} min, AI idea` : 'AI idea'} onPress={() => onOpen(r)} />)}</Group>}
-      <Heading title="Simple recipes" style={{ marginTop: space.xl }} />
-      <Group>{RECIPES.map((r) => <Row key={r.title} icon="restaurant-outline" title={r.title} subtitle={`${r.minutes} min, ${r.tags.join(', ')}`} onPress={() => onOpen(r)} />)}</Group>
-      <Text style={[type.small, { marginTop: space.md }]}>Built-in recipes are halal-friendly (no pork or alcohol; use halal meat). AI ideas need an account and the coach to be connected.</Text>
-    </ScrollView>
+      <Text style={[type.small, { marginTop: space.sm }]}>AI ideas are always halal. They need an account and the coach to be connected.</Text>
+    </View>} />
   );
 }
 export function RecipeView({ r, onBack }: { r: Recipe; onBack: () => void }) {

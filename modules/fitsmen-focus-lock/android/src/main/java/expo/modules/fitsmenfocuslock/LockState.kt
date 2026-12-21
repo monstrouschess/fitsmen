@@ -36,6 +36,8 @@ object LockState {
   fun endsAt(ctx: Context): Long = prefs(ctx).getLong("endsAt", 0L)
   fun packages(ctx: Context): Set<String> = prefs(ctx).getStringSet("packages", emptySet()) ?: emptySet()
   fun isActive(ctx: Context): Boolean = endsAt(ctx) > System.currentTimeMillis() && packages(ctx).isNotEmpty()
+  /** A bedtime lock is running: it cannot be ended or replaced until the wake-up time. */
+  fun isBedtime(ctx: Context): Boolean = isActive(ctx) && kind(ctx) == "bedtime"
 }
 
 /** Apps that are never blocked, whatever the user picks: calls, emergency, settings, the home screen and FITSMEN. */

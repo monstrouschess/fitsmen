@@ -120,3 +120,32 @@ export function workoutTimes(reminders: (string | null)[], titles: (string | nul
     return [{ day, minutes: Number(m[1]) * 60 + Number(m[2]), title: titles[day] ?? 'Your workout' }];
   });
 }
+
+/* ---------------- Ending a Distraction Lock early ---------------- */
+/** Seconds to wait before a Distraction Lock ends early. Bedtime locks never end early. */
+export const END_WAIT_S = 60;
+/** Seconds left of the wait (0 when done), or null when no wait is running. */
+export function endWaitLeft(from: number, now: number): number | null {
+  if (!from) return null;
+  return Math.max(0, Math.ceil((from + END_WAIT_S * 1000 - now) / 1000));
+}
+
+/* ---------------- Making reminders arrive ---------------- */
+type Rel = { notifications: boolean; exactAlarms: boolean; battery: boolean; maker: string; autoStartPage: boolean };
+export type RelStep = { id: 'notifications' | 'alarms' | 'battery' | 'autostart'; title: string; detail: string; action: string; icon: string; done: boolean };
+/** Makers whose phones stop background apps unless "auto launch" or "background activity" is allowed. */
+export const STRICT_MAKERS = ['oppo', 'realme', 'oneplus', 'xiaomi', 'redmi', 'poco', 'vivo', 'iqoo', 'huawei', 'honor', 'samsung', 'meizu', 'asus', 'tecno', 'infinix'];
+export function reliabilitySteps(r: Rel): RelStep[] {
+  const steps: RelStep[] = [
+    { id: 'notifications', title: 'Notifications', detail: 'Lets FITSMEN show warnings and reminders.', action: 'Turn on', icon: 'notifications-outline', done: r.notifications },
+    { id: 'alarms', title: 'Alarms and reminders', detail: 'Lets the 30-minute warning and the lock start on time.', action: 'Allow', icon: 'alarm-outline', done: r.exactAlarms },
+    { id: 'battery', title: 'No battery limits', detail: 'Stops Android putting FITSMEN to sleep at night.', action: 'Allow', icon: 'battery-charging-outline', done: r.battery },
+  ];
+  const maker = r.maker.toLowerCase();
+  if (STRICT_MAKERS.includes(maker)) {
+    const name = maker === 'oppo' || maker === 'realme' || maker === 'oneplus' ? 'Auto launch' : maker === 'samsung' ? 'Never sleeping apps' : 'Autostart';
+    steps.push({ id: 'autostart', title: `${name} (${maker[0].toUpperCase()}${maker.slice(1)} phones)`,
+      detail: `Switch FITSMEN on in ${name}. Also lock FITSMEN in your recent apps so swiping it away does not stop it.`, action: 'Open', icon: 'rocket-outline', done: false });
+  }
+  return steps;
+}

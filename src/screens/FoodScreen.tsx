@@ -17,12 +17,13 @@ import { foodDbInfo } from '../lib/focusLock';
 import { ageFrom, calorieRange, dayTotals, intakeLine, proteinTarget, FOCUS_TITLE, FOCUS_LINE, mealKcal } from '../lib/calories';
 import { addFoods, slotNow, portion, SLOT_LABEL, type Meal, type MealFood } from '../lib/meals';
 import { Learn, TopicView, Lookup, PlateView, Recipes, RecipeView, Meals, MealEditor } from './Nutrition';
+import { LibRecipeView } from './RecipeLibrary';
 import { TOPICS } from '../data/nutrition';
 import type { Recipe } from '../lib/plateApi';
 
 type Tab = 'today' | 'scan' | 'recipes' | 'learn';
 type V = { v: 'main' } | { v: 'topic'; id: string } | { v: 'food'; food: Food; from?: 'offline' | 'online' } | { v: 'label' } | { v: 'meal'; meal: Meal | null; addMany?: MealFood[] }
-  | { v: 'plate'; source: 'camera' | 'library' } | { v: 'recipe'; recipe: Recipe } | { v: 'days' };
+  | { v: 'plate'; source: 'camera' | 'library' } | { v: 'recipe'; recipe: Recipe } | { v: 'lib'; id: number } | { v: 'days' };
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
@@ -41,6 +42,7 @@ export default function FoodScreen() {
   else if (view.v === 'meal') body = <MealEditor meal={view.meal} addMany={view.addMany} onDone={() => { setTab('today'); back(); }} />;
   else if (view.v === 'plate') body = <PlateView source={view.source} onBack={back} onRecipe={(recipe) => setView({ v: 'recipe', recipe })} onSave={(foods) => setView({ v: 'meal', meal: null, addMany: foods })} />;
   else if (view.v === 'recipe') body = <RecipeView r={view.recipe} onBack={back} />;
+  else if (view.v === 'lib') body = <LibRecipeView id={view.id} onBack={back} />;
   else if (view.v === 'days') body = <View style={{ flex: 1 }}><View style={{ paddingHorizontal: 20 }}><SubHeader onBack={back} backLabel="Food" title="All meals" /></View><Meals onEdit={(meal) => setView({ v: 'meal', meal })} /></View>;
   else body = (
     <View style={{ flex: 1 }}>
@@ -48,7 +50,7 @@ export default function FoodScreen() {
       <View style={{ paddingHorizontal: 20, paddingBottom: space.md }}><Segmented options={[['today', 'Today'], ['scan', 'Scan'], ['recipes', 'Recipes'], ['learn', 'Learn']]} value={tab} onChange={setTab} /></View>
       {tab === 'today' && <Today onScan={openScan} onLabel={() => setView({ v: 'label' })} onPlate={(source) => setView({ v: 'plate', source })} onAdd={() => setView({ v: 'meal', meal: null })} onEdit={(meal) => setView({ v: 'meal', meal })} onDays={() => setView({ v: 'days' })} />}
       {tab === 'scan' && <Lookup autoScan={scanNow} onOpen={(food, from) => setView({ v: 'food', food, from })} onLabel={() => setView({ v: 'label' })} />}
-      {tab === 'recipes' && <Recipes onOpen={(recipe) => setView({ v: 'recipe', recipe })} />}
+      {tab === 'recipes' && <Recipes onOpen={(recipe) => setView({ v: 'recipe', recipe })} onOpenLib={(id) => setView({ v: 'lib', id })} />}
       {tab === 'learn' && <Learn onOpen={(id) => setView({ v: 'topic', id })} />}
     </View>
   );

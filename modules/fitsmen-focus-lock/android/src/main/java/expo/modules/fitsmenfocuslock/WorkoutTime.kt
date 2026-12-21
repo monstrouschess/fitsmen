@@ -68,9 +68,7 @@ object WorkoutTime {
     am.cancel(pi0)
     val n = if (at != null) Pair(at, title ?: "Your workout") else next(c, System.currentTimeMillis()) ?: return
     val pi = PendingIntent.getBroadcast(c, 31, Intent(c, WorkoutReceiver::class.java).setAction(ACTION_FIRE).putExtra("title", n.second), flags)
-    val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
-    try { if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n.first, pi) else am.setWindow(AlarmManager.RTC_WAKEUP, n.first, 5 * 60_000L, pi) }
-    catch (_: SecurityException) { am.setWindow(AlarmManager.RTC_WAKEUP, n.first, 5 * 60_000L, pi) }
+    Alarms.set(c, n.first, pi)
   }
 
   private fun nm(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

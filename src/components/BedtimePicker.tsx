@@ -87,6 +87,7 @@ export function BedtimePicker({ value, onChange }: { value: BT; onChange: (v: BT
       <Text style={[type.label, { color: colors.textDim, marginTop: space.md, marginBottom: 8 }]}>Apps open again at</Text>
       <TimeStepper value={value.wake} options={WAKE_TIMES} onChange={(wake) => onChange({ ...value, wake })} hint="6:00 am at the earliest" />
       <SleepSummary value={value} />
+      <Text style={[type.caption, { marginTop: 10 }]}>You get a warning 30 minutes before. Once the lock starts there is no early unlock; it ends at your wake-up time. Changes made during the night start from the next night. Calls always work.</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.lg }}>
         <Text style={[type.title, { flex: 1 }]}>Different on Friday and Saturday nights</Text>
         <Switch value={weekend} onValueChange={(on) => onChange(on ? { ...value, weekendBed: value.bed, weekendWake: value.wake } : { bed: value.bed, wake: value.wake })}

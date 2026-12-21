@@ -70,13 +70,9 @@ object SleepMode {
     val now = System.currentTimeMillis()
     var at = Bedtime.nextStart(c, now) - 30 * 60_000L
     if (at <= now) at = Bedtime.nextStart(c, now + 60 * 60_000L) - 30 * 60_000L
-    setAlarm(am, at, pi)
+    setAlarm(c, at, pi)
   }
-  private fun setAlarm(am: AlarmManager, at: Long, pi: PendingIntent) {
-    val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
-    try { if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setWindow(AlarmManager.RTC_WAKEUP, at, 10 * 60_000L, pi) }
-    catch (_: SecurityException) { am.setWindow(AlarmManager.RTC_WAKEUP, at, 10 * 60_000L, pi) }
-  }
+  private fun setAlarm(c: Context, at: Long, pi: PendingIntent) = Alarms.set(c, at, pi)
 
   /** The prompt only makes sense in the 90 minutes before bedtime. A late alarm (clock change, phone asleep) is dropped. */
   fun promptTime(c: Context, now: Long) = Bedtime.nextStart(c, now) - now in 0L..90 * 60_000L
@@ -107,7 +103,7 @@ object SleepMode {
   /** In 15 min: the prompt goes and comes back once, 15 minutes later (if you have not gone to sleep by then). */
   fun promptLater(c: Context) {
     nm(c).cancel(ID_PROMPT)
-    setAlarm(c.getSystemService(Context.ALARM_SERVICE) as AlarmManager, System.currentTimeMillis() + 15 * 60_000L, pending(c, ACTION_PROMPT_AGAIN, 26))
+    setAlarm(c, System.currentTimeMillis() + 15 * 60_000L, pending(c, ACTION_PROMPT_AGAIN, 26))
   }
   fun promptAgainTime(c: Context, now: Long) = promptTime(c, now) || Bedtime.windowEnd(c, now) > now
 
@@ -128,7 +124,7 @@ object SleepMode {
     }
     nm(c).cancel(ID_PROMPT)
     showAwake(c, end, loud = false)
-    setAlarm(c.getSystemService(Context.ALARM_SERVICE) as AlarmManager, end, pending(c, ACTION_MORNING, 23))
+    setAlarm(c, end, pending(c, ACTION_MORNING, 23))
     return end
   }
 
@@ -183,7 +179,22 @@ object SleepMode {
     return rec
   }
 
-  fun sleeping(c: Context) = prefs(c).getLong("sleepStart", 0L) > 0L
+  /**
+   * Still in a night that "Sleeping now" started. A night nobody closed with "I'm awake" ends by itself 6 hours after
+   * the unlock time (saved up to the unlock time), so a missed tap never blocks the next nights' warnings.
+   */
+  fun sleeping(c: Context): Boolean { tidy(c); return prefs(c).getLong("sleepStart", 0L) > 0L }
+  fun tidy(c: Context, now: Long = System.currentTimeMillis()) {
+    val p = prefs(c); val start = p.getLong("sleepStart", 0L)
+    if (start == 0L) return
+    val end = p.getLong("lockEnd", 0L).takeIf { it > start } ?: (start + 10 * 3_600_000L)
+    if (now < end + 6 * 3_600_000L) return
+    val asleep = start + FALL_ASLEEP_MS
+    val rec = JSONObject().put("start", start).put("asleep", asleep).put("wake", end).put("minutes", ((end - asleep) / 60_000L).coerceAtLeast(0L)).put("auto", true)
+    val log = JSONArray(p.getString("log", "[]")); log.put(rec)
+    val keep = JSONArray(); val from = (log.length() - 30).coerceAtLeast(0); for (i in from until log.length()) keep.put(log.get(i))
+    p.edit().putString("log", keep.toString()).putLong("sleepStart", 0L).apply()
+  }
   fun log(c: Context): String = prefs(c).getString("log", "[]") ?: "[]"
 }
 

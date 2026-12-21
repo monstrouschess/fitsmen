@@ -7,7 +7,8 @@ import { Card, Chip, Field, PrimaryButton, Pill, Button, Group, Row, Notice, Hea
 import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { useReminders } from '../store/reminders';
-import { capability, status as lockStatus, openUsageAccessSettings, openOverlaySettings, installedApps, activate, release, type LockStatus } from '../lib/focusLock';
+import { capability, status as lockStatus, openUsageAccessSettings, openOverlaySettings, installedApps, activate, release, reliability, openBatterySettings, openAutoStartSettings, type LockStatus } from '../lib/focusLock';
+import { END_WAIT_S, endWaitLeft, reliabilitySteps } from '../lib/lockLogic';
 import { LOCK_MINUTES, lockEnd, mergeInstalled, remaining, PKG_RE, lockList, lockedNames } from '../lib/lockLogic';
 import { AppPicker } from '../components/AppPicker';
 import { scheduleFromData } from '../lib/notify';
@@ -40,6 +41,7 @@ export default function FocusSettings() {
       </Card>
 
       <LockPanel />
+      <ReliabilityCard />
 
       <Text style={[type.title, { marginTop: space.lg, marginBottom: 8 }]}>Also lock during a snooze</Text>
       <Text style={[type.caption, { marginBottom: 8 }]}>When you snooze a workout reminder, your chosen apps can stay locked until the reminder comes back. It only starts after you tap Snooze and confirm. Starting a workout never locks anything.</Text>
@@ -54,6 +56,26 @@ export default function FocusSettings() {
 }
 
 
+/** The checklist that makes reminders, the 30-minute warning and the lock arrive on time (phone makers like OPPO stop them otherwise). */
+function ReliabilityCard() {
+  const [r, setR] = useState(reliability());
+  useEffect(() => { const s = AppState.addEventListener('change', (a) => { if (a === 'active') setR(reliability()); }); return () => s.remove(); }, []);
+  if (!r) return null;
+  const steps = reliabilitySteps(r);
+  const open = { notifications: () => Linking.openSettings(), battery: openBatterySettings, autostart: openAutoStartSettings, alarms: openExactAlarmSettings } as const;
+  const left = steps.filter((x) => !x.done && x.id !== 'autostart').length;   // auto launch cannot be checked from the app
+  return (
+    <View style={{ marginTop: space.lg }}>
+      <Heading title={left ? `Make reminders arrive (${left} to do)` : 'Reminders will arrive'} />
+      <Text style={[type.caption, { marginBottom: 8 }]}>Some phones stop apps in the background to save battery, so warnings and the bedtime lock can go missing. These settings stop that.</Text>
+      <Group>
+        {steps.map((x) => <Row key={x.id} icon={x.icon as any} title={x.title} subtitle={x.detail}
+          right={x.done ? <Ionicons name="checkmark-circle" size={22} color={colors.success} /> : <Button label={x.action} size="sm" onPress={open[x.id]} />} />)}
+      </Group>
+    </View>
+  );
+}
+
 /** Distraction Lock: permissions, "lock now" focus session, and which apps to lock. */
 function LockPanel() {
   const { data, set } = useStore();
@@ -62,6 +84,7 @@ function LockPanel() {
   const [minutes, setMinutes] = useState(30);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [endFrom, setEndFrom] = useState(0);   // "End early" waits a minute, so it is never an impulse tap
   const [q, setQ] = useState('');
   const [name, setName] = useState(''); const [pkg, setPkg] = useState('');
   const refresh = useCallback(() => setSt(lockStatus()), []);
@@ -80,9 +103,12 @@ function LockPanel() {
     setBusy(true); setMsg('');
     const r = await activate(chosen, end);
     setBusy(false); refresh();
-    setMsg(r.ok ? '' : r.reason === 'permission_denied' ? 'Turn on both permissions first. Settings opened for you; come back here afterwards.' : r.reason === 'no_apps' ? 'Pick at least one app to lock.' : r.reason === 'unavailable' ? 'App locking is not in this build.' : 'The lock could not start. Check the permissions and try again.');
+    setMsg(r.ok ? '' : lockStatus().kind === 'bedtime' && lockStatus().active ? 'Your bedtime lock is on. It ends at your wake-up time.' : r.reason === 'permission_denied' ? 'Turn on both permissions first. Settings opened for you; come back here afterwards.' : r.reason === 'no_apps' ? 'Pick at least one app to lock.' : r.reason === 'unavailable' ? 'App locking is not in this build.' : 'The lock could not start. Check the permissions and try again.');
   };
-  const pill = !st.available ? 'Not in this build' : st.active ? `Locked for ${remaining(st.endsAt, now)}` : ready ? 'Ready' : 'Permissions needed';
+  const bedtime = st.active && st.kind === 'bedtime';
+  const pill = !st.available ? 'Not in this build' : bedtime ? 'Bedtime lock is on' : st.active ? `Locked for ${remaining(st.endsAt, now)}` : ready ? 'Ready' : 'Permissions needed';
+  const waitLeft = endFrom ? endWaitLeft(endFrom, now) : null;
+  useEffect(() => { if (endFrom && waitLeft === 0) { setEndFrom(0); release().then(refresh); } }, [endFrom, waitLeft]);
   return (
     <View>
       <View style={s.hero}>
@@ -96,8 +122,13 @@ function LockPanel() {
         </View>
         {st.active ? (<>
           <Text style={{ fontFamily: font.display, fontSize: 44, color: game.text, marginTop: 12, letterSpacing: -1.5, fontVariant: ['tabular-nums'] }}>{remaining(st.endsAt, now)}</Text>
-          <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>{chosen.length} app{chosen.length === 1 ? '' : 's'} locked. Opening one shows the lock screen instead.</Text>
-          <View style={{ marginTop: 14 }}><Button label="Emergency release" icon="lock-open-outline" variant="danger" onPress={async () => { await release(); refresh(); }} /></View>
+          {bedtime ? <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>Your apps open at your wake-up time. There is no early unlock, so get some sleep. Calls always work.</Text>
+            : <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>{chosen.length} app{chosen.length === 1 ? '' : 's'} locked. Opening one shows the lock screen instead.</Text>}
+          {!bedtime && <View style={{ marginTop: 14 }}>
+            {waitLeft ? <Button label={`Ending in ${waitLeft}s. Tap to keep the lock`} icon="lock-closed" variant="ghost" onPress={() => setEndFrom(0)} />
+              : <Button label="End early" icon="lock-open-outline" variant="ghost" onPress={() => { setEndFrom(Date.now()); setNow(Date.now()); }} />}
+            {waitLeft ? <Text style={{ fontFamily: font.regular, fontSize: 12.5, color: game.dim, marginTop: 6 }}>Wait {END_WAIT_S} seconds to end it. Most urges pass in less.</Text> : null}
+          </View>}
         </>) : (<>
           <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 8 }}>Lock the apps that pull you away, for a set time. When the time is up they unlock by themselves, even if FITSMEN is closed.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>

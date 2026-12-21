@@ -13,3 +13,4 @@ ios/
 *.keystore
 *.jks
 npm-debug.log*
+tools/recipes/raw.json
