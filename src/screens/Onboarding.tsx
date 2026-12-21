@@ -13,6 +13,8 @@ import Reminders from './Reminders';
 import ProgrammeBuilder from './ProgrammeBuilder';
 import { TimeStepper, SleepSummary, LockPermissions } from '../components/BedtimePicker';
 import { AppPicker } from '../components/AppPicker';
+import { ageFrom } from '../lib/calories';
+import { ymd } from '../lib/daily';
 import { DEFAULT_BEDTIME, BED_TIMES, WAKE_TIMES } from '../lib/lockLogic';
 
 const GOALS = ['Build strength', 'Improve fitness', 'Improve stamina', 'Improve flexibility', 'Learn exercises', 'Improve consistency', 'Improve athletic performance', 'Build healthier routines'];
@@ -53,7 +55,7 @@ export default function Onboarding({ only }: { only?: StepId[] } = {}) {
   const next = () => {
     if ((step.id === 'bedtime' || step.id === 'wake') && !d.bedtime) up({ bedtime: bt });
     const problem = checkStep(step.id, { ...d, bedtime: bt }); if (problem) return setErr(problem);
-    if (only && i === steps.length - 1) { set({ bedtime: bt, focus: d.focus }); return; }   // done: back into the app
+    if (only && i === steps.length - 1) { set({ bedtime: bt, focus: d.focus, ...(d.birthDate ? { birthDate: d.birthDate, age: d.age } : {}), ...(d.sex ? { sex: d.sex } : {}) }); return; }   // done: back into the app
     go(i + 1);
   };
   const skip = (clear: Partial<Data>) => { up(clear); go(i + 1); };
@@ -71,6 +73,16 @@ export default function Onboarding({ only }: { only?: StepId[] } = {}) {
   useHardwareBack(() => go(i - 1), i > 0);
 
   const big = { fontSize: 22, minHeight: 60 } as const;
+  // Birthdate typed as DD/MM/YYYY (slashes added as you type); saved as YYYY-MM-DD, and age follows it.
+  const [bd, setBd] = useState(() => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data.birthDate ?? ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; });
+  const typeBirth = (v: string) => {
+    const dg = v.replace(/\D/g, '').slice(0, 8);
+    const txt = dg.length > 4 ? `${dg.slice(0, 2)}/${dg.slice(2, 4)}/${dg.slice(4)}` : dg.length > 2 ? `${dg.slice(0, 2)}/${dg.slice(2)}` : dg;
+    setBd(txt);
+    if (dg.length === 8) { const iso = `${dg.slice(4)}-${dg.slice(2, 4)}-${dg.slice(0, 2)}`; const a = ageFrom(iso, ymd(Date.now())); up({ birthDate: iso, ...(a !== null ? { age: String(a) } : {}) }); }
+    else up({ birthDate: undefined });
+  };
+  const ageNow = ageFrom(d.birthDate, ymd(Date.now()));
   const body: Record<StepId, React.ReactNode> = {
     welcome: <View>
       <Text style={[type.body, { fontSize: 18, lineHeight: 26 }]}>A few quick questions so your coach can build a plan that fits you. Most take one tap.</Text>
@@ -78,7 +90,9 @@ export default function Onboarding({ only }: { only?: StepId[] } = {}) {
     </View>,
     name: <Field label="First name or nickname" value={d.name} onChangeText={(v) => up({ name: v })} autoFocus maxLength={30} autoCapitalize="words" returnKeyType="next" onSubmitEditing={next} style={big} hint="Your coach will call you this." />,
     username: <Field label="Username" value={d.username} onChangeText={(v) => up({ username: v.replace(/\s/g, '') })} autoFocus autoCapitalize="none" autoCorrect={false} maxLength={20} returnKeyType="next" onSubmitEditing={next} style={big} hint="Friends see this. You can change it later." />,
-    age: <Field label="Age" value={d.age} onChangeText={(v) => up({ age: v.replace(/\D/g, '') })} autoFocus keyboardType="number-pad" maxLength={3} returnKeyType="next" onSubmitEditing={next} style={big} hint="So advice is right for your age. FITSMEN is for ages 13 and up." />,
+    age: <Field label="Birthdate (DD/MM/YYYY)" value={bd} onChangeText={typeBirth} autoFocus keyboardType="number-pad" maxLength={10} returnKeyType="next" onSubmitEditing={next} style={big} placeholder="14/03/2009"
+      hint={ageNow !== null ? `You are ${ageNow}. FITSMEN is for ages 13 and up.` : 'So training and food are right for your age. FITSMEN is for ages 13 and up.'} />,
+    sex: <View style={{ gap: 10 }}>{([['male', 'Male'], ['female', 'Female']] as const).map(([x, label]) => <Choice key={x} label={label} on={d.sex === x} onPress={() => up({ sex: x })} />)}</View>,
     height: <Field label="Height in cm" value={d.heightCm} onChangeText={(v) => up({ heightCm: v.replace(/\D/g, '') })} autoFocus keyboardType="number-pad" maxLength={3} returnKeyType="next" onSubmitEditing={next} style={big} hint="Optional. Helps with exercise suggestions." />,
     weight: <View>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>

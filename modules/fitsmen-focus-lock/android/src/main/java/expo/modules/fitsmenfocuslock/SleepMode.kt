@@ -29,10 +29,10 @@ object SleepMode {
   const val ACTION_MORNING = "com.fitsmen.sleep.MORNING"
   const val ACTION_PROMPT_LATER = "com.fitsmen.sleep.PROMPT_LATER"
   const val ACTION_PROMPT_AGAIN = "com.fitsmen.sleep.PROMPT_AGAIN"
-  const val ACTION_MORNING_SNOOZE = "com.fitsmen.sleep.MORNING_SNOOZE"
   const val FALL_ASLEEP_MS = 20 * 60_000L
   private const val CH_NIGHT = "fitsmen_sleep"
   private const val CH_MORNING = "fitsmen_morning"
+  private const val CH_MORNING_QUIET = "fitsmen_morning_card"   // sound but no Android pop-up: FITSMEN shows its own
   private const val ID_PROMPT = 5101
   private const val ID_AWAKE = 5102
   private const val ID_SUMMARY = 5103
@@ -50,6 +50,7 @@ object SleepMode {
     val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     nm.createNotificationChannel(NotificationChannel(CH_NIGHT, "Bedtime", NotificationManager.IMPORTANCE_DEFAULT))
     nm.createNotificationChannel(NotificationChannel(CH_MORNING, "Good morning", NotificationManager.IMPORTANCE_HIGH))
+    nm.createNotificationChannel(NotificationChannel(CH_MORNING_QUIET, "Good morning (FITSMEN pop-up)", NotificationManager.IMPORTANCE_DEFAULT))
   }
   private fun builder(c: Context, ch: String) = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(c, ch) else @Suppress("DEPRECATION") Notification.Builder(c))
     .setColor(Color.parseColor("#5B3DF5"))
@@ -99,6 +100,7 @@ object SleepMode {
       .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && gone > now) setTimeoutAfter(gone - now) }
       .setAutoCancel(true).build()
     try { nm(c).notify(ID_PROMPT, n) } catch (_: SecurityException) { /* notifications are off */ }
+    FsBanner.show(c, card)   // borderless pop-up when FITSMEN may draw over other apps
     schedulePrompt(c)   // and tomorrow's
   }
 
@@ -138,24 +140,19 @@ object SleepMode {
     val card = if (loud) FsNotif.Card(
       FsNotif.Theme.MORNING, "☀️", "ASLEEP FOR", "Good morning",
       "Awake yet? Tap I'm awake to save your sleep and unlock your apps.", line = "Awake yet? Save your sleep",
-      clock = FsNotif.Clock(sinceMs = asleep), buttons = listOf(awakeBtn, FsNotif.Button("10 more min", pending(c, ACTION_MORNING_SNOOZE, 27))),
+      clock = FsNotif.Clock(sinceMs = asleep), buttons = listOf(awakeBtn),   // one button: if they can tap it, they're awake
     ) else FsNotif.Card(
       FsNotif.Theme.NIGHT, "😴", "APPS UNLOCK IN", "Sleep well",
       "Apps locked until ${time(end)}. Asleep from about ${time(asleep)}, counting 20 minutes to fall asleep.",
       line = "Apps locked until ${time(end)}", clock = FsNotif.Clock(untilMs = end), buttons = listOf(awakeBtn),
     )
     if (loud) nm(c).cancel(ID_AWAKE) else nm(c).cancel(ID_MORNING)
-    val b = FsNotif.apply(builder(c, if (loud) CH_MORNING else CH_NIGHT).setSmallIcon(icon(c, android.R.drawable.ic_lock_idle_alarm)), c.packageName, card)
+    val banner = loud && FsBanner.available(c)
+    val b = FsNotif.apply(builder(c, if (banner) CH_MORNING_QUIET else if (loud) CH_MORNING else CH_NIGHT).setSmallIcon(icon(c, android.R.drawable.ic_lock_idle_alarm)), c.packageName, card)
       .setOngoing(!loud).setAutoCancel(loud)
     if (!loud) b.setOnlyAlertOnce(true)
     try { nm(c).notify(if (loud) ID_MORNING else ID_AWAKE, b.build()) } catch (_: SecurityException) { }
-  }
-
-  /** 10 more min: back to the quiet card, and the morning card comes back in 10 minutes. */
-  fun morningSnooze(c: Context) {
-    val end = prefs(c).getLong("lockEnd", System.currentTimeMillis())
-    showAwake(c, end, loud = false)
-    setAlarm(c.getSystemService(Context.ALARM_SERVICE) as AlarmManager, System.currentTimeMillis() + 10 * 60_000L, pending(c, ACTION_MORNING, 23))
+    if (banner) FsBanner.show(c, card, stayMs = 60_000L)
   }
 
   /** I'm awake: save the night. Apps unlock only if the wake-up time has passed. */
@@ -199,7 +196,6 @@ class SleepReceiver : BroadcastReceiver() {
       SleepMode.ACTION_MORNING -> if (SleepMode.sleeping(c)) SleepMode.showAwake(c, System.currentTimeMillis(), loud = true)
       SleepMode.ACTION_PROMPT_LATER -> SleepMode.promptLater(c)
       SleepMode.ACTION_PROMPT_AGAIN -> if (Bedtime.enabled(c) && !SleepMode.sleeping(c) && SleepMode.promptAgainTime(c, System.currentTimeMillis())) SleepMode.showPrompt(c)
-      SleepMode.ACTION_MORNING_SNOOZE -> if (SleepMode.sleeping(c)) SleepMode.morningSnooze(c)
     }
   }
 }

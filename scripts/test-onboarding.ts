@@ -13,8 +13,8 @@ const base: any = { ...empty, name: 'Sam', username: 'sam', age: '16', days: 5, 
 (async () => {
   // One short question per screen
   const ids = STEPS.map((s) => s.id);
-  ok('setup asks name, username, age, height, weight on separate screens, in that order', ids.slice(1, 6).join(',') === 'name,username,age,height,weight');
-  ok('setup has 20 short screens (bedtime, wake-up and apps included) and ends with the programme', STEPS.length === 20 && ids[ids.length - 1] === 'programme' && ids[0] === 'welcome');
+  ok('setup asks name, username, birthdate, body, height, weight on separate screens, in that order', ids.slice(1, 7).join(',') === 'name,username,age,sex,height,weight');
+  ok('setup has 21 short screens (birthdate, body, bedtime, wake-up and apps included) and ends with the programme', STEPS.length === 21 && ids[ids.length - 1] === 'programme' && ids[0] === 'welcome');
   ok('every question is a short title (under 40 characters)', STEPS.every((s) => s.title.length < 40));
   ok('name asks what the coach should call you', STEPS[1].title === 'What should your coach call you?');
   ok('only optional questions can be skipped', STEPS.filter((s) => s.skip).map((s) => s.id).join(',') === 'height,weight,limitations,likes');
@@ -25,7 +25,9 @@ const base: any = { ...empty, name: 'Sam', username: 'sam', age: '16', days: 5, 
   // Answers
   ok('name is required', checkStep('name', { ...base, name: '  ' }) !== null && checkStep('name', base) === null);
   ok('username needs 2 characters', checkStep('username', { ...base, username: 'a' }) !== null && checkStep('username', base) === null);
-  ok('age must be 13 to 100', checkStep('age', { ...base, age: '12' }) !== null && checkStep('age', { ...base, age: '101' }) !== null && checkStep('age', base) === null);
+  const y = new Date().getFullYear();
+  ok('birthdate must be a real date and 13 to 100 years ago', checkStep('age', { ...base, birthDate: `${y - 12}-01-01` }) !== null && checkStep('age', { ...base, birthDate: `${y - 101}-01-01` }) !== null && checkStep('age', { ...base, birthDate: '2009-02-30' }) !== null && checkStep('age', { ...base, birthDate: undefined }) !== null && checkStep('age', { ...base, birthDate: `${y - 16}-01-01` }) === null);
+  ok('body (male / female) is required for the energy range', checkStep('sex', { ...base, sex: undefined }) !== null && checkStep('sex', { ...base, sex: 'female' }) === null);
   ok('height is optional but must be sensible', checkStep('height', { ...base, heightCm: '' }) === null && checkStep('height', { ...base, heightCm: '50' }) !== null && checkStep('height', { ...base, heightCm: '175' }) === null);
   ok('weight is optional but must be sensible', checkStep('weight', { ...base, weightKg: '' }) === null && checkStep('weight', { ...base, weightKg: '5' }) !== null && checkStep('weight', { ...base, weightKg: '70' }) === null);
   ok('at least one goal', checkStep('goals', { ...base, goals: [], customGoal: '' }) !== null && checkStep('goals', { ...base, goals: [], customGoal: 'Climb' }) === null);

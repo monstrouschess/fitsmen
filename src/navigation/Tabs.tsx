@@ -10,11 +10,12 @@ import ProgressScreen from '../screens/ProgressScreen';
 import TrainScreen from '../screens/TrainScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import FriendsScreen from '../screens/Friends';
+import FoodScreen from '../screens/FoodScreen';
 import { useWorkoutFocus } from '../lib/workoutFocus';
 
 const Tab = createBottomTabNavigator();
 const icons: Record<string, [string, string]> = {
-  Home: ['home', 'home-outline'], Train: ['barbell', 'barbell-outline'], Coach: ['sparkles', 'sparkles-outline'], Friends: ['trophy', 'trophy-outline'],
+  Home: ['home', 'home-outline'], Train: ['barbell', 'barbell-outline'], Coach: ['sparkles', 'sparkles-outline'], Friends: ['trophy', 'trophy-outline'], Food: ['restaurant', 'restaurant-outline'],
   Progress: ['stats-chart', 'stats-chart-outline'], Profile: ['person', 'person-outline'],
 };
 
@@ -23,7 +24,7 @@ export default function Tabs() {
   const insets = useSafeAreaInsets();
   const focus = useWorkoutFocus();
   return (
-    <Tab.Navigator screenOptions={({ route }) => ({
+    <Tab.Navigator backBehavior="history" screenOptions={({ route }) => ({
       headerShown: false,
       tabBarHideOnKeyboard: true,
       tabBarActiveTintColor: colors.text,
@@ -44,9 +45,11 @@ export default function Tabs() {
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Train" component={TrainScreen} />
       <Tab.Screen name="Coach" component={CoachScreen} />
+      <Tab.Screen name="Food" component={FoodScreen} />
       <Tab.Screen name="Friends" component={FriendsScreen} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
-      <Tab.Screen name="Profile" component={ProfileScreen} />
+      {/* Profile opens from the avatar at the top right, not from the bar. */}
+      <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
     </Tab.Navigator>
   );
 }

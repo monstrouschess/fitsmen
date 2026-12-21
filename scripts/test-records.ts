@@ -61,7 +61,7 @@ ok('zero shows as 00 for people who have not tried', /padStart\(2, '0'\)/.test(b
 
 // Menu
 const tabs = src('src/navigation/Tabs.tsx');
-ok('Coach is a real tab in the menu, in the middle', /name="Train"[\s\S]*name="Coach" component=\{CoachScreen\} \/>[\s\S]*name="Friends"/.test(tabs) && !/tabBarButton: \(\) => null/.test(tabs));
+ok('Coach is a real tab in the menu, in the middle (only Profile is hidden from the bar)', /name="Train"[\s\S]*name="Coach" component=\{CoachScreen\} \/>[\s\S]*name="Friends"/.test(tabs) && (tabs.match(/tabBarButton: \(\) => null/g) ?? []).length === 1 && /name="Profile"[^\n]*tabBarButton: \(\) => null/.test(tabs));
 ok('Profile is still in the menu', /name="Profile" component=\{ProfileScreen\}/.test(tabs));
 
 // Rank sets intensity

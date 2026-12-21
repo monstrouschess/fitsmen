@@ -17,7 +17,7 @@ type Native = {
   setBedtime(enabled: boolean, bed: number, wake: number, appIds: string[], weekendBed: number, weekendWake: number): boolean;
   bedtimeTries(): { endedAt: number; count: number };
   sleepNow(): number; awakeNow(): string | null; sleepState(): { sleeping: boolean; log: string };
-  setWorkoutTimes(json: string): boolean; workoutChoice(): { choice: string; at: number }; markWorkoutChoice(what: string): boolean; previewWorkoutTime(): boolean; previewSleepPrompt(): boolean;
+  setWorkoutTimes(json: string): boolean; workoutChoice(): { choice: string; at: number }; markWorkoutChoice(what: string): boolean; foodLookup(code: string): string | null; foodDbInfo(): string; previewWorkoutTime(): boolean; previewSleepPrompt(): boolean;
   bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean };
   openExactAlarmSettings(): void;
 };
@@ -72,3 +72,7 @@ export const sleepModeAvailable = () => !!native;
 
 /** Ends any lock straight away. Always safe to call. */
 export async function release(): Promise<void> { try { await native?.release(); } catch {} }
+
+/** One line from the offline AU/NZ product list, or null (not in the list, or not in this build). */
+export function foodLine(code: string): string | null { try { return native?.foodLookup(code) ?? null; } catch { return null; } }
+export function foodDbInfo(): { products?: number; built?: string } { try { return JSON.parse(native?.foodDbInfo() ?? '{}'); } catch { return {}; } }

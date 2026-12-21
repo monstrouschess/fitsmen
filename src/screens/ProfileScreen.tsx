@@ -17,7 +17,6 @@ import ProgrammeBuilder from './ProgrammeBuilder';
 import { isUserOwned, userApproval } from '../lib/programmeGuard';
 import type { Programme } from '../store';
 import app from '../../app.json';
-import NutritionHub from './Nutrition';
 
 const borders = [
   { name: 'Plain', color: colors.borderStrong, level: 1 }, { name: 'Violet', color: colors.purple, level: 1 },
@@ -44,7 +43,6 @@ export default function ProfileScreen() {
   const [callMe, setCallMe] = useState(data.name ?? '');
   const [kg, setKg] = useState(data.weightKg ?? '');
   const nav = useNavigation<any>();
-  const [foodOpen, setFoodOpen] = useState(false);
   const tryActivate = (p: Programme, confirmed = false) => { const r = activateProgramme(p, userApproval(confirmed)); if (r.ok) { setPending(null); setSub('main'); scheduleFromData(r.data, false); } else if (r.error === 'confirm_replace_required') setPending(p); else setNote('That plan could not be activated.'); };
   const lv = levelInfo(xpTotal(data)).level;
   const go = (x: Sub) => { setNote(''); setSub(x); };
@@ -164,7 +162,7 @@ export default function ProfileScreen() {
         <Group>
           <Row icon="book-outline" title="Journal" subtitle="Private. Never sent to the coach." onPress={() => setTool('journal')} />
           <Row icon="leaf-outline" title="Breathing" onPress={() => setTool('breathing')} />
-          <Row icon="nutrition-outline" title="Food and nutrition" subtitle="Learn, look up foods, optional meal notes" onPress={() => setFoodOpen(true)} />
+          <Row icon="nutrition-outline" title="Food" subtitle="Your daily range, scanning, meals and recipes" onPress={() => nav.navigate('Food')} />
           <Row icon="trophy-outline" title="Personal records" onPress={() => setTool('records')} />
         </Group>
 
@@ -191,7 +189,6 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
-      <NutritionHub visible={foodOpen} onClose={() => setFoodOpen(false)} />
     </SafeAreaView></Screen>
   );
 }

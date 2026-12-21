@@ -3,7 +3,7 @@ import { ShareCard } from '../components/ShareCard';
 import { ScrollView, View, Text, StyleSheet, Pressable, Modal, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, PrimaryButton, Chip, Button, IconButton, Group, Row, Meter, Notice, Empty, Stat, useHardwareBack, GameCard, RankBadge } from '../components/ui';
+import { Screen, Card, PrimaryButton, Chip, Button, IconButton, Group, Row, Meter, Notice, Empty, Stat, useHardwareBack, GameCard, RankBadge, Pill } from '../components/ui';
 import { tierFor } from '../lib/ranks';
 import { colors, font, game, radius, space, type } from '../theme';
 import { exercises as defaultList } from '../data/exercises';
@@ -22,6 +22,8 @@ import { setWorkoutFocus } from '../lib/workoutFocus';
 import { postWorkout } from '../lib/friendsApi';
 import { Mobility, WARMUP, WARMUP_TEXT, WARMUP_MINUTES } from '../components/Mobility';
 import { swapOptions, swapTo } from '../lib/swap';
+import { focusOf } from '../lib/plan';
+import { FOCUS_TITLE } from '../lib/calories';
 
 type Phase = 'idle' | 'work' | 'rest' | 'done';
 
@@ -143,6 +145,7 @@ export default function TrainScreen() {
           </View>
           <Text style={[type.caption, { marginTop: space.lg }]}>Today's session</Text>
           <Text style={[type.hero, { marginTop: 2 }]}>{plan?.title ?? 'Starter session'}</Text>
+          {focusOf(data) && <View style={{ flexDirection: 'row', marginTop: 8 }}><Pill label={`Focus: ${FOCUS_TITLE[focusOf(data)!]}`} tone="purple" /></View>}
           <Text style={[type.caption, { marginTop: 6, marginBottom: space.lg }]}>{list.length} exercises, {totalSets} sets. Tap an exercise for its guide and demo video.</Text>
           <Group>
             {list.map((e, i) => (

@@ -1,0 +1,87 @@
+// Daily calorie range (a minimum and a maximum), from birthdate, sex, height, weight and how much you train.
+// Safety rules: never a diet. Nobody gets a range below what their body uses (teens never below maintenance; adults at
+// most a small step under it), no scolding for eating more, and the words used are about building and getting fitter,
+// never about weight or body size. Energy: Mifflin-St Jeor. Body focus: BMI for adults; for 2-18 year olds the
+// IOTF age- and sex-specific cut-offs (Cole et al. 2000 and 2007), which line up with BMI 18.5 and 25 at age 18.
+import type { Meal } from './meals';
+
+export type Sex = 'male' | 'female';
+export type Focus = 'build' | 'steady' | 'fitter';
+export type Range = { min: number; max: number; maintenance: number; focus: Focus; estimate: boolean };
+
+/** Age in whole years on `today` (YYYY-MM-DD), or null when the birthdate is missing or not a real date. */
+export function ageFrom(birthDate: string | undefined, today: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate ?? ''); const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+  if (!m || !t) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(y, mo - 1, d); if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  let age = Number(t[1]) - y; if (Number(t[2]) < mo || (Number(t[2]) === mo && Number(t[3]) < d)) age--;
+  return age >= 0 && age < 120 ? age : null;
+}
+
+// IOTF cut-offs, BMI equivalent to 18.5 (thinness) and 25 (overweight) at 18, by whole year of age.
+const IOTF: Record<Sex, { thin: number[]; over: number[] }> = {
+  male: { // ages 10..18
+    thin: [14.64, 14.97, 15.35, 15.84, 16.41, 16.98, 17.54, 18.05, 18.5],
+    over: [19.84, 20.55, 21.22, 21.91, 22.62, 23.29, 23.9, 24.46, 25],
+  },
+  female: {
+    thin: [14.61, 15.05, 15.62, 16.26, 16.88, 17.45, 17.91, 18.25, 18.5],
+    over: [19.86, 20.74, 21.68, 22.58, 23.34, 23.94, 24.37, 24.7, 25],
+  },
+};
+/** build = gain some size and strength, steady = keep it and get stronger, fitter = keep eating well and train for fitness. */
+export function bodyFocus(age: number, sex: Sex | undefined, heightCm: number, weightKg: number): Focus {
+  const bmi = weightKg / (heightCm / 100) ** 2;
+  let thin = 18.5, over = 25;
+  if (age < 18) {
+    const i = Math.max(0, Math.min(8, Math.floor(age) - 10));
+    const t = sex ? IOTF[sex] : { thin: IOTF.male.thin.map((v, k) => (v + IOTF.female.thin[k]) / 2), over: IOTF.male.over.map((v, k) => (v + IOTF.female.over[k]) / 2) };
+    thin = t.thin[i]; over = t.over[i];
+  }
+  return bmi < thin ? 'build' : bmi >= over ? 'fitter' : 'steady';
+}
+
+/** Activity factor from training days a week and session length. */
+export function activity(days: number, minutes: number): number {
+  const load = days * Math.min(90, Math.max(10, minutes));
+  return load >= 300 ? 1.725 : load >= 150 ? 1.55 : load >= 60 ? 1.45 : 1.375;
+}
+
+export function calorieRange(p: { age: number | null; sex?: Sex; heightCm: number; weightKg: number; days: number; minutes: number }): Range | null {
+  const { age, heightCm: h, weightKg: w } = p;
+  if (age === null || age < 10 || !(h >= 120 && h <= 230) || !(w >= 25 && w <= 300)) return null;
+  const base = 10 * w + 6.25 * h - 5 * age;
+  const bmr = p.sex === 'male' ? base + 5 : p.sex === 'female' ? base - 161 : base - 78;
+  // Teens grow: a little extra on top so growth is never short-changed.
+  const maintenance = Math.round((bmr * activity(p.days, p.minutes) * (age < 18 ? 1.1 : 1)) / 10) * 10;
+  const focus = bodyFocus(age, p.sex, h, w);
+  const teen = age < 18;
+  const [lo, hi] = focus === 'build' ? [250, 500] : focus === 'fitter' ? [teen ? 0 : -150, 100] : [-100, 200];
+  const round = (n: number) => Math.round(n / 50) * 50;
+  return { min: round(maintenance + lo), max: round(maintenance + hi), maintenance, focus, estimate: !p.sex };
+}
+
+export const FOCUS_TITLE: Record<Focus, string> = { build: 'Build strength and size', steady: 'Get stronger', fitter: 'Get fitter and stronger' };
+export const FOCUS_LINE: Record<Focus, string> = {
+  build: 'Eat a bit more than you burn, every day, and lift with fewer, harder reps. That is how muscle gets built.',
+  steady: 'Eat around what you burn and keep raising the bar in training.',
+  fitter: 'Keep eating properly (never skip meals) and train with more movement and shorter rests. Fitness does the work.',
+};
+
+/** Where today's intake sits, in kind words. Eating past the range is fine; under the minimum gets a nudge to eat. */
+export function intakeLine(kcal: number, r: Range, hour: number): string {
+  if (kcal === 0) return hour < 11 ? 'Start with breakfast. Your body runs on it.' : 'Nothing logged yet today. Scan or add what you eat.';
+  if (kcal < r.min) return `${(r.min - kcal).toLocaleString()} kcal to go to your minimum. ${r.focus === 'build' ? 'A snack with protein helps you build.' : 'Keep fuelling your training.'}`;
+  if (kcal <= r.max) return 'In your range. Nice work.';
+  return 'Past your range today. That is fine, tomorrow is a new day.';
+}
+
+export const mealKcal = (m: Meal) => m.foods.reduce((a, f) => a + (f.kcal ?? 0), 0);
+export const mealProtein = (m: Meal) => m.foods.reduce((a, f) => a + (f.protein ?? 0), 0);
+export function dayTotals(meals: Meal[], date: string) {
+  const ms = meals.filter((m) => m.date === date);
+  return { kcal: Math.round(ms.reduce((a, m) => a + mealKcal(m), 0)), protein: Math.round(ms.reduce((a, m) => a + mealProtein(m), 0)), meals: ms.length };
+}
+/** Protein target: 1.6 g per kg to build, 1.4 otherwise (training people). */
+export const proteinTarget = (weightKg: number, focus: Focus) => Math.round(weightKg * (focus === 'build' ? 1.6 : 1.4));

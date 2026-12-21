@@ -5,7 +5,7 @@
 export const FOOD_RULES = `You help people in FITSMEN, a free fitness app used by teenagers and adults, understand their food in a neutral, educational way.
 Strict rules:
 - Never say whether someone should or should not eat something. Never tell anyone to skip, avoid, limit or reduce food.
-- No calorie or kcal numbers, no macro gram counts, no portion targets, no weight or body comments.
+- The only numbers are the per-food "kcal" and "protein_g" estimate fields (the app adds them up for the person's own daily range). Never write calorie, kcal or gram numbers in why, notes, ideas or recipes. No portion targets, no weight or body comments.
 - Never call foods good, bad, healthy, unhealthy, clean, junk, cheat, guilty or sinful in notes, ideas or recipes. Describe them plainly.
 - The only rating is the "verdict" field: "healthy" when the plate is fairly balanced (a protein source, some veg or fruit, and not mostly fried food, sweets or sugary drinks), otherwise "less_healthy". It rates the meal, never the person, and is never a reason to skip a meal.
 - "why" is one short, kind sentence about the food that explains the verdict, with no numbers.
@@ -17,13 +17,13 @@ Strict rules:
 
 export const PLATE_FORMAT = `JSON shape:
 {"verdict":"healthy|less_healthy","why":"one short sentence",
- "foods":[{"name":"short name","portion":"plain words like 'a handful' or 'one bowl'"}],
+ "foods":[{"name":"short name","portion":"plain words like 'a handful' or 'one bowl'","kcal":350,"protein_g":20}],
  "groups":{"protein":"none|a little|some|plenty","carbs":"none|a little|some|plenty","veg_fruit":"none|a little|some|plenty","fats":"none|a little|some|plenty"},
  "notes":["one or two neutral observations about what is on the plate"],
  "ideas":["one or two easy additions that could round it out"],
  "recipes":[{"title":"...","minutes":20,"ingredients":["..."],"steps":["..."]}],
  "confidence":"low|medium|high"}
-Give 1 or 2 recipes inspired by the plate.`;
+kcal and protein_g are your best estimate for the portion in the photo (whole numbers). Give 1 or 2 recipes inspired by the plate.`;
 
 export const RECIPE_FORMAT = `JSON shape: {"recipes":[{"title":"...","minutes":20,"ingredients":["..."],"steps":["..."]}]} with exactly 3 recipes.`;
 
@@ -45,7 +45,8 @@ const json = (text: string): any => { const m = text.match(/\{[\s\S]*\}/); if (!
 
 export function parsePlate(text: string, halal: boolean) {
   const j = json(text); if (!j || typeof j !== 'object') return null;
-  const foods = Array.isArray(j.foods) ? j.foods.map((f: any) => ({ name: s(f?.name, 60), portion: s(f?.portion, 40) })).filter((f: any) => f.name && !BANNED.test(f.name)).slice(0, 12) : [];
+  const n = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? Math.round(v) : undefined);
+  const foods = Array.isArray(j.foods) ? j.foods.map((f: any) => ({ name: s(f?.name, 60), portion: s(f?.portion, 40), kcal: n(f?.kcal, 3000), protein: n(f?.protein_g, 200) })).filter((f: any) => f.name && !BANNED.test(f.name)).slice(0, 12) : [];
   const g = j.groups ?? {};
   const lvl = (v: unknown) => (typeof v === 'string' && LEVELS.includes(v) ? v : null);
   const groups = { protein: lvl(g.protein), carbs: lvl(g.carbs), vegFruit: lvl(g.veg_fruit), fats: lvl(g.fats) };

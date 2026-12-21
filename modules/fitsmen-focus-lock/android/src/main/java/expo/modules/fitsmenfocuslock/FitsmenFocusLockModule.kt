@@ -67,6 +67,8 @@ class FitsmenFocusLockModule : Module() {
     Function("sleepState") { mapOf("sleeping" to SleepMode.sleeping(ctx), "log" to SleepMode.log(ctx)) }
     /** Workout reminders for the full-screen "It's workout time" screen: JSON [{ day, minutes, title }]. */
     Function("setWorkoutTimes") { json: String -> WorkoutTime.save(ctx, json); true }
+    Function("foodLookup") { code: String -> FoodDb.lookup(ctx, code) }
+    Function("foodDbInfo") { FoodDb.meta(ctx) }
     Function("markWorkoutChoice") { what: String -> WorkoutTime.choose(ctx, what); true }
     Function("workoutChoice") { val (choice, at) = WorkoutTime.choice(ctx); mapOf("choice" to choice, "at" to at.toDouble()) }
     /** Shows the screens and notifications right now, for a preview. */

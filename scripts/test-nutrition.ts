@@ -3,6 +3,7 @@
  * checks, request failures, meal notes, sync of meal deletions, and a scan of every nutrition text for dieting language.
  */
 import { readFileSync } from 'fs';
+import { HALAL_SUB } from '../src/lib/halal';
 import { parseProduct, lookupBarcode, searchFoods, validBarcode, fmtNutrient, FoodError, NUTRIENT_ROWS, halalCheck, HALAL_NOTE, OFF_FIELDS } from '../src/lib/food';
 import { saveMeal, deleteMeal, mealsByDay, type Meal } from '../src/lib/meals';
 import { TOPICS, NUTRITION_NOTE, NO_PHOTO_RECOGNITION } from '../src/data/nutrition';
@@ -46,13 +47,13 @@ const fake = (body: any, status = 200, calls: Call[] = []) => async (url: string
   // ================= halal guide =================
   const hs = (labels: unknown, ing?: string) => halalCheck(labels, ing).status;
   ok('a halal label in the product data -> labelled halal', hs(['en:halal'], 'chicken, salt') === 'certified' && hs(['fr:halal'], undefined) === 'certified' && OFF_FIELDS.includes('labels_tags'));
-  ok('pork, lard, bacon, ham, pork gelatine -> contains non-halal ingredients', ['Pork (80%), salt', 'Wheat flour, lard', 'Smoked bacon', 'Ham, water', 'Sugar, pork gelatine'].every((i) => hs([], i) === 'not_halal'));
-  ok('alcohol as an ingredient -> non-halal', ['Flour, red wine, salt', 'Rum, sugar', 'Alcohol, aroma'].every((i) => hs([], i) === 'not_halal'));
-  ok('no false alarms: wine vinegar, sugar alcohols, graham, hamburger bun, pigment, alcohol-free', ['Water, white wine vinegar, salt', 'Sweeteners (sugar alcohols)', 'Graham flour', 'Hamburger bun (flour, yeast)', 'Natural pigment', 'Alcohol-free beer flavouring'.replace('beer ', '')].every((i) => hs([], i) !== 'not_halal'));
-  ok('unclear sources are flagged to check: gelatine, E471, rennet, carmine, meat without certification', ['Sugar, gelatine', 'Emulsifier (E471)', 'Milk, salt, rennet', 'Colour: carmine', 'Chicken breast (95%), salt'].every((i) => hs([], i) === 'check'));
-  ok('nothing flagged -> no flags (but never called halal); no ingredients -> unknown', hs([], 'Oats, water, salt') === 'no_flags' && hs([], undefined) === 'unknown');
-  ok('the halal guide always says it is not a ruling or certificate', /not a religious ruling or a certificate/.test(HALAL_NOTE) && halalCheck([], 'Oats').reasons[0].includes('not labelled halal'));
-  ok('parsed products carry the halal guide', full.halal.status === 'no_flags' && none.halal.status === 'unknown');
+  ok('pork, lard, bacon, ham, pork gelatine -> contains non-halal ingredients', ['Pork (80%), salt', 'Wheat flour, lard', 'Smoked bacon', 'Ham, water', 'Sugar, pork gelatine'].every((i) => hs([], i) === 'haram'));
+  ok('alcoholic drinks as an ingredient -> not halal; alcohol of unstated source -> doubtful (Hanafi)', ['Flour, red wine, salt', 'Rum, sugar'].every((i) => hs([], i) === 'haram') && hs([], 'Alcohol, aroma') === 'doubtful');
+  ok('no false alarms: wine vinegar, sugar alcohols, graham, hamburger bun, pigment, alcohol-free', ['Water, white wine vinegar, salt', 'Sweeteners (sugar alcohols)', 'Graham flour', 'Hamburger bun (flour, yeast)', 'Natural pigment', 'Alcohol-free beer flavouring'.replace('beer ', '')].every((i) => hs([], i) !== 'haram'));
+  ok('Hanafi: unstated sources are doubtful (gelatine, E471, meat without certification); rennet: scholars differ; carmine (insects): not halal', ['Sugar, gelatine', 'Emulsifier (E471)', 'Chicken breast (95%), salt'].every((i) => hs([], i) === 'doubtful') && hs([], 'Milk, salt, rennet') === 'differ' && hs([], 'Colour: carmine') === 'haram');
+  ok('nothing doubtful -> halal (the default for food), with the not-certified caveat; no ingredients -> unknown', hs([], 'Oats, water, salt') === 'halal' && /Not certified, so check the pack/.test(HALAL_SUB.halal) && hs([], undefined) === 'unknown');
+  ok('the halal guide always says it is a guide, not a fatwa or a certificate, and every reason explains why', /not a fatwa or a certificate/.test(HALAL_NOTE) && halalCheck([], 'Sugar, gelatine').reasons.every((r) => r.why.length > 20));
+  ok('parsed products carry the halal guide', full.halal.status === 'halal' && none.halal.status === 'unknown');
 
   // ================= barcodes =================
   ok('valid barcodes pass (EAN-13, EAN-8, UPC-A)', validBarcode('4006381333931') && validBarcode('73513537') && validBarcode('036000291452'));
@@ -113,9 +114,9 @@ const fake = (body: any, status = 200, calls: Call[] = []) => async (url: string
   ok('five topics, each with real content and examples', TOPICS.map((t) => t.id).join() === 'protein,carbs,fats,fibre,hydration' && TOPICS.every((t) => t.sections.length >= 3 && t.foundIn.length >= 5));
   ok('age-appropriate notes for under-18s (supplements, energy drinks)', /under 18/i.test(TOPICS.find((t) => t.id === 'protein')!.sections.map((x) => x.body).join()) && /under-18s/.test(TOPICS.find((t) => t.id === 'hydration')!.sections.map((x) => x.body).join()));
   ok('the general note points to a doctor or someone trusted if food is a worry', /doctor or someone you trust/.test(NUTRITION_NOTE) && /not medical or dietary advice/.test(NUTRITION_NOTE));
-  ok('meal notes never add anything up (no totals or calorie sums)', !/reduce\(/.test(src('src/screens/Nutrition.tsx')) && !/energyKcal/.test(src('src/lib/meals.ts')) && /No counting, no totals, no targets/.test(src('src/screens/Nutrition.tsx')));
+  ok('intake totals never shame: no "too much", "limit" or "bad" wording on the Food screens, and going over the range is "fine"', !/too much|over your limit|limit exceeded|bad food|cheat/i.test(src('src/screens/FoodScreen.tsx') + src('src/lib/calories.ts')) && /That is fine, tomorrow is a new day/.test(src('src/lib/calories.ts')));
   ok('plate photos go through the existing coach AI (no extra paid service added) and the app says it can be wrong', /never tells you whether to eat/.test(NO_PHOTO_RECOGNITION) && /invoke\('coach'/.test(src('src/lib/plateApi.ts')) && !/clarifai|logmeal|@google-cloud\/vision|openai|foodvisor|calorie ?mama/i.test(src('package.json')) && /It can be wrong and it is not dietary advice/.test(src('src/screens/Nutrition.tsx')));
-  ok('missing data is shown as missing and the source is named on screen', /Not listed/.test(src('src/lib/food.ts')) && /Open Food Facts, a free database written by volunteers/.test(src('src/screens/Nutrition.tsx')) && /check the packaging/i.test(src('src/screens/Nutrition.tsx')));
+  ok('missing data is shown as missing and the source is named on screen', /Not listed/.test(src('src/lib/food.ts')) && /Open Food Facts( \(ODbL\))?, a free database written by volunteers/.test(src('src/screens/Nutrition.tsx')) && /check the packaging/i.test(src('src/screens/Nutrition.tsx')));
   const coach = src('supabase/functions/coach/handler.ts');
   ok('the coach keeps its nutrition safety rules (no restriction, no calorie targets for under-18s)', /No restrictive eating, calorie-cutting plans, food guilt, earning food through exercise, or weight-loss pressure/.test(coach) && /no dieting or calorie targets/.test(coach));
   ok('the barcode scanner is lazy-loaded so builds without the camera still work', /require\('\.\.\/screens\/BarcodeScanner'\)/.test(src('src/lib/loadCamera.ts')) && /Or type a barcode/.test(src('src/screens/Nutrition.tsx')));

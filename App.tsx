@@ -63,6 +63,7 @@ function Gate() {
   if (session && !data.onboarded && !firstSyncDone) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator color={colors.purple} /><Text style={{ marginTop: 12, color: colors.textDim }}>Loading your account…</Text></View>;
   if (!data.onboarded) return <Onboarding />;
   if (!data.bedtime) return <Onboarding only={['bedtime', 'wake', 'apps']} />;   // required for everyone, including people who finished setup earlier
+  if (!data.birthDate || !data.sex) return <Onboarding only={['age', 'sex']} />;   // once, for people who set up before birthdate and body were asked
   return <ReminderProvider><InviteLinks /><BedtimeSync /><BeatenWatch /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /></ReminderProvider>;
 }
 export default function App() {

@@ -14,7 +14,6 @@ import HabitsHub, { Check, type HubTab } from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
 import { latestRecords, fmtValue } from '../lib/records';
 import { ChallengeCard } from './Friends';
-import NutritionHub from './Nutrition';
 import { readCache, type Challenge } from '../lib/friendsApi';
 import { useInvite } from '../lib/inviteLink';
 import { BedtimeCard } from '../components/BedtimeCard';
@@ -40,7 +39,6 @@ function nextReminder(reminders: (string | null)[]): string | null {
 
 export default function HomeScreen() {
   const { data, today, todayPlan, dailyAction, session } = useStore();
-  const [foodOpen, setFoodOpen] = useState(false);
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [invite] = useInvite();
   useEffect(() => { if (invite) nav.navigate('Friends'); }, [invite]);
@@ -127,7 +125,7 @@ export default function HomeScreen() {
           <View style={{ marginTop: space.md }}><BedtimeCard /></View>
 
           <View style={s.tools}>
-            {([['trophy-outline', 'Record', () => nav.navigate('Friends')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => setFoodOpen(true)], ['leaf-outline', 'Breathe', () => setTool('breathing')]] as const).map(([icon, label, go]) => (
+            {([['trophy-outline', 'Record', () => nav.navigate('Friends')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => nav.navigate('Food')], ['leaf-outline', 'Breathe', () => setTool('breathing')]] as const).map(([icon, label, go]) => (
               <Pressable key={label} onPress={go} style={({ pressed }) => [s.tool, pressed && { backgroundColor: colors.surfaceHigh }]} accessibilityRole="button" accessibilityLabel={label === 'Record' ? 'Set a record with friends' : label}>
                 <Ionicons name={icon as any} size={20} color={colors.purpleBright} />
                 <Text style={[type.small, { color: colors.text, marginTop: 6 }]}>{label}</Text>
@@ -202,7 +200,6 @@ export default function HomeScreen() {
       </SafeAreaView>
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
       <HabitsHub visible={hub !== null} initialTab={hub ?? 'today'} onClose={() => setHub(null)} />
-      <NutritionHub visible={foodOpen} onClose={() => setFoodOpen(false)} />
       <Mobility visible={mobility} onClose={() => setMobility(false)} />
       <RankUp />
     </Screen>

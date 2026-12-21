@@ -7,6 +7,7 @@ import { resolveItem } from '../lib/programmeItems';
 import { Approval, Activation, applyActivation, applyRestore, stripProgramme } from '../lib/programmeGuard';
 import { applyWorkout, evaluateAchievements, levelInfo, xpTotal } from '../lib/progress';
 import { Daily, Out, emptyDaily, dailyAchievements, ymd } from '../lib/daily';
+import { ageFrom } from '../lib/calories';
 import type { Entry, JOut } from '../lib/journal';
 import { VoiceSettings, defaultVoice } from '../lib/voice';
 import { cloudPayload } from '../lib/privacy';
@@ -29,6 +30,10 @@ export type Data = {
   bedtime?: { bed: number; wake: number; weekendBed?: number; weekendWake?: number };
   /** Bonus XP, e.g. 'duel:<id>': 30. Each key is paid once. */
   bonusXp?: Record<string, number>;
+  /** YYYY-MM-DD. `age` is kept in step with it every time the app opens. */
+  birthDate?: string;
+  /** Only for the energy (calorie) range. */
+  sex?: 'male' | 'female';
   /** Season badges: 'YYYY-MM' to your place (1-3) among friends that month. */
   seasonBadges?: Record<string, number>;
   /** Highest rank already celebrated with the rank-up animation. */
@@ -142,6 +147,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Updates dataRef at once, like every other action, so a set() followed by another action in the same tap
   // (onboarding: set answers, then activate the plan) builds on it instead of overwriting it with stale data.
   const set = (p: Partial<Omit<Data, 'programme' | 'programmeBackup'>>) => { const next = { ...dataRef.current, ...stripProgramme(p) }; dataRef.current = next; setData(next); };   // can never change the programme
+  // Age grows with the birthdate: every open, `age` is worked out again (so plans, coach and calories use today's age).
+  useEffect(() => {
+    if (!ready || !dataRef.current.birthDate) return;
+    const a = ageFrom(dataRef.current.birthDate, ymd(Date.now()));
+    if (a !== null && String(a) !== dataRef.current.age) set({ age: String(a) });
+  }, [ready, data.birthDate]);
   // Badges added in an update unlock for work already done (dated by the latest workout), without waiting for the next session.
   useEffect(() => {
     if (!ready) return;

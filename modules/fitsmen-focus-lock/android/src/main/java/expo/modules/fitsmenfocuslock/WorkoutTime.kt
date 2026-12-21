@@ -34,6 +34,7 @@ object WorkoutTime {
   const val ACTION_SKIP = "com.fitsmen.workout.SKIP"
   private const val CH = "fitsmen_workout"
   const val ID = 5201
+  private const val CH_QUIET = "fitsmen_workout_card"   // when the full-screen page shows, the card does not pop up as well
   private const val PREFS = "fitsmen_workout_times"
   private val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
   private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -80,13 +81,16 @@ object WorkoutTime {
   fun notifyCard(c: Context, title: String) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
       nm(c).createNotificationChannel(NotificationChannel(CH, "Workout time", NotificationManager.IMPORTANCE_HIGH))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+      nm(c).createNotificationChannel(NotificationChannel(CH_QUIET, "Workout time (with the full-screen page)", NotificationManager.IMPORTANCE_DEFAULT))
     val start = PendingIntent.getActivity(c, 32, Intent(c, WorkoutGoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags)
     val card = FsNotif.Card(
       FsNotif.Theme.WORKOUT, "💪", "WORKOUT TIME", "It's workout time",
       "$title is ready, with a 3-minute warm-up first. Your coach is waiting.", line = "$title is ready",
       buttons = listOf(FsNotif.Button("Start", start), FsNotif.Button("In 15 min", broadcast(c, ACTION_SNOOZE, 33, title)), FsNotif.Button("Not today", broadcast(c, ACTION_SKIP, 34, title))),
     )
-    val b = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(c, CH) else @Suppress("DEPRECATION") Notification.Builder(c))
+    val ch = if (FitsmenFocusLockModule.canOverlay(c)) CH_QUIET else CH
+    val b = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(c, ch) else @Suppress("DEPRECATION") Notification.Builder(c))
       .setSmallIcon(SleepMode.icon(c, android.R.drawable.ic_media_play)).setColor(Color.parseColor("#5B3DF5"))
       .setContentIntent(start).setAutoCancel(true)
     try { nm(c).notify(ID, FsNotif.apply(b, c.packageName, card).build()) } catch (_: SecurityException) { /* notifications are off */ }

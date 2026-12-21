@@ -1,6 +1,14 @@
 import { exercises as lib, Exercise } from '../data/exercises';
 import type { Data, Programme, DayPlan, Item } from '../store';
 import { levelInfo, rankFor, rankNumber, xpTotal } from './progress';
+import { bodyFocus, type Focus } from './calories';
+
+/** Body focus for training, from age, sex, height and weight (null when height or weight is missing). */
+export function focusOf(d: Pick<Data, 'age' | 'sex' | 'heightCm' | 'weightKg'>): Focus | null {
+  const a = Number(d.age), h = Number(d.heightCm), w = Number(d.weightKg);
+  return a >= 10 && h >= 120 && h <= 230 && w >= 25 && w <= 300 ? bodyFocus(a, d.sex, h, w) : null;
+}
+const CONDITIONING = new Set(['jacks', 'plank']);
 
 /** Your rank sets how hard a new plan is: more reps and longer holds as you climb, capped at +30%. Rest days never change. */
 export function rankIntensity(d: Pick<Data, 'workouts' | 'daily'>): { rank: number; name: string; pct: number } {
@@ -33,6 +41,10 @@ export function generate(d: Data): Programme {
   const n = Math.min(6, Math.max(3, Math.round(d.duration / 9)));
   const extra = d.experience === 'advanced' ? 1 : 0;
   const pct = d.workouts ? rankIntensity(d).pct : 0;
+  // build: one more set on strength moves and fewer, harder reps; fitter: more reps and a cardio finisher.
+  const focus = focusOf(d);
+  const repPct = pct + (focus === 'build' ? -15 : focus === 'fitter' ? 15 : 0);
+  const jacks = pool.find((e) => e.id === 'jacks');
   const groups = [['pushup', 'dbpress', 'pullup'], ['squat', 'lunge', 'bridge'], ['situp', 'plank', 'jacks']];
   const names = ['Upper body', 'Legs and glutes', 'Core and cardio'];
   let t = 0;
@@ -41,7 +53,8 @@ export function generate(d: Data): Programme {
     if (d.days === 7 && i === 6) return { title: 'Recovery and mobility', items: ['stretch', 'breathe'].map((id) => toItem(lib.find((e) => e.id === id)!)) };
     const g = t++ % 3;
     const picks = [...groups[g].map((id) => pool.find((e) => e.id === id)), ...pool].filter((e, k, a): e is Exercise => !!e && a.indexOf(e) === k).slice(0, n);
-    return { title: names[g], items: picks.map((e) => { const it = toItem(e); return { ...it, sets: e.sets + extra, ...(it.reps !== undefined ? { reps: boost(it.reps, pct) } : {}), ...(it.seconds !== undefined ? { seconds: boost(it.seconds, pct) } : {}) }; }) };
+    const list = focus === 'fitter' && jacks && !picks.includes(jacks) ? [...picks, jacks] : picks;
+    return { title: names[g], items: list.map((e) => { const it = toItem(e); const strength = !CONDITIONING.has(e.id); return { ...it, sets: e.sets + extra + (focus === 'build' && strength ? 1 : 0), ...(it.reps !== undefined ? { reps: Math.max(5, boost(it.reps, strength ? repPct : pct)!) } : {}), ...(it.seconds !== undefined ? { seconds: boost(it.seconds, pct + (focus === 'fitter' ? 15 : 0)) } : {}) }; }) };
   });
   return { source: 'rules', days };
 }
