@@ -16,6 +16,8 @@ import { colors, scheme } from './src/theme';
 import { ReminderProvider } from './src/store/reminders';
 import ReminderOverlay from './src/screens/ReminderOverlay';
 import { navRef } from './src/navigation/ref';
+import { useUpdateReady } from './src/lib/appUpdates';
+import { Pressable, Text as RNText, View as RNView } from 'react-native';
 import { startInviteLinks } from './src/lib/inviteLink';
 import { useFonts, Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold } from '@expo-google-fonts/geist';
 
@@ -64,8 +66,24 @@ function Gate() {
   if (!data.onboarded) return <Onboarding />;
   if (!data.bedtime) return <Onboarding only={['bedtime', 'wake', 'apps']} />;   // required for everyone, including people who finished setup earlier
   if (!data.birthDate || !data.sex) return <Onboarding only={['age', 'sex']} />;   // once, for people who set up before birthdate and body were asked
-  return <ReminderProvider><InviteLinks /><BedtimeSync /><BeatenWatch /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /></ReminderProvider>;
+  return <ReminderProvider><InviteLinks /><BedtimeSync /><BeatenWatch /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /><UpdateBar /></ReminderProvider>;
 }
 export default function App() {
   return <SafeAreaProvider><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /><StoreProvider><Gate /></StoreProvider></SafeAreaProvider>;
+}
+
+/** A small bar at the bottom when a new version has downloaded: Restart uses it straight away (otherwise it is used next time). */
+function UpdateBar() {
+  const [ready, restart] = useUpdateReady();
+  if (!ready) return null;
+  return (
+    <RNView pointerEvents="box-none" style={{ position: 'absolute', left: 12, right: 12, bottom: 96 }}>
+      <RNView style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#14112B', borderRadius: 18, paddingVertical: 10, paddingLeft: 16, paddingRight: 8, elevation: 8 }}>
+        <RNText style={{ flex: 1, color: '#FFFFFF', fontFamily: 'Geist_500Medium', fontSize: 14 }}>A new version of FITSMEN is ready.</RNText>
+        <Pressable onPress={restart} accessibilityRole="button" accessibilityLabel="Restart to update" style={{ backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 }}>
+          <RNText style={{ color: '#14112B', fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>Restart</RNText>
+        </Pressable>
+      </RNView>
+    </RNView>
+  );
 }

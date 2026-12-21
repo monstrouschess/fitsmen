@@ -14,7 +14,8 @@ import { clean, lineFor } from '../lib/voice';
 import { fmtValue, recordsIn } from '../lib/records';
 import { useReminders } from '../store/reminders';
 import { loadCameraCounter } from '../lib/loadCamera';
-import { isCameraExercise } from '../lib/repCounter';
+import { cameraKind } from '../lib/repCounter';
+import { useTapGuard } from '../lib/tapGuard';
 import ExerciseDetail from './ExerciseDetail';
 import ExerciseLibrary from './ExerciseLibrary';
 import CoachAvatar from '../components/CoachAvatar';
@@ -111,6 +112,8 @@ export default function TrainScreen() {
   const { flow, act } = useReminders();
   useEffect(() => { if (!flow.startRequested) return; if (phase === 'idle' && list.length) setWarm(true); act({ t: 'consumeStart' }); }, [flow.startRequested]);
 
+  // The bottom button changes in place (+1 rep -> Skip rest -> +1 rep): ignore taps for a moment after each change.
+  const bottom = useTapGuard(`${phase}-${ei}-${set}`, 1200);
   const inWorkout = phase === 'work' || phase === 'rest';
   useEffect(() => { setWorkoutFocus(inWorkout); }, [inWorkout]);
   useEffect(() => () => setWorkoutFocus(false), []);   // never leave the tab bar hidden
@@ -155,7 +158,7 @@ export default function TrainScreen() {
                   <Text style={type.body}>{e.name}</Text>
                   <Text style={type.caption}>{e.sets} sets of {e.reps ? `${e.reps} reps` : `${e.seconds}s`}</Text>
                 </View>
-                {isCameraExercise(e.id) && <Ionicons name="videocam-outline" size={18} color={colors.purpleBright} accessibilityLabel="Camera counting available" />}
+                {cameraKind(e.id, e.name) && <Ionicons name="videocam-outline" size={18} color={colors.purpleBright} accessibilityLabel="Camera counting available" />}
                 <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
               </Pressable>
             ))}
@@ -242,13 +245,13 @@ export default function TrainScreen() {
         </Text></View>
       </View>
 
-      {!timed && phase === 'work' && isCameraExercise(ex.id) && (
+      {!timed && phase === 'work' && cameraKind(ex.id, ex.name) && (
         <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 4 }}>
           <Chip label="Manual" on={!camOpen} onPress={() => setCamOpen(false)} /><Chip label="Camera counting" icon="videocam-outline" on={camOpen} onPress={() => setCamOpen(true)} />
         </View>
       )}
-      {camOpen && phase === 'work' && isCameraExercise(ex.id) && (CamC ? (
-        <CamC exercise={ex.id} name={ex.name} set={set} sets={ex.sets} target={ex.reps!} startReps={count} voice={vs} personality={data.coach}
+      {camOpen && phase === 'work' && cameraKind(ex.id, ex.name) && (CamC ? (
+        <CamC exercise={cameraKind(ex.id, ex.name)} name={ex.name} set={set} sets={ex.sets} target={ex.reps!} startReps={count} voice={vs} personality={data.coach}
           onCount={(n: number) => { camReps.current += 1; setCount(n); }} onFinish={() => { setCamOpen(false); finishSet(); }} onManual={() => setCamOpen(false)} onExit={() => setCamOpen(false)} />
       ) : (
         <View style={{ marginTop: space.md }}><Notice text="Camera counting is not in this build. It needs the development build (see the README). Manual counting still works.">
@@ -260,9 +263,9 @@ export default function TrainScreen() {
       {!timed && phase === 'work' && count > 0 && <Pressable onPress={() => { const n = Math.max(0, countRef.current - 1); setCount(n); camReps.current = Math.min(camReps.current, n); }} style={{ alignSelf: 'center', marginBottom: space.md, padding: 8 }} accessibilityRole="button"><Text style={[type.label, { color: colors.textDim }]}>Undo last rep</Text></Pressable>}
       <View style={{ paddingBottom: space.md }}>
         {resting
-          ? <Button label="Skip rest" icon="play-skip-forward" onPress={() => { stopTimer(); if (set >= ex.sets) { setEi(ei + 1); setSet(1); } else setSet(set + 1); setCount(0); setPhase('work'); }} />
-          : timed ? <PrimaryButton label={running ? 'Holding…' : 'Start hold'} icon={running ? 'hourglass-outline' : 'play'} onPress={running ? undefined : startHold} />
-          : <PrimaryButton label="+1 rep" icon="add" onPress={rep} />}
+          ? <Button label="Skip rest" icon="play-skip-forward" disabled={bottom.locked} onPress={bottom.guard(() => { stopTimer(); if (set >= ex.sets) { setEi(ei + 1); setSet(1); } else setSet(set + 1); setCount(0); setPhase('work'); })} />
+          : timed ? <PrimaryButton label={running ? 'Holding…' : 'Start hold'} icon={running ? 'hourglass-outline' : 'play'} onPress={running ? undefined : bottom.guard(startHold)} />
+          : <PrimaryButton label="+1 rep" icon="add" onPress={bottom.guard(rep)} />}
       </View>
 
       {guideModal}

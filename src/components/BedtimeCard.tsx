@@ -10,6 +10,7 @@ import { BedtimePicker } from './BedtimePicker';
 import { AppPicker } from './AppPicker';
 import { DEFAULT_BEDTIME, clock, lockedNames, triesLine, sleepButtonTime, lastNight, fmtSleep } from '../lib/lockLogic';
 import { status as lockStatus, bedtimeTries, sleepState, sleepNow, awakeNow, sleepModeAvailable } from '../lib/focusLock';
+import { useTapGuard } from '../lib/tapGuard';
 import { AppState } from 'react-native';
 
 export function BedtimeCard() {
@@ -21,7 +22,8 @@ export function BedtimeCard() {
   const names = lockedNames(data.focus.apps);
   const tries = triesLine(bedtimeTries(), Date.now());   // private: only this phone knows it
   // Re-read the sleep state when the app comes back (the notification buttons change it from outside).
-  const [, setTick] = useState(0);
+  const [tickN, setTick] = useState(0);
+  const sleepTap = useTapGuard(tickN, 1500);   // Sleeping now turns into I'm awake in the same spot
   useEffect(() => { const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setTick((t) => t + 1); }); return () => sub.remove(); }, []);
   const sleep = sleepState();
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
@@ -46,8 +48,8 @@ export function BedtimeCard() {
       {sleepModeAvailable() && (sleep.sleeping || sleepButtonTime(b, nowMin)) && (
         <View style={{ marginTop: 10 }}>
           {sleep.sleeping
-            ? <PrimaryButton label="I'm awake" icon="sunny-outline" onPress={() => { const r = awakeNow(); setSleepMsg(r ? `You slept ${fmtSleep(r.minutes)}.` : ''); setTick((t) => t + 1); }} />
-            : <PrimaryButton label="Sleeping now" icon="moon" onPress={() => { const end = sleepNow(); setSleepMsg(end ? `Sleep well. Apps locked until ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''); setTick((t) => t + 1); }} />}
+            ? <PrimaryButton label="I'm awake" icon="sunny-outline" onPress={sleepTap.guard(() => { const r = awakeNow(); setSleepMsg(r ? `You slept ${fmtSleep(r.minutes)}.` : ''); setTick((t) => t + 1); })} />
+            : <PrimaryButton label="Sleeping now" icon="moon" onPress={sleepTap.guard(() => { const end = sleepNow(); setSleepMsg(end ? `Sleep well. Apps locked until ${new Date(end).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''); setTick((t) => t + 1); })} />}
         </View>
       )}
       {sleepMsg ? <Text style={[type.small, { marginTop: 6, color: colors.purple }]}>{sleepMsg}</Text>

@@ -5,6 +5,17 @@ export type ExId = 'pushup' | 'squat' | 'situp' | 'plank';
 export type Status = 'no_body' | 'low_confidence' | 'reposition' | 'ready' | 'tracking' | 'reached';
 export const CAMERA_EXERCISES: ExId[] = ['pushup', 'squat', 'situp'];   // counted in workouts (plank is timed there by the hold timer)
 export const isCameraExercise = (id: string): id is ExId => (CAMERA_EXERCISES as string[]).includes(id);
+/** Which camera counter an exercise uses, also for your own exercises by name: parallette, standard, diamond and decline
+ *  push-ups count as push-ups (same elbow movement, same straight body). Variants that move differently are left out,
+ *  because the camera would miscount them: pike, handstand, wall, incline, knee, clap, archer and one-arm push-ups. */
+export function cameraKind(id: string, name?: string): ExId | null {
+  if (isCameraExercise(id)) return id;
+  const n = ` ${(name ?? id.replace(/^custom:/, '')).toLowerCase()} `;
+  if (/push[\s-]?ups?|press[\s-]?ups?/.test(n) && !/pike|handstand|wall|incline|knee|clap|archer|one[\s-]?arm|hindu|plyo/.test(n)) return 'pushup';
+  if (/\bsquats?\b/.test(n) && !/jump|pistol|split|bulgarian|cossack|sissy|wall|hold|goblet|pulse/.test(n)) return 'squat';
+  if (/sit[\s-]?ups?/.test(n) && !/v[\s-]?sit|decline/.test(n)) return 'situp';
+  return null;
+}
 
 const VIS = 0.5;            // a landmark must be at least this visible to be used
 const ARM_FRAMES = 5;       // frames in the start position before counting is armed
@@ -22,7 +33,7 @@ const CFG = {
 } as const;
 const IDX = { lShoulder: 11, rShoulder: 12, lElbow: 13, rElbow: 14, lWrist: 15, rWrist: 16, lHip: 23, rHip: 24, lKnee: 25, rKnee: 26, lAnkle: 27, rAnkle: 28 };
 const NEED: Record<ExId, [keyof typeof IDX, keyof typeof IDX][]> = {
-  pushup: [['lShoulder', 'rShoulder'], ['lElbow', 'rElbow'], ['lWrist', 'rWrist'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle']],
+  pushup: [['lShoulder', 'rShoulder'], ['lElbow', 'rElbow'], ['lWrist', 'rWrist'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle'], ['lKnee', 'rKnee']],
   squat: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lKnee', 'rKnee'], ['lAnkle', 'rAnkle']],
   situp: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lKnee', 'rKnee']],
   plank: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle']],
@@ -35,7 +46,11 @@ export const angle = (a: P, b: P, c: P) => {
   return m === 0 ? 0 : deg(Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / m))));
 };
 
-type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number; restOk?: boolean; restProblem?: string; hipAnkle?: number };
+type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number; restOk?: boolean; restProblem?: string; hipAnkle?: number; line?: number; lineProblem?: string };
+/** Push-ups: shoulders, hips and heels in one line, legs straight. Below this the body is sagging, piking or kneeling. */
+export const PUSHUP_MIN_LINE = 150;
+/** A rep whose body line dipped below this at any point is not counted (a little lower than the start check, for noise). */
+export const PUSHUP_COUNT_LINE = 145;
 /** Reads one frame. Uses the body side the camera sees best. Angles are computed in pixels so frame shape does not distort them. */
 export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): Meas {
   if (!lm || lm.length < 29) return { visible: false, none: true };
@@ -55,10 +70,19 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
   // When both sides are clearly visible, average them: it halves the jitter of a single joint.
   const avg = (fn: (p: P[]) => number) => (both ? (fn(sides[0]) + fn(sides[1])) / 2 : fn(pts));
   if (ex === 'pushup') {
-    const [s, , , , an] = pts;
+    const [s, , , hp, an, kn] = pts;
     const slope = deg(Math.atan2(Math.abs(an.y - s.y), Math.abs(an.x - s.x)));
-    const ok = slope <= 40;
-    return { visible: true, value: avg((q) => angle(q[0], q[1], q[2])), restOk: ok, restProblem: ok ? undefined : 'Get into push-up position, side-on to the camera.' };
+    // Body line: shoulder-hip-heel and hip-knee-heel. Both must be close to straight.
+    const hipLine = avg((q) => angle(q[0], q[3], q[4]));
+    const legLine = avg((q) => angle(q[3], q[5], q[4]));
+    const line = Math.min(hipLine, legLine);
+    // Which way the hips are off: below the shoulder-heel line (sagging) or above it (piking). Image y grows downwards.
+    const lineY = s.y + ((an.y - s.y) * (hp.x - s.x)) / ((an.x - s.x) || 1e-6);
+    const lineProblem = legLine < PUSHUP_MIN_LINE && legLine <= hipLine ? 'Straighten your legs: knees off the floor.'
+      : hp.y > lineY ? 'Lift your hips: keep a straight line from shoulders to heels.' : 'Lower your hips: keep a straight line from shoulders to heels.';
+    const flat = slope <= 40;
+    const ok = flat && line >= PUSHUP_MIN_LINE;
+    return { visible: true, value: avg((q) => angle(q[0], q[1], q[2])), line, lineProblem, restOk: ok, restProblem: !flat ? 'Get into push-up position, side-on to the camera.' : ok ? undefined : lineProblem };
   }
   if (ex === 'squat') {
     const [s, hp] = pts;
@@ -98,6 +122,8 @@ export type Counter = {
   holdMs?: number; outSince?: number | null;
   /** Form: the deepest point of the rep in progress, and a 0-100 score per counted rep. */
   repExtreme?: number | null; repScores?: number[]; shallow?: number; fast?: number;
+  /** Push-ups: the lowest body-line angle during the rep in progress, and reps not counted because the body broke the line. */
+  minLine?: number | null; broken?: number;
 };
 export const createCounter = (ex: ExId, target: number, startReps = 0): Counter => ({
   ex, target, reps: startReps, armed: false, phase: 'rest', peakHit: false, peakFrames: 0, restFrames: 0, ema: null,
@@ -177,12 +203,18 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
   let counted = false;
   if (c.phase === 'rest') {
     if (!leaving && c.top != null) n.top = down ? Math.max(c.top * 0.9 + ema * 0.1, Math.min(c.top, ema) ) : Math.min(c.top * 0.9 + ema * 0.1, Math.max(c.top, ema));
-    if (leaving) n = { ...n, phase: 'out', leftRestAt: f.t, peakHit: false, peakFrames: 0, repExtreme: ema };
+    if (leaving) n = { ...n, phase: 'out', leftRestAt: f.t, peakHit: false, peakFrames: 0, repExtreme: ema, minLine: m.line ?? null };
     else return { counter: { ...n, status: 'ready', message: 'Ready.' }, counted: false };
   } else {
     n.repExtreme = c.repExtreme == null ? ema : down ? Math.min(c.repExtreme, ema) : Math.max(c.repExtreme, ema);
+    if (m.line !== undefined) n.minLine = c.minLine == null ? m.line : Math.min(c.minLine, m.line);
     if (atPeak) { n.peakFrames = c.peakFrames + 1; if (n.peakFrames >= 2) n.peakHit = true; }
     if (atRest) {
+      const lineBroken = c.ex === 'pushup' && n.minLine != null && n.minLine < PUSHUP_COUNT_LINE;
+      if (c.peakHit && lineBroken) {
+        n = { ...n, phase: 'rest', peakHit: false, peakFrames: 0, minLine: null, broken: (c.broken ?? 0) + 1 };
+        return { counter: { ...n, status: 'reposition', message: `That one did not count. ${m.lineProblem ?? 'Keep your body straight.'}` }, counted: false };
+      }
       if (c.peakHit && f.t - c.leftRestAt >= cfg.minCycleMs && f.t - c.lastCountAt >= cfg.minGapMs) {
         n.reps = c.reps + 1; n.lastCountAt = f.t; counted = true;
         const q = repQuality(c.ex, n.repExtreme ?? ema, f.t - c.leftRestAt);
@@ -214,6 +246,6 @@ export function formScore(c: Counter): { score: number; tip: string } | null {
   const s = c.repScores ?? [];
   if (c.ex === 'plank' || s.length < 2) return null;
   const score = Math.round(s.reduce((a, b) => a + b, 0) / s.length);
-  const tip = (c.fast ?? 0) > s.length / 3 ? 'Slow down: about one second down, one second up.' : (c.shallow ?? 0) > s.length / 3 ? TIP[c.ex] : score >= 85 ? 'Clean reps. Keep that form.' : TIP[c.ex];
+  const tip = (c.broken ?? 0) > 0 && c.ex === 'pushup' ? 'Keep your body in one straight line, shoulders to heels.' : (c.fast ?? 0) > s.length / 3 ? 'Slow down: about one second down, one second up.' : (c.shallow ?? 0) > s.length / 3 ? TIP[c.ex] : score >= 85 ? 'Clean reps. Keep that form.' : TIP[c.ex];
   return { score, tip };
 }

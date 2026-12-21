@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Text, View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, PrimaryButton } from './ui';
+import { useTapGuard } from '../lib/tapGuard';
 import { colors, font, space, type } from '../theme';
 
 export const MOBILITY = [
@@ -40,6 +41,7 @@ export function Mobility({ visible, onClose, onDone, moves = MOBILITY, text = MO
   const [paused, setPaused] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const finished = i >= MOBILITY.length;
+  const doneTap = useTapGuard(finished, 1000);   // Pause turns into the done button in the same spot
   useEffect(() => { if (visible) { setI(0); setLeft(MOBILITY[0].secs); setPaused(false); } }, [visible]);
   useEffect(() => {
     if (!visible || paused || finished) return;
@@ -68,7 +70,7 @@ export function Mobility({ visible, onClose, onDone, moves = MOBILITY, text = MO
           </View>
         )}
         <View style={{ gap: 10 }}>
-          {finished ? <PrimaryButton label={text.doneLabel} onPress={done} /> : <>
+          {finished ? <PrimaryButton label={text.doneLabel} onPress={doneTap.guard(done)} /> : <>
             <PrimaryButton label={paused ? 'Resume' : 'Pause'} onPress={() => setPaused(!paused)} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}><Button label="Skip move" onPress={next} /></View>

@@ -18,7 +18,7 @@ function pose(ex: ExId, v: number, W: number, H: number, vis = 0.9, upright = fa
     const S: [number, number] = upright ? [300, 100] : [100, 300]; // upright = person standing, not in push-up position
     const E: [number, number] = [S[0], S[1] + 110]; const d = rot(0, -1, v);
     set(11, S); set(13, E); set(15, [E[0] + d.x * 110, E[1] + d.y * 110]);
-    set(23, upright ? [300, 330] : [380, 330]); set(27, upright ? [300, 560] : [640, 350]);
+    set(23, upright ? [300, 330] : [380, 330]); set(27, upright ? [300, 560] : [640, 350]); set(25, upright ? [300, 445] : [510, 340]);   // knees: straight legs
   } else if (ex === 'squat') {
     const K: [number, number] = [400, 450]; const d = rot(0, -1, v);
     set(11, [400, 100]); set(23, [400, 300]); set(25, K); set(27, [K[0] + d.x * 150, K[1] + d.y * 150]);
@@ -146,7 +146,7 @@ const reps = (ex: ExId, n: number, peak = PEAK[ex], ms = 1800) => [...hold(REST[
 
   // Found on the emulator: the pose library drops empty frames and only logs a detector that fails to start.
   ok('silence from the camera reaches the counter as "no body" (status goes to Can’t see you)', step(createCounter('pushup', 10, 0), { t: 1000, lm: null, w: 0, h: 0 }).counter.status === 'no_body' && /now - l\.at > SILENCE_MS\) cb\.current\.onFrame\(null/.test(cc));
-  ok('a pose model that never answers is retried on the CPU, then the coach says to count by hand', /setDelegate\(Delegate\.CPU\)/.test(cc) && /GPU_RETRY_MS/.test(cc) && /cb\.current\.onSilent\(\)/.test(cc) && /tap Manual to count by hand/.test(cc));
+  ok('the pose model starts on the CPU (the GPU path crashes some phones), and if it never answers the coach says to count by hand', /useState\(Delegate\.CPU\)/.test(cc) && !/Delegate\.GPU/.test(cc) && /cb\.current\.onSilent\(\)/.test(cc) && /tap Manual to count by hand/.test(cc));
   ok('no camera on that side -> a clear message, never the library\'s bare "Loading..."', /useCameraDevice\(facing\)/.test(cc) && /if \(!device\) return null;/.test(cc) && /No front camera was found/.test(cc));
   ok('the big rep number sets its own line height, so it is never clipped', /big: \{[^}]*lineHeight: 66/.test(cc) && !/<Text style=\{s\.big\}>\{view\.reps\}<Text/.test(cc));
 

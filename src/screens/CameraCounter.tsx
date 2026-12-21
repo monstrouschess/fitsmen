@@ -11,6 +11,14 @@ import { createCounter, step, formScore, type Counter, type ExId, type Landmark 
 import CoachAvatar from '../components/CoachAvatar';
 import { speak, stopSpeaking } from '../lib/speak';
 import { repCue, positionCue, type VoiceSettings } from '../lib/voice';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Crash guard. A native crash (camera or pose model) closes the app before any code can catch it. So a flag is saved
+// while the camera starts and cleared once poses arrive or the screen closes. If the flag is still there on the next
+// visit, the last start crashed: say so, and after two crashes turn camera counting off on this phone.
+export const CRASH_FLAG = 'fitsmen:camera:starting';
+export const CRASH_COUNT = 'fitsmen:camera:crashes';
+export const CRASH_LIMIT = 2;
 
 const MODEL = 'pose_landmarker_lite.task';
 const PLACE: Record<ExId, string> = {
@@ -27,8 +35,6 @@ const STATUS: Record<Counter['status'], { label: string; tone: 'purple' | 'succe
 /** Only mounted while the camera session is active, so unmounting this component switches the camera and pose model off. */
 /** Frames with no person are dropped by the pose library, so silence is fed to the counter as "no body". */
 export const SILENCE_MS = 1200;
-/** No pose at all for this long on the GPU: retry on the CPU (the library only logs a detector that fails to start). */
-export const GPU_RETRY_MS = 8000;
 /** Still no pose this long after the CPU retry: say plainly that counting may not work here. */
 export const GIVE_UP_MS = 20000;
 export const SILENT_CUE = 'I still can’t see you. If you are in view, tap Manual to count by hand.';
@@ -36,12 +42,13 @@ export const SILENT_CUE = 'I still can’t see you. If you are in view, tap Manu
 /** Only mounted while the camera session is active, so unmounting this component switches the camera and pose model off. */
 function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 'back'; onFrame: (lm: Landmark[] | null, w: number, h: number) => void; onError: (m: string) => void; onSilent: () => void }) {
   const device = useCameraDevice(facing);
-  const [delegate, setDelegate] = useState(Delegate.GPU);
+  // CPU, not GPU: the GPU path crashes the whole app on some phones (a native crash cannot be caught). CPU is fast enough at 15 fps.
+  const [delegate, setDelegate] = useState(Delegate.CPU);
   const last = useRef({ at: Date.now(), any: false, w: 0, h: 0 });
   const cb = useRef({ onFrame, onSilent }); cb.current = { onFrame, onSilent };   // the interval always calls the latest handlers
   const solution = usePoseDetection({
-    onResults: (r: PoseDetectionResultBundle) => { last.current = { at: Date.now(), any: true, w: r.inputImageWidth, h: r.inputImageHeight }; onFrame(r.results[0]?.landmarks[0] ?? null, r.inputImageWidth, r.inputImageHeight); },
-    onError: (e) => { if (delegate === Delegate.GPU) setDelegate(Delegate.CPU); else onError(String((e as any)?.message ?? 'Pose detection failed.')); },
+    onResults: (r: PoseDetectionResultBundle) => { if (!last.current.any) AsyncStorage.removeItem(CRASH_FLAG).catch(() => {}); last.current = { at: Date.now(), any: true, w: r.inputImageWidth, h: r.inputImageHeight }; onFrame(r.results[0]?.landmarks[0] ?? null, r.inputImageWidth, r.inputImageHeight); },
+    onError: (e) => { onError(String((e as any)?.message ?? 'Pose detection failed.')); },
   }, RunningMode.LIVE_STREAM, MODEL, { numPoses: 1, delegate, fpsMode: 15, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
   useEffect(() => { if (!device) onError(facing === 'front' ? 'No front camera was found. Try the back camera, or count by hand.' : 'No back camera was found. Try the front camera, or count by hand.'); }, [device, facing]);
   // Watchdog: silence becomes "can't see you"; a pose model that never answers gets one CPU retry, then a clear message.
@@ -51,8 +58,8 @@ function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 
     const id = setInterval(() => {
       const now = Date.now(), l = last.current;
       if (now - l.at > SILENCE_MS) cb.current.onFrame(null, l.w, l.h);
-      if (!l.any && delegate === Delegate.GPU && now - since > GPU_RETRY_MS) setDelegate(Delegate.CPU);
-      else if (!l.any && !warned && delegate === Delegate.CPU && now - since > GIVE_UP_MS) { warned = true; cb.current.onSilent(); }
+      if (!l.any && !warned && now - since > GIVE_UP_MS) { warned = true; cb.current.onSilent(); }
+      if (now - since > 8000) AsyncStorage.removeItem(CRASH_FLAG).catch(() => {});   // ran 8 s without crashing
     }, 500);
     return () => clearInterval(id);
   }, [device, delegate]);
@@ -73,6 +80,18 @@ export default function CameraCounter(p: Props) {
   const [view, setView] = useState<Counter>(() => createCounter(p.exercise, p.target, p.startReps));
   const counter = useRef(view);
   const attempts = useRef(0);
+  const [crashes, setCrashes] = useState(0);
+  useEffect(() => { (async () => {
+    try {
+      const flag = await AsyncStorage.getItem(CRASH_FLAG);
+      let n = Number(await AsyncStorage.getItem(CRASH_COUNT)) || 0;
+      if (flag) { n += 1; await AsyncStorage.setItem(CRASH_COUNT, String(n)); await AsyncStorage.removeItem(CRASH_FLAG); }
+      setCrashes(n);
+    } catch { /* storage unavailable: no guard */ }
+  })(); }, []);
+  const on = cameraOn(cam);
+  useEffect(() => { if (on) AsyncStorage.setItem(CRASH_FLAG, String(Date.now())).catch(() => {}); else AsyncStorage.removeItem(CRASH_FLAG).catch(() => {}); }, [on]);
+  useEffect(() => () => { AsyncStorage.removeItem(CRASH_FLAG).catch(() => {}); }, []);
 
   const [cue, setCue] = useState('');
   const [talking, setTalking] = useState(false);
@@ -113,6 +132,9 @@ export default function CameraCounter(p: Props) {
             <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 40 }}>
               <Text style={type.display}>Camera counting</Text>
               <Text style={[type.caption, { marginTop: 4 }]}>{rec ? `${p.name} · record attempt` : `${p.name} · set ${p.set} of ${p.sets} · target ${p.target}`}</Text>
+              {crashes > 0 && <Card style={{ marginTop: space.lg, borderColor: colors.warning + '88' }}><Text style={type.title}>{crashes >= CRASH_LIMIT ? 'Camera counting is off on this phone' : 'The camera closed the app last time'}</Text>
+                <Text style={[type.caption, { marginTop: 6 }]}>{crashes >= CRASH_LIMIT ? 'It closed the app twice, so FITSMEN will not start it again here. Count by hand instead. You can still try once more if you like.' : 'FITSMEN now starts it in a safer mode. If it closes the app again, it will be turned off on this phone.'}</Text>
+                {crashes >= CRASH_LIMIT && <View style={{ marginTop: 10, alignItems: 'flex-start' }}><Button size="sm" label="Try once more" onPress={() => { AsyncStorage.setItem(CRASH_COUNT, String(CRASH_LIMIT - 1)).catch(() => {}); setCrashes(CRASH_LIMIT - 1); }} /></View>}</Card>}
               <Card style={{ marginTop: space.lg }}><Text style={type.title}>Where to put your phone</Text><Text style={[type.body, { marginTop: 6 }]}>{PLACE[p.exercise]}</Text></Card>
               <Card style={{ marginTop: 10 }}><Text style={type.title}>Your privacy</Text>
                 <Text style={[type.caption, { marginTop: 6 }]}>FITSMEN needs the camera to see your body movement. The video is analysed on your phone and is never saved or uploaded. The camera turns off when you pause, leave this screen or switch apps.</Text></Card>
@@ -120,7 +142,7 @@ export default function CameraCounter(p: Props) {
               {cam.state === 'denied' && <Card style={{ marginTop: 10, borderColor: colors.warning + '88' }}><Text style={type.body}>Camera permission was not given, so the camera can't be used.</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>{cam.canAskAgain ? <Button size="sm" label="Ask again" onPress={start} /> : <Button size="sm" label="Open phone settings" onPress={() => Linking.openSettings()} />}</View></Card>}
               <View style={{ marginTop: space.lg, gap: 10 }}>
-                {cam.state !== 'denied' && <PrimaryButton label={cam.state === 'asking' ? 'Waiting for permission…' : 'Start camera'} onPress={cam.state === 'asking' ? undefined : start} />}
+                {cam.state !== 'denied' && crashes < CRASH_LIMIT && <PrimaryButton label={cam.state === 'asking' ? 'Waiting for permission…' : 'Start camera'} onPress={cam.state === 'asking' ? undefined : start} />}
                 {!rec && <Button size="sm" label="Use manual counting instead" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />}
               </View>
             </ScrollView>

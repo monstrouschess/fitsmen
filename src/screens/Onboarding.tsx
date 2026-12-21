@@ -15,6 +15,7 @@ import { TimeStepper, SleepSummary, LockPermissions } from '../components/Bedtim
 import { AppPicker } from '../components/AppPicker';
 import { ageFrom } from '../lib/calories';
 import { ymd } from '../lib/daily';
+import { useTapGuard } from '../lib/tapGuard';
 import { DEFAULT_BEDTIME, BED_TIMES, WAKE_TIMES } from '../lib/lockLogic';
 
 const GOALS = ['Build strength', 'Improve fitness', 'Improve stamina', 'Improve flexibility', 'Learn exercises', 'Improve consistency', 'Improve athletic performance', 'Build healthier routines'];
@@ -52,12 +53,13 @@ export default function Onboarding({ only }: { only?: StepId[] } = {}) {
   const maxRest = Math.min(2, 7 - d.days);
 
   const go = (n: number) => { setErr(''); setI(Math.max(0, Math.min(steps.length - 1, n))); };
-  const next = () => {
+  const stepTap = useTapGuard(i, 450);   // a double tap on Continue must not skip the next question
+  const next = stepTap.guard(() => {
     if ((step.id === 'bedtime' || step.id === 'wake') && !d.bedtime) up({ bedtime: bt });
     const problem = checkStep(step.id, { ...d, bedtime: bt }); if (problem) return setErr(problem);
     if (only && i === steps.length - 1) { set({ bedtime: bt, focus: d.focus, ...(d.birthDate ? { birthDate: d.birthDate, age: d.age } : {}), ...(d.sex ? { sex: d.sex } : {}) }); return; }   // done: back into the app
     go(i + 1);
-  };
+  });
   const skip = (clear: Partial<Data>) => { up(clear); go(i + 1); };
   const setDays = (n: number) => up({ days: n, restDays: d.restDays.slice(0, Math.min(2, 7 - n)), reminders: syncReminders(n, d.restDays.slice(0, Math.min(2, 7 - n)), d.reminders) });
   const toggleRest = (x: number) => {

@@ -16,6 +16,7 @@ import Reminders from './Reminders';
 import ProgrammeBuilder from './ProgrammeBuilder';
 import { isUserOwned, userApproval } from '../lib/programmeGuard';
 import type { Programme } from '../store';
+import { versionLine } from '../lib/appUpdates';
 import app from '../../app.json';
 
 const borders = [
@@ -180,7 +181,7 @@ export default function ProfileScreen() {
 
         <Heading title="About" style={s.h} />
         <Group>
-          <Row icon="information-circle-outline" title="FITSMEN" value={`Version ${app.expo.version}`} subtitle="Free. No ads, no subscriptions, no tracking." />
+          <Row icon="information-circle-outline" title="FITSMEN" value={`Version ${versionLine(app.expo.version)}`} subtitle="Free. No ads, no subscriptions, no tracking." />
         </Group>
 
         <View style={{ marginTop: space.xl }}>
