@@ -125,10 +125,12 @@ export function challengeLine(kind: ChallengeKind, total: number, mine: number, 
 export const BANNED_SOCIAL = /\b(last place|losing|loser|lazy|behind|fell behind|worst|shame|streak|beat (him|her|them)|failed|slacker|weak)\b/i;
 
 /* ---------------- "Set a record" board ---------------- */
-export type RecordExercise = 'pushup' | 'squat' | 'situp';
+export type RecordExercise = 'pushup' | 'squat' | 'situp' | 'plank';
 export const RECORD_EXERCISES: { id: RecordExercise; name: string; unit: string }[] = [
-  { id: 'pushup', name: 'Push-ups', unit: 'reps' }, { id: 'squat', name: 'Squats', unit: 'reps' }, { id: 'situp', name: 'Sit-ups', unit: 'reps' },
+  { id: 'pushup', name: 'Push-ups', unit: 'reps' }, { id: 'squat', name: 'Squats', unit: 'reps' }, { id: 'situp', name: 'Sit-ups', unit: 'reps' }, { id: 'plank', name: 'Plank', unit: 's' },
 ];
+/** "30 push-ups", "45 s plank". */
+export const fmtRecord = (value: number, ex: RecordExercise) => ex === 'plank' ? `${value} s plank` : `${value} ${RECORD_EXERCISES.find((e) => e.id === ex)!.name.toLowerCase()}`;
 export type RecordRow = { userId: string; exercise: RecordExercise; value: number; source: 'camera' | 'manual'; setAt: string };
 export type BoardEntry = { userId: string; username: string; avatar: string; value: number; tried: boolean; source: 'camera' | 'manual' | null; you: boolean; place: number | null };
 
@@ -152,8 +154,7 @@ export function toBeat(board: BoardEntry[]): number | null {
 
 /** What to say after saving a record attempt. */
 export function recordMessage(r: { improved: boolean; best: number; previous?: number | null }, ex: RecordExercise, beatBefore: number | null): string {
-  const name = RECORD_EXERCISES.find((e) => e.id === ex)!.name.toLowerCase();
-  if (!r.improved) return `Good set. Your record is still ${r.best} ${name}.`;
-  if (beatBefore !== null && r.best > beatBefore) return `New record: ${r.best} ${name}. You are top of your friends now.`;
-  return `New record: ${r.best} ${name}.${r.previous ? ` Up from ${r.previous}.` : ''}`;
+  if (!r.improved) return `Good effort. Your record is still ${fmtRecord(r.best, ex)}.`;
+  if (beatBefore !== null && r.best > beatBefore) return `New record: ${fmtRecord(r.best, ex)}. You are top of your friends now.`;
+  return `New record: ${fmtRecord(r.best, ex)}.${r.previous ? ` Up from ${r.previous}.` : ''}`;
 }

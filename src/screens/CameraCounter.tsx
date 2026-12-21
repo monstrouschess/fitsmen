@@ -17,6 +17,7 @@ const PLACE: Record<ExId, string> = {
   pushup: 'Prop your phone on the floor or a low shelf about 2 m away, so it sees you from the SIDE with your whole body in view.',
   squat: 'Prop your phone at hip height about 2 m away. Stand side-on (or facing it) with your whole body, head to feet, in view.',
   situp: 'Prop your phone on the floor about 2 m away and lie SIDE-on to it, knees bent, with your shoulders, hips and knees in view.',
+  plank: 'Prop your phone on the floor about 2 m away so it sees you from the SIDE, head to feet. The clock only runs while your body is straight.',
 };
 const STATUS: Record<Counter['status'], { label: string; tone: 'purple' | 'success' | 'warning' }> = {
   no_body: { label: 'Can’t see you', tone: 'warning' }, low_confidence: { label: 'Unclear view', tone: 'warning' }, reposition: { label: 'Adjust position', tone: 'warning' },
@@ -83,7 +84,7 @@ export default function CameraCounter(p: Props) {
   const onFrame = useCallback((lm: Landmark[] | null, w: number, h: number) => {
     const r = step(counter.current, { t: Date.now(), lm, w, h });
     const prev = counter.current; counter.current = r.counter;
-    if (r.counted) { p.onCount(r.counter.reps); say(repCue(r.counter.reps, p.target, p.personality ?? 0)); lastCueAt.current = Date.now(); }
+    if (r.counted) { p.onCount(r.counter.reps); if (p.exercise !== 'plank' || r.counter.reps % 10 === 0) { say(p.exercise === 'plank' ? `${r.counter.reps} seconds. Keep it straight.` : repCue(r.counter.reps, p.target, p.personality ?? 0)); lastCueAt.current = Date.now(); } }
     else if (r.counter.status !== prev.status && (r.counter.status === 'no_body' || r.counter.status === 'low_confidence' || r.counter.status === 'reposition') && Date.now() - lastCueAt.current > 6000) { say(positionCue(r.counter.status, p.personality ?? 0)); lastCueAt.current = Date.now(); }
     if (r.counter.status !== prev.status || r.counter.message !== prev.message || r.counter.reps !== prev.reps) setView(r.counter);
   }, [p.onCount, voice?.enabled]);
@@ -115,12 +116,12 @@ export default function CameraCounter(p: Props) {
               <Card style={{ marginTop: space.lg }}><Text style={type.title}>Where to put your phone</Text><Text style={[type.body, { marginTop: 6 }]}>{PLACE[p.exercise]}</Text></Card>
               <Card style={{ marginTop: 10 }}><Text style={type.title}>Your privacy</Text>
                 <Text style={[type.caption, { marginTop: 6 }]}>FITSMEN needs the camera to see your body movement. The video is analysed on your phone and is never saved or uploaded. The camera turns off when you pause, leave this screen or switch apps.</Text></Card>
-              <Card style={{ marginTop: 10 }}><Text style={type.caption}>Counting is an estimate and can miss or miscount reps, especially in poor light or from a bad angle. Stop if you feel any pain, and you never have to reach the target. You can switch to manual counting at any time.</Text></Card>
+              <Card style={{ marginTop: 10 }}><Text style={type.caption}>{rec ? 'Records are counted by the camera only, so everyone is compared fairly. Counting can miss reps in poor light or from a bad angle. Stop if you feel any pain.' : 'Counting is an estimate and can miss or miscount reps, especially in poor light or from a bad angle. Stop if you feel any pain, and you never have to reach the target. You can switch to manual counting at any time.'}</Text></Card>
               {cam.state === 'denied' && <Card style={{ marginTop: 10, borderColor: colors.warning + '88' }}><Text style={type.body}>Camera permission was not given, so the camera can't be used.</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>{cam.canAskAgain ? <Button size="sm" label="Ask again" onPress={start} /> : <Button size="sm" label="Open phone settings" onPress={() => Linking.openSettings()} />}</View></Card>}
               <View style={{ marginTop: space.lg, gap: 10 }}>
                 {cam.state !== 'denied' && <PrimaryButton label={cam.state === 'asking' ? 'Waiting for permission…' : 'Start camera'} onPress={cam.state === 'asking' ? undefined : start} />}
-                <Button size="sm" label="Use manual counting instead" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
+                {!rec && <Button size="sm" label="Use manual counting instead" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />}
               </View>
             </ScrollView>
           )}
@@ -133,20 +134,20 @@ export default function CameraCounter(p: Props) {
               {cam.state === 'paused' ? (
                 <Card><Text style={type.title}>Camera paused</Text><Text style={[type.caption, { marginVertical: 8 }]}>The camera is off. {rec ? `${view.reps} reps` : `${view.reps} of ${p.target} reps`} counted so far.{error ? ` ${error}` : ''}</Text>
                   <PrimaryButton label="Resume camera" onPress={() => { setError(''); dispatch({ t: 'resume' }); }} />
-                  <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button size="sm" label="Switch to manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} /></View></Card>
+                  {!rec && <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button size="sm" label="Switch to manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} /></View>}</Card>
               ) : (
                 <View style={s.panel}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}><Text style={s.big}>{view.reps}</Text>{!rec && <Text style={type.caption}>/ {p.target}</Text>}</View><Pill label={st.label} tone={st.tone} />
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}><Text style={s.big}>{view.reps}</Text>{p.exercise === 'plank' ? <Text style={type.caption}>seconds</Text> : !rec && <Text style={type.caption}>/ {p.target}</Text>}</View><Pill label={st.label} tone={st.tone} />
                   </View>
                   <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
                   <View style={s.coachRow}>
                     <CoachAvatar size={48} personality={p.personality ?? 0} speaking={talking} cheer={reached} />
                     <View style={s.bubble}><Text style={type.label} numberOfLines={2}>{cue || (rec ? (reached ? 'New best. Keep your form clean.' : 'Good reps only. Stop when your form breaks.') : reached ? 'Target reached. Great set.' : 'I will count with you. Go when you are ready.')}</Text></View>
                   </View>
-                  {(rec ? view.reps > 0 : reached) ? <View style={{ marginTop: 12 }}><PrimaryButton label={rec ? `Save ${view.reps} as my record` : 'Finish set'} onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
+                  {(rec ? view.reps > 0 : reached) ? <View style={{ marginTop: 12 }}><PrimaryButton label={rec ? `Save ${view.reps}${p.exercise === 'plank' ? ' seconds' : ''} as my record` : 'Finish set'} onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                    <Button size="sm" label="Pause" onPress={() => dispatch({ t: 'pause' })} /><Button size="sm" label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />
+                    <Button size="sm" label="Pause" onPress={() => dispatch({ t: 'pause' })} />{!rec && <Button size="sm" label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />}
                     <Button size="sm" label={facing === 'front' ? 'Use back camera' : 'Use front camera'} onPress={() => setFacing(facing === 'front' ? 'back' : 'front')} />
                   </View>
                   <Text style={[type.caption, { marginTop: 10 }]}>{rec ? 'Stop when your form breaks or anything hurts. A record is never worth an injury.' : "Stop if anything hurts. You don't have to hit the target."}</Text>

@@ -17,6 +17,7 @@ import { ChallengeCard } from './Friends';
 import NutritionHub from './Nutrition';
 import { readCache, type Challenge } from '../lib/friendsApi';
 import { useInvite } from '../lib/inviteLink';
+import { BedtimeCard } from '../components/BedtimeCard';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const short = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -76,6 +77,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={{ marginTop: space.lg }}><RankCard xp={xpTotal(data)} onPress={() => nav.navigate('Progress')} /></View>
+          <View style={{ marginTop: space.md }}><BedtimeCard /></View>
 
           {/* Today: the one thing this screen is about */}
           <View style={s.today}>

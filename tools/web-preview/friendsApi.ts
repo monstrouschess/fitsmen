@@ -23,7 +23,7 @@ let state: FriendsState = {
     { userId: 'f2', username: 'sam_lifts', avatar: 'barbell', value: 0, you: false }, { userId: ME, username: 'zaid', avatar: 'flash', value: 4, you: true }] }],
   records: [
     { userId: 'f4', exercise: 'pushup', value: 42, source: 'camera', setAt: '2026-12-20' }, { userId: ME, exercise: 'pushup', value: 30, source: 'camera', setAt: '2026-12-21' },
-    { userId: 'f1', exercise: 'pushup', value: 18, source: 'manual', setAt: '2026-12-19' }, { userId: 'f4', exercise: 'squat', value: 55, source: 'camera', setAt: '2026-12-20' },
+    { userId: 'f1', exercise: 'pushup', value: 18, source: 'camera', setAt: '2026-12-19' }, { userId: 'f1', exercise: 'plank', value: 95, source: 'camera', setAt: '2026-12-19' }, { userId: ME, exercise: 'plank', value: 70, source: 'camera', setAt: '2026-12-21' }, { userId: 'f4', exercise: 'squat', value: 55, source: 'camera', setAt: '2026-12-20' },
   ],
   loadedAt: now,
 };

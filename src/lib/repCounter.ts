@@ -1,9 +1,9 @@
 // Pure rep-counting engine: pose landmarks in, reps out. No camera or React Native code, so it is fully unit-testable.
 // Landmarks follow MediaPipe's 33-point pose model (x, y normalised 0..1 across the frame, visibility 0..1).
 export type Landmark = { x: number; y: number; z?: number; visibility?: number };
-export type ExId = 'pushup' | 'squat' | 'situp';
+export type ExId = 'pushup' | 'squat' | 'situp' | 'plank';
 export type Status = 'no_body' | 'low_confidence' | 'reposition' | 'ready' | 'tracking' | 'reached';
-export const CAMERA_EXERCISES: ExId[] = ['pushup', 'squat', 'situp'];
+export const CAMERA_EXERCISES: ExId[] = ['pushup', 'squat', 'situp'];   // counted in workouts (plank is timed there by the hold timer)
 export const isCameraExercise = (id: string): id is ExId => (CAMERA_EXERCISES as string[]).includes(id);
 
 const VIS = 0.5;            // a landmark must be at least this visible to be used
@@ -18,12 +18,14 @@ const CFG = {
   pushup: { rest: 150, peak: 105, minCycleMs: 700, minGapMs: 500 },  // elbow angle (degrees)
   squat: { rest: 160, peak: 110, minCycleMs: 700, minGapMs: 500 },   // knee angle (degrees)
   situp: { rest: 30, peak: 60, minCycleMs: 800, minGapMs: 600 },     // torso angle above the floor (degrees)
+  plank: { rest: 0, peak: 0, minCycleMs: 0, minGapMs: 0 },           // not used: a plank is timed, see stepPlank
 } as const;
 const IDX = { lShoulder: 11, rShoulder: 12, lElbow: 13, rElbow: 14, lWrist: 15, rWrist: 16, lHip: 23, rHip: 24, lKnee: 25, rKnee: 26, lAnkle: 27, rAnkle: 28 };
 const NEED: Record<ExId, [keyof typeof IDX, keyof typeof IDX][]> = {
   pushup: [['lShoulder', 'rShoulder'], ['lElbow', 'rElbow'], ['lWrist', 'rWrist'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle']],
   squat: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lKnee', 'rKnee'], ['lAnkle', 'rAnkle']],
   situp: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lKnee', 'rKnee']],
+  plank: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle']],
 };
 type P = { x: number; y: number; v: number; ox: number; oy: number };
 const deg = (r: number) => (r * 180) / Math.PI;
@@ -73,6 +75,14 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
     }
     return { visible: true, value: avg((q) => angle(q[1], q[2], q[3])), restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
   }
+  if (ex === 'plank') {
+    // Plank: shoulders, hips and ankles in one line, with the body roughly level with the floor.
+    const [s, hp, an] = pts;
+    const slope = deg(Math.atan2(Math.abs(an.y - s.y), Math.abs(an.x - s.x)));
+    const line = avg((q) => angle(q[0], q[1], q[2]));
+    const ok = slope <= PLANK_MAX_SLOPE && line >= PLANK_MIN_LINE;
+    return { visible: true, value: line, restOk: ok, restProblem: slope > PLANK_MAX_SLOPE ? 'Get into plank position, side-on to the camera.' : 'Straighten your body: hips in line with shoulders and ankles.' };
+  }
   const [s, hp] = pts; // situp: how far the torso is raised above the floor line
   return { visible: true, value: deg(Math.atan2(hp.y - s.y, Math.abs(hp.x - s.x) || 1e-6)), restOk: true, restProblem: 'Lie on your back, side-on to the camera, knees bent.' };
 }
@@ -84,15 +94,43 @@ export type Counter = {
   top: number | null; armWindow: number[]; glitches: number;
   /** Front-facing squats: standing hip-to-ankle distance, the reference for depth. */
   depthRef: number | null;
+  /** Plank: time held in position, and when the body left it. */
+  holdMs?: number; outSince?: number | null;
 };
 export const createCounter = (ex: ExId, target: number, startReps = 0): Counter => ({
   ex, target, reps: startReps, armed: false, phase: 'rest', peakHit: false, peakFrames: 0, restFrames: 0, ema: null,
   leftRestAt: 0, lastCountAt: -1e9, lastValidAt: 0, status: startReps >= target ? 'reached' : 'reposition', message: 'Get into the starting position.',
   top: null, armWindow: [], glitches: 0, depthRef: null,
 });
-const HINT: Record<ExId, string> = { pushup: 'Lower your chest a little more.', squat: 'Go a little lower.', situp: 'Sit up a little higher.' };
+const HINT: Record<ExId, string> = { pushup: 'Lower your chest a little more.', squat: 'Go a little lower.', situp: 'Sit up a little higher.', plank: 'Keep your body straight.' };
+
+/* ---------------- Plank: a hold timer that only runs while the body is in a straight plank ---------------- */
+export const PLANK_MIN_LINE = 150;   // shoulder-hip-ankle angle: lower means hips sagging or piked
+export const PLANK_MAX_SLOPE = 40;   // body angle from the floor
+export const PLANK_BREAK_MS = 2000;  // out of position (or out of view) this long ends the hold
+const PLANK_MAX_DT = 500;            // never add more than this per frame, so a stalled camera cannot add time
+function stepPlank(c: Counter, f: { t: number; lm: Landmark[] | null; w: number; h: number }): { counter: Counter; counted: boolean } {
+  if (c.status === 'reached') return { counter: c, counted: false };   // the hold is over
+  const m = measure('plank', f.lm, f.w, f.h);
+  const ok = m.visible && !m.problem && m.restOk === true;
+  if (!c.armed) {
+    if (!ok) return { counter: { ...c, restFrames: 0, status: !m.visible ? (m.none ? 'no_body' : 'low_confidence') : 'reposition', message: !m.visible ? 'I cannot see you. Get side-on to the camera with your whole body in view.' : m.problem ?? m.restProblem ?? 'Get into plank position.' }, counted: false };
+    const frames = c.restFrames + 1;
+    if (frames < ARM_FRAMES) return { counter: { ...c, restFrames: frames, status: 'reposition', message: 'Hold still for a moment…' }, counted: false };
+    return { counter: { ...c, armed: true, restFrames: frames, lastValidAt: f.t, leftRestAt: f.t, holdMs: c.holdMs ?? 0, outSince: null, status: 'tracking', message: 'Holding. Keep your body straight.' }, counted: false };
+  }
+  if (ok) {
+    const dt = Math.max(0, Math.min(PLANK_MAX_DT, f.t - c.lastValidAt));
+    const holdMs = (c.holdMs ?? 0) + dt; const reps = Math.floor(holdMs / 1000);
+    return { counter: { ...c, holdMs, reps, lastValidAt: f.t, outSince: null, status: 'tracking', message: 'Holding. Keep your body straight.' }, counted: reps > c.reps };
+  }
+  const outSince = c.outSince ?? f.t;
+  if (f.t - outSince >= PLANK_BREAK_MS) return { counter: { ...c, outSince, status: 'reached', message: `Hold over. You held ${c.reps} seconds.` }, counted: false };
+  return { counter: { ...c, outSince, lastValidAt: f.t, status: 'reposition', message: m.visible ? 'Straighten up to keep the clock running.' : 'Stay in view to keep the clock running.' }, counted: false };
+}
 
 export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: number; h: number }): { counter: Counter; counted: boolean } {
+  if (c.ex === 'plank') return stepPlank(c, f);
   if (c.reps >= c.target) return { counter: { ...c, status: 'reached', message: 'Target reached. You can finish the set.' }, counted: false }; // never counts past the target
   const cfg = CFG[c.ex];
   const m = measure(c.ex, f.lm, f.w, f.h);

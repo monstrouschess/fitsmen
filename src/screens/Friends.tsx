@@ -106,7 +106,7 @@ export default function FriendsScreen() {
         {note ? <View style={{ marginBottom: space.md }}><Notice text={note} tone="accent" /></View> : null}
 
         {tab === 'records' && <RecordsBoard state={state} data={data} busy={busy} onAdd={() => setView({ v: 'add' })}
-          onSave={async (exercise, value, source) => {
+          onSave={async (exercise, value, source: 'camera') => {
             if (busy) return null; setBusy(true); setNote('');
             try { const r = await call<{ improved: boolean; best: number; previous?: number | null }>('setRecord', { exercise, value, source }); await refresh(); return r; }
             catch (e) { setNote(errorText(e instanceof FriendsError ? e.kind : 'server')); return null; }
