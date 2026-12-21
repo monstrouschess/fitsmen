@@ -4,7 +4,7 @@
     "slug": "fitsmen",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "backgroundColor": "#F4F4F6",
     "scheme": "fitsmen",
     "platforms": [

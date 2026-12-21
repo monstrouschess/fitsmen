@@ -11,7 +11,7 @@ import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { supabase } from '../lib/supabase';
 import { call, loadState, syncMine, readCache, writeCache, FriendsError, type FriendsState, type Friend, type Challenge } from '../lib/friendsApi';
-import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, type ChallengeKind, type Privacy } from '../lib/friendsLogic';
+import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, duelBonuses, type ChallengeKind, type Privacy } from '../lib/friendsLogic';
 import { placeBoard, boardLine, tierFor, type Board, type Placed } from '../lib/ranks';
 import { useInvite } from '../lib/inviteLink';
 import { levelInfo, rankNumber, xpTotal } from '../lib/progress';
@@ -24,7 +24,7 @@ const BLOCKED_NAMES = 'fitsmen:friends:blocked-names';
 
 /** The Friends tab: leaderboard, friends, requests and challenges. */
 export default function FriendsScreen() {
-  const { data, session } = useStore();
+  const { data, session, set } = useStore();
   const [invite, clearInvite] = useInvite();
   const uid = session?.user.id ?? null;
   const [state, setState] = useState<FriendsState | null>(null);
@@ -46,6 +46,9 @@ export default function FriendsScreen() {
       if (publish && s.me) { await syncMine(data, s).catch(() => undefined); s = await loadState(uid); }
       if (!alive.current) return;
       setState(s); writeCache(uid, s);
+      // Duel wins pay bonus XP once.
+      const due = duelBonuses(s.duels ?? [], uid, Date.now(), data.bonusXp);
+      if (Object.keys(due).length) set({ bonusXp: { ...(data.bonusXp ?? {}), ...due } });
     } catch (e) {
       if (alive.current) setErr(e instanceof FriendsError ? e.kind : 'server');
     } finally { if (alive.current) setLoading(false); }
@@ -106,9 +109,10 @@ export default function FriendsScreen() {
         {note ? <View style={{ marginBottom: space.md }}><Notice text={note} tone="accent" /></View> : null}
 
         {tab === 'records' && <RecordsBoard state={state} data={data} busy={busy} onAdd={() => setView({ v: 'add' })}
+          onDuel={async (opponentId, exercise) => { if (busy) return false; setBusy(true); setNote(''); try { await call('createDuel', { opponentId, exercise }); await refresh(); return true; } catch (e) { setNote(errorText(e instanceof FriendsError ? e.kind : 'server')); return false; } finally { if (alive.current) setBusy(false); } }}
           onSave={async (exercise, value, source: 'camera') => {
             if (busy) return null; setBusy(true); setNote('');
-            try { const r = await call<{ improved: boolean; best: number; previous?: number | null }>('setRecord', { exercise, value, source }); await refresh(); return r; }
+            try { const r = await call<{ improved: boolean; best: number; previous?: number | null; duelsWon?: number }>('setRecord', { exercise, value, source }); await refresh(); return r; }
             catch (e) { setNote(errorText(e instanceof FriendsError ? e.kind : 'server')); return null; }
             finally { if (alive.current) setBusy(false); }
           }} />}
@@ -489,7 +493,7 @@ const s = StyleSheet.create({
   modeOn: { backgroundColor: '#FFFFFF' },
   podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 18 },
   step: { width: '100%', marginTop: 8, borderTopLeftRadius: 10, borderTopRightRadius: 10, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 6 },
-  boardRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 12 },
-  boardYou: { backgroundColor: 'rgba(255,255,255,0.07)' },
+  boardRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', backgroundColor: 'rgba(255,255,255,0.03)', marginBottom: 8 },
+  boardYou: { backgroundColor: 'rgba(139,108,255,0.14)', borderColor: '#8B6CFF' },
   chTotal: { fontFamily: font.display, fontSize: 40, lineHeight: 44, letterSpacing: -1.5, color: game.text, fontVariant: ['tabular-nums'] },
 });

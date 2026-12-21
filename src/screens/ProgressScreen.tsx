@@ -180,7 +180,7 @@ const s = StyleSheet.create({
   icon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.purpleSoft, alignItems: 'center', justifyContent: 'center' },
   stats: { flexDirection: 'row', marginTop: space.lg, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
   bars: { flexDirection: 'row', height: 140, marginBottom: 12, gap: 6 },
-  track: { width: '70%', maxWidth: 26, flex: 1, borderRadius: 6, backgroundColor: 'rgba(12,12,20,0.05)', justifyContent: 'flex-end', overflow: 'hidden', marginTop: 4 },
+  track: { width: '70%', maxWidth: 26, flex: 1, borderRadius: 6, backgroundColor: colors.tint, justifyContent: 'flex-end', overflow: 'hidden', marginTop: 4 },
   fill: { borderRadius: 6 },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   monthBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceHigh },

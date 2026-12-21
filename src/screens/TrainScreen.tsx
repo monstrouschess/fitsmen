@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ShareCard } from '../components/ShareCard';
 import { ScrollView, View, Text, StyleSheet, Pressable, Modal, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +8,7 @@ import { tierFor } from '../lib/ranks';
 import { colors, font, game, radius, space, type } from '../theme';
 import { exercises as defaultList } from '../data/exercises';
 import { useStore, SaveResult, SetLog } from '../store';
-import { ACHIEVEMENTS, rankFor, rankNumber } from '../lib/progress';
+import { ACHIEVEMENTS, rankFor, rankNumber, levelInfo, xpTotal } from '../lib/progress';
 import { speak, stopSpeaking } from '../lib/speak';
 import { clean, lineFor } from '../lib/voice';
 import { fmtValue, recordsIn } from '../lib/records';
@@ -194,6 +195,7 @@ export default function TrainScreen() {
             {rec ? recordsIn(rec, data.workouts).map((p) => <Row key={p.id} icon="trophy" title="New personal record" subtitle={`${p.name}: ${fmtValue(p.value, p.unit)}. Up from ${fmtValue(p.previous, p.unit)}, ${p.source === 'camera' ? 'camera-counted' : 'counted by hand'}`} />) : null}
           </Group>
         ) : null}
+        {rec && rec.setsCompleted > 0 ? <ShareCard name={rec.name} date={rec.date} sets={rec.setsCompleted} minutes={Math.max(1, Math.round(rec.durationSec / 60))} xp={rec.xp} level={result?.levelAfter ?? levelInfo(xpTotal(data)).level} username={data.username} /> : null}
         <View style={{ marginTop: space.xl }}><PrimaryButton label="Back to Train" onPress={leave} /></View>
       </ScrollView></SafeAreaView></Screen>
     );

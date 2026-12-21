@@ -25,10 +25,16 @@ let state: FriendsState = {
     { userId: 'f4', exercise: 'pushup', value: 42, source: 'camera', setAt: '2026-12-20' }, { userId: ME, exercise: 'pushup', value: 30, source: 'camera', setAt: '2026-12-21' },
     { userId: 'f1', exercise: 'pushup', value: 18, source: 'camera', setAt: '2026-12-19' }, { userId: 'f1', exercise: 'plank', value: 95, source: 'camera', setAt: '2026-12-19' }, { userId: ME, exercise: 'plank', value: 70, source: 'camera', setAt: '2026-12-21' }, { userId: 'f4', exercise: 'squat', value: 55, source: 'camera', setAt: '2026-12-20' },
   ],
+  weekly: [{ userId: 'f1', exercise: 'pushup', value: 18, source: 'camera', setAt: '2026-12-21' }, { userId: ME, exercise: 'pushup', value: 30, source: 'camera', setAt: '2026-12-21' }],
+  duels: [
+    { id: 'du1', challenger: 'f4', opponent: ME, exercise: 'pushup', target: 42, createdAt: new Date(now - 4 * 3600e3).toISOString(), expiresAt: new Date(now + 20 * 3600e3).toISOString(), status: 'open', beatValue: null },
+    { id: 'du2', challenger: ME, opponent: 'f1', exercise: 'plank', target: 70, createdAt: new Date(now - 30 * 3600e3).toISOString(), expiresAt: new Date(now - 6 * 3600e3).toISOString(), status: 'open', beatValue: null },
+  ],
   loadedAt: now,
 };
 export async function call(action?: string, body: any = {}): Promise<any> {
   await new Promise((r) => setTimeout(r, 300));
+  if (action === 'createDuel') return { ok: true, id: 'du3', target: 30 };
   if (action === 'setRecord') {
     const old = state.records?.find((r) => r.userId === ME && r.exercise === body.exercise);
     if (old && old.value >= body.value) return { ok: true, improved: false, best: old.value };

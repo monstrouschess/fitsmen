@@ -48,6 +48,11 @@ export const ACTIONS: Record<string, Action> = {
     if (!['pushup', 'squat', 'situp', 'plank'].includes(b.exercise) || b.source !== 'camera') throw BAD;
     return { p_exercise: b.exercise, p_value: need(int(b.value, 1, b.exercise === 'plank' ? 3600 : 500)), p_source: 'camera' };
   } },
+  // 1v1 duel: the opponent has 24 hours to beat the caller's own best on one exercise.
+  createDuel: { fn: 'fs_duel_create', args: (b) => {
+    if (!['pushup', 'squat', 'situp', 'plank'].includes(b.exercise)) throw BAD;
+    return { p_opponent: need(id(b.opponentId)), p_exercise: b.exercise };
+  } },
   standings: { fn: 'fs_challenge_standings', args: (b) => ({ p_challenge: need(id(b.challengeId)) }) },
 };
 

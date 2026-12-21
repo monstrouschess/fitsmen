@@ -1,5 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Text, View } from 'react-native';
+import { checkBeaten } from './src/lib/beatenWatch';
+import { scheduleWindDown } from './src/lib/notify';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,7 +12,7 @@ import Onboarding from './src/screens/Onboarding';
 import { setBedtime } from './src/lib/focusLock';
 import { lockList, validBedtime } from './src/lib/lockLogic';
 import { StoreProvider, useStore } from './src/store';
-import { colors } from './src/theme';
+import { colors, scheme } from './src/theme';
 import { ReminderProvider } from './src/store/reminders';
 import ReminderOverlay from './src/screens/ReminderOverlay';
 import { navRef } from './src/navigation/ref';
@@ -24,7 +26,25 @@ const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c
 function BedtimeSync() {
   const { data } = useStore();
   const b = data.bedtime; const pkgs = lockList(data.focus.apps).join(',');
-  React.useEffect(() => { if (b && validBedtime(b)) setBedtime(b.bed, b.wake, pkgs ? pkgs.split(',') : []); }, [b?.bed, b?.wake, pkgs]);
+  React.useEffect(() => {
+    if (!b || !validBedtime(b)) return;
+    setBedtime(b.bed, b.wake, pkgs ? pkgs.split(',') : [], b.weekendBed ?? b.bed, b.weekendWake ?? b.wake);
+    scheduleWindDown(b);
+  }, [b?.bed, b?.wake, b?.weekendBed, b?.weekendWake, pkgs]);
+  return null;
+}
+/** Checks for beaten records and finished duels when the app opens or comes back, and pays duel XP once. */
+function BeatenWatch() {
+  const { session, data, set } = useStore();
+  const uid = session?.user.id;
+  const awarded = React.useRef(data.bonusXp); awarded.current = data.bonusXp;
+  React.useEffect(() => {
+    if (!uid) return;
+    const run = () => checkBeaten(uid, awarded.current).then((due) => { if (Object.keys(due).length) set({ bonusXp: { ...(awarded.current ?? {}), ...due } }); });
+    run();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
+    return () => sub.remove();
+  }, [uid]);
   return null;
 }
 function InviteLinks() { React.useEffect(() => startInviteLinks(), []); return null; }
@@ -39,8 +59,8 @@ function Gate() {
   if (session && !data.onboarded && !firstSyncDone) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator color={colors.purple} /><Text style={{ marginTop: 12, color: colors.textDim }}>Loading your account…</Text></View>;
   if (!data.onboarded) return <Onboarding />;
   if (!data.bedtime) return <Onboarding only={['bedtime', 'wake', 'apps']} />;   // required for everyone, including people who finished setup earlier
-  return <ReminderProvider><InviteLinks /><BedtimeSync /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /></ReminderProvider>;
+  return <ReminderProvider><InviteLinks /><BedtimeSync /><BeatenWatch /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /></ReminderProvider>;
 }
 export default function App() {
-  return <SafeAreaProvider><StatusBar style="dark" /><StoreProvider><Gate /></StoreProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /><StoreProvider><Gate /></StoreProvider></SafeAreaProvider>;
 }

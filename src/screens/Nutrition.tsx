@@ -195,7 +195,7 @@ function PlateCard({ onPlate }: { onPlate: (s: 'camera' | 'library') => void }) 
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
-        <Pressable onPress={() => onPlate('camera')} style={[s.plateBtn, { backgroundColor: '#FFFFFF' }]} accessibilityRole="button"><Ionicons name="camera-outline" size={16} color={colors.ink} /><Text style={{ fontFamily: font.semibold, color: colors.ink }}>Take photo</Text></Pressable>
+        <Pressable onPress={() => onPlate('camera')} style={[s.plateBtn, { backgroundColor: '#FFFFFF' }]} accessibilityRole="button"><Ionicons name="camera-outline" size={16} color={'#0B0B0F'} /><Text style={{ fontFamily: font.semibold, color: '#0B0B0F' }}>Take photo</Text></Pressable>
         <Pressable onPress={() => onPlate('library')} style={[s.plateBtn, { backgroundColor: 'rgba(255,255,255,0.1)' }]} accessibilityRole="button"><Ionicons name="images-outline" size={16} color="#FFFFFF" /><Text style={{ fontFamily: font.semibold, color: '#FFFFFF' }}>Choose photo</Text></Pressable>
       </View>
     </View>
@@ -206,7 +206,7 @@ function VerdictBanner({ verdict, why }: { verdict: 'healthy' | 'less_healthy'; 
   const good = verdict === 'healthy';
   const c = good ? colors.success : colors.danger;
   return (
-    <View style={[s.verdict, { backgroundColor: good ? '#E8F5EE' : '#FDECEA', borderColor: c }]} accessibilityRole="summary" accessibilityLabel={(good ? 'Healthy. ' : 'Less healthy. ') + (why ?? '')}>
+    <View style={[s.verdict, { backgroundColor: good ? colors.successSoft : colors.dangerSoft, borderColor: c }]} accessibilityRole="summary" accessibilityLabel={(good ? 'Healthy. ' : 'Less healthy. ') + (why ?? '')}>
       <View style={[s.verdictDot, { backgroundColor: c }]}><Ionicons name={good ? 'checkmark' : 'alert'} size={20} color="#FFFFFF" /></View>
       <View style={{ flex: 1 }}>
         <Text style={{ fontFamily: font.display, fontSize: 20, color: c, letterSpacing: -0.3 }}>{good ? 'Healthy' : 'Less healthy'}</Text>

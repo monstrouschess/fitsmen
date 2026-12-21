@@ -5,7 +5,7 @@
  * destructive). One typeface, Geist, in four weights; numbers use tabular figures.
  * Every text colour reaches WCAG AA (4.5:1) on every surface; scripts/test-design.ts checks it.
  */
-export const colors = {
+const light = {
   bg: '#F4F4F6',             // canvas
   surface: '#FFFFFF',        // cards, grouped lists
   surfaceHigh: '#EEEEF1',    // secondary buttons, inputs, avatar wells
@@ -26,7 +26,26 @@ export const colors = {
   success: '#0A7340',
   warning: '#8F5208',
   danger: '#B42318',
+  tint: 'rgba(12,12,20,0.06)',       // neutral pills, empty bar tracks
+  successSoft: '#E8F5EE', dangerSoft: '#FDECEA',
 };
+
+/** Dark: the same roles on a near-black canvas. Text reaches WCAG AA on every surface (checked in scripts/test-design.ts). */
+export const dark: typeof light = {
+  bg: '#0B0B10', surface: '#16161D', surfaceHigh: '#20202A', surfaceHigher: '#2A2A35',
+  border: 'rgba(255,255,255,0.08)', borderStrong: 'rgba(255,255,255,0.15)',
+  ink: '#F4F4F6', onInk: '#0B0B0F',
+  purple: '#8B6CFF', purpleFill: '#6C4DF7', purpleBright: '#A893FF', purpleDeep: '#F4F4F6',
+  purpleSoft: 'rgba(139,108,255,0.16)', purpleGlow: 'transparent',
+  text: '#F4F4F6', textDim: '#A6A7B1', textFaint: '#9496A0',
+  success: '#3DD68C', warning: '#F5B85A', danger: '#FF7A6B',
+  tint: 'rgba(255,255,255,0.08)', successSoft: 'rgba(61,214,140,0.14)', dangerSoft: 'rgba(255,122,107,0.14)',
+};
+
+/** Follows the phone's light or dark setting when the app starts. Outside React Native (tests) it is light. */
+export const scheme: 'light' | 'dark' = (() => { try { return require('react-native').Appearance?.getColorScheme?.() === 'dark' ? 'dark' : 'light'; } catch { return 'light'; } })();
+export const colors = scheme === 'dark' ? dark : light;
+export const lightColors = light;
 
 /** Dark "game" cards (rank, leaderboard, challenges) that sit on the light canvas. Text shades reach 7:1 on gameBg. */
 export const game = {

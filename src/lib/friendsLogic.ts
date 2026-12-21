@@ -55,6 +55,8 @@ export const ERROR_TEXT: Record<string, string> = {
   too_many: 'You have started enough challenges this week.',
   challenge_ended: 'This challenge has finished.',
   rate_limit: 'Too many reports today. Try again tomorrow.',
+  no_record: 'Set your own record on this first, then challenge a friend to beat it.',
+  duel_open: 'You already have a duel with them on this. Wait for it to finish.',
   unknown_action: 'This version of the app does not match the server. Update the app.',
   try_again: 'Please try again.',
 };
@@ -157,4 +159,46 @@ export function recordMessage(r: { improved: boolean; best: number; previous?: n
   if (!r.improved) return `Good effort. Your record is still ${fmtRecord(r.best, ex)}.`;
   if (beatBefore !== null && r.best > beatBefore) return `New record: ${fmtRecord(r.best, ex)}. You are top of your friends now.`;
   return `New record: ${fmtRecord(r.best, ex)}.${r.previous ? ` Up from ${r.previous}.` : ''}`;
+}
+
+/* ---------------- 1v1 duels ---------------- */
+export type Duel = { id: string; challenger: string; opponent: string; exercise: RecordExercise; target: number; createdAt: string; expiresAt: string; status: 'open' | 'beaten'; beatValue: number | null };
+export const DUEL_XP = 30;
+/** open while the opponent still has time; otherwise who won. Beating the target wins for the opponent; time running out wins for the challenger. */
+export function duelResult(d: Duel, me: string, now: number): 'open' | 'won' | 'lost' {
+  const winner = d.status === 'beaten' ? d.opponent : now >= Date.parse(d.expiresAt) ? d.challenger : null;
+  return winner === null ? 'open' : winner === me ? 'won' : 'lost';
+}
+/** Bonus XP for duels this person won that are not awarded yet (keyed so each duel pays once). */
+export function duelBonuses(duels: Duel[], me: string, now: number, awarded: Record<string, number> = {}): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const d of duels) if (duelResult(d, me, now) === 'won' && !awarded[`duel:${d.id}`]) out[`duel:${d.id}`] = DUEL_XP;
+  return out;
+}
+export function hoursLeft(d: Duel, now: number): number { return Math.max(0, Math.ceil((Date.parse(d.expiresAt) - now) / 3_600_000)); }
+/** One line for a duel card, from this person's side. */
+export function duelLine(d: Duel, me: string, otherName: string, now: number): string {
+  const what = fmtRecord(d.target, d.exercise);
+  const r = duelResult(d, me, now), mine = d.challenger === me, h = hoursLeft(d, now);
+  if (r === 'open') return mine ? `${otherName} has ${h} h to beat your ${what}.` : `Beat ${otherName}'s ${what} in the next ${h} h.`;
+  if (r === 'won') return mine ? `${otherName} didn't beat your ${what}. You win +${DUEL_XP} XP.` : `You beat ${otherName}'s ${what} with ${d.beatValue}. +${DUEL_XP} XP.`;
+  return mine ? `${otherName} beat your ${what} with ${d.beatValue}.` : `Time ran out on ${otherName}'s ${what}.`;
+}
+
+/* ---------------- "You got beaten" alerts ---------------- */
+/** New since lastSeen: friends who passed your record, and duels (not alerted before) where someone beat your score.
+ *  Nothing on the first run (lastSeen null), so installing never floods you with old news. */
+export function beatenAlerts(rows: RecordRow[], duels: Duel[], me: string, names: Record<string, string>, lastSeen: string | null, seenDuels: string[] = []): { title: string; body: string; duelId?: string }[] {
+  if (!lastSeen) return [];
+  const mine = new Map(rows.filter((r) => r.userId === me).map((r) => [r.exercise, r.value]));
+  const out: { title: string; body: string; duelId?: string }[] = [];
+  for (const r of rows) {
+    const my = mine.get(r.exercise);
+    if (r.userId === me || my === undefined || r.value <= my || !(r.setAt > lastSeen) || !names[r.userId]) continue;
+    out.push({ title: 'Your record got beaten', body: `${names[r.userId]} just did ${fmtRecord(r.value, r.exercise)}. Your move.` });
+  }
+  for (const d of duels) if (d.challenger === me && d.status === 'beaten' && names[d.opponent] && !seenDuels.includes(d.id)) {
+    out.push({ title: 'Duel lost', body: `${names[d.opponent]} beat your ${fmtRecord(d.target, d.exercise)} with ${d.beatValue}.`, duelId: d.id });
+  }
+  return out.slice(0, 5);
 }

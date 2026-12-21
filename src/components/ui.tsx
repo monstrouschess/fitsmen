@@ -71,7 +71,7 @@ export function Notice({ text, tone = 'warning', icon, children }: { text: strin
 export function Pill({ label, tone = 'purple' }: { label: string; tone?: 'purple' | 'success' | 'warning' | 'neutral' }) {
   const c = tone === 'success' ? colors.success : tone === 'warning' ? colors.warning : tone === 'neutral' ? colors.textDim : colors.purpleBright;
   return (
-    <View style={[s.pill, { backgroundColor: tone === 'neutral' ? 'rgba(12,12,20,0.06)' : c + '14' }]}>
+    <View style={[s.pill, { backgroundColor: tone === 'neutral' ? colors.tint : c + '14' }]}>
       <Text style={{ color: c, fontSize: 12, fontFamily: font.semibold, lineHeight: 16 }}>{label}</Text>
     </View>
   );
@@ -181,7 +181,7 @@ export function Row({ icon, title, subtitle, value, onPress, chevron, danger, ri
 export function Meter({ value, tone = 'accent', height = 6, style }: { value: number; tone?: 'accent' | 'success'; height?: number; style?: StyleProp<ViewStyle> }) {
   const pct = Math.max(0, Math.min(1, value || 0));
   return (
-    <View style={[{ height, borderRadius: height / 2, backgroundColor: 'rgba(12,12,20,0.08)', overflow: 'hidden' }, style]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}>
+    <View style={[{ height, borderRadius: height / 2, backgroundColor: colors.tint, overflow: 'hidden' }, style]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}>
       <View style={{ width: `${pct * 100}%`, height, borderRadius: height / 2, backgroundColor: tone === 'success' ? colors.success : colors.purple }} />
     </View>
   );

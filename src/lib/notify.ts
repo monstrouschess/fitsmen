@@ -3,6 +3,7 @@ import * as N from 'expo-notifications';
 import { DAYS } from './plan';
 import { DayInfo, NotifyApi, signature, syncWorkoutReminders } from './reminderFlow';
 import type { Data } from '../store';
+import { windDownTimes, clock } from './lockLogic';
 
 const channelId = 'reminders';
 const ensureChannel = async () => { if (Platform.OS === 'android') await N.setNotificationChannelAsync(channelId, { name: 'Workout reminders', importance: N.AndroidImportance.HIGH }); };
@@ -26,6 +27,17 @@ export const dayInfos = (d: Data): DayInfo[] => DAYS.map((_, i) => {
   return { dayIndex: i, time: d.programme && !plan ? null : d.reminders[i], title: plan?.title ?? 'Your workout' };
 });
 export const currentSignature = (d: Data) => signature(dayInfos(d), Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+/** "Lock in 30 min": one weekly notification per night, 30 minutes before the bedtime lock. Never asks for permission. */
+export async function scheduleWindDown(b: { bed: number; weekendBed?: number }): Promise<void> {
+  try {
+    if (!(await N.getPermissionsAsync()).granted) return;
+    if (Platform.OS === 'android') await N.setNotificationChannelAsync('bedtime', { name: 'Bedtime', importance: N.AndroidImportance.DEFAULT });
+    for (let w = 1; w <= 7; w++) await N.cancelScheduledNotificationAsync(`winddown-${w}`).catch(() => undefined);
+    for (const t of windDownTimes(b)) await N.scheduleNotificationAsync({ identifier: `winddown-${t.weekday}`, content: { title: 'Lock in 30 minutes', body: `Your apps lock at ${clock(t.bed)}. Wrap it up and get some sleep.`, data: { type: 'winddown' } },
+      trigger: { type: N.SchedulableTriggerInputTypes.WEEKLY, weekday: t.weekday, hour: t.hour, minute: t.minute, channelId: 'bedtime' } as any });
+  } catch { /* notifications unavailable: no warning, the lock still works */ }
+}
 
 /** Reschedules all workout reminders from saved data. ask=true may show the system permission prompt. */
 export async function scheduleFromData(d: Data, ask: boolean): Promise<string> {

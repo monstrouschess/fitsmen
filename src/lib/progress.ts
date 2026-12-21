@@ -15,7 +15,9 @@ export const rankNumber = (level: number) => Math.max(0, Math.min(MAX_RANK, Math
 export const rankFor = (level: number) => LADDER[rankNumber(level)];
 export const totalXp = (w: WorkoutRecord[]) => w.reduce((a, r) => a + r.xp, 0); // workout XP only
 /** All XP: workouts plus habits and routines. Kept as separate sources so history can tell them apart. */
-export const xpTotal = (d: { workouts: WorkoutRecord[]; daily?: Data['daily'] }) => totalXp(d.workouts) + habitXp(d.daily);
+/** Bonus XP (for example duel wins), keyed so each one is paid once. */
+export const bonusTotal = (b?: Record<string, number>) => Object.values(b ?? {}).reduce((a, v) => a + (Number.isFinite(v) && v > 0 ? Math.min(v, 100) : 0), 0);
+export const xpTotal = (d: { workouts: WorkoutRecord[]; daily?: Data['daily']; bonusXp?: Record<string, number> }) => totalXp(d.workouts) + habitXp(d.daily) + bonusTotal(d.bonusXp);
 export const xpBreakdown = (d: { workouts: WorkoutRecord[]; daily?: Data['daily'] }) => ({ workouts: totalXp(d.workouts), habits: xpByKind(d.daily).habit, routines: xpByKind(d.daily).routine });
 
 const pad = (n: number) => String(n).padStart(2, '0');

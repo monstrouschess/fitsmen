@@ -18,6 +18,9 @@ import NutritionHub from './Nutrition';
 import { readCache, type Challenge } from '../lib/friendsApi';
 import { useInvite } from '../lib/inviteLink';
 import { BedtimeCard } from '../components/BedtimeCard';
+import { LevelUpCard } from './LevelUpCard';
+import { Mobility, MOBILITY_MINUTES } from '../components/Mobility';
+import { RankUp } from '../components/RankUp';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const short = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -43,6 +46,7 @@ export default function HomeScreen() {
   const uid = session?.user.id;
   // Active challenge from the last Friends load (cached on the phone), so Home never waits on the network.
   useFocusEffect(useCallback(() => { if (!uid) { setChallenge(null); return; } readCache(uid).then((c) => setChallenge(c?.challenges.find((x) => x.active) ?? null)); }, [uid]));
+  const [mobility, setMobility] = useState(false);
   const day = useToday(); const [tool, setTool] = useState<Tool | null>(null); const [hub, setHub] = useState<HubTab | null>(null); const [note, setNote] = useState('');
   const daily = data.daily ?? emptyDaily; const dp = dayProgress(daily, day, new Date().getHours());
   const anyHabits = daily.habits.some((h) => !h.deletedAt) || daily.routines.some((r) => !r.deletedAt);
@@ -76,19 +80,27 @@ export default function HomeScreen() {
             </Pressable>
           </View>
 
-          <View style={{ marginTop: space.lg }}><RankCard xp={xpTotal(data)} onPress={() => nav.navigate('Progress')} /></View>
-          <View style={{ marginTop: space.md }}><BedtimeCard /></View>
-
           {/* Today: the one thing this screen is about */}
           <View style={s.today}>
             <View style={s.todayHead}>
               <Text style={[type.label, { color: colors.textDim }]}>{DAYS[todayIdx]}</Text>
               {doneToday ? <Pill label="Done today" tone="success" /> : restDay ? <Pill label="Rest day" tone="neutral" /> : null}
             </View>
+            <View style={s.weekStrip} accessibilityLabel={`This week: ${weekCount} workout${weekCount === 1 ? '' : 's'} done`}>
+              {week.map((w, i) => { const rest = data.programme ? !data.programme.days[i] : false; const did = w.workouts > 0; const isToday = i === todayIdx;
+                return (
+                  <View key={w.day} style={{ alignItems: 'center', gap: 4 }}>
+                    <View style={[s.wdot, did && { backgroundColor: colors.purple, borderColor: colors.purple }, !did && rest && { borderStyle: 'dashed' }, isToday && !did && { borderColor: colors.ink, borderWidth: 2 }]}>
+                      {did ? <Ionicons name="checkmark" size={14} color="#FFFFFF" /> : rest ? <Ionicons name="moon-outline" size={12} color={colors.textFaint} /> : null}
+                    </View>
+                    <Text style={[type.small, isToday && { color: colors.text }]}>{DAYS[i].slice(0, 1)}</Text>
+                  </View>);
+              })}
+            </View>
             {restDay ? (<>
               <Text style={[type.hero, { marginTop: 6 }]}>Rest and recover</Text>
               <Text style={[type.caption, { marginTop: 6 }]}>No workout today. Recovery is part of the plan.</Text>
-              <View style={{ marginTop: space.md }}><Button label="Try a breathing session" icon="leaf-outline" onPress={() => setTool('breathing')} /></View>
+              <View style={{ marginTop: space.md, gap: 8 }}><PrimaryButton label={`${MOBILITY_MINUTES}-minute mobility (optional)`} icon="body-outline" onPress={() => setMobility(true)} /><Button label="Try a breathing session" icon="leaf-outline" onPress={() => setTool('breathing')} /></View>
             </>) : (<>
               <Text style={[type.hero, { marginTop: 6 }]} numberOfLines={2}>{plan?.title ?? 'Starter session'}</Text>
               <View style={s.meta}>
@@ -102,6 +114,10 @@ export default function HomeScreen() {
               {doneToday ? <Button label="Train again" icon="refresh" onPress={() => nav.navigate('Train')} /> : <PrimaryButton label="Start workout" icon="play" onPress={() => nav.navigate('Train')} />}
             </>)}
           </View>
+
+          <View style={{ marginTop: space.md }}><LevelUpCard /></View>
+          <View style={{ marginTop: space.md }}><RankCard xp={xpTotal(data)} onPress={() => nav.navigate('Progress')} /></View>
+          <View style={{ marginTop: space.md }}><BedtimeCard /></View>
 
           <View style={s.tools}>
             {([['trophy-outline', 'Record', () => nav.navigate('Friends')], ['book-outline', 'Journal', () => setTool('journal')], ['nutrition-outline', 'Food', () => setFoodOpen(true)], ['leaf-outline', 'Breathe', () => setTool('breathing')]] as const).map(([icon, label, go]) => (
@@ -180,6 +196,8 @@ export default function HomeScreen() {
       <ToolsHost tool={tool} onClose={() => setTool(null)} />
       <HabitsHub visible={hub !== null} initialTab={hub ?? 'today'} onClose={() => setHub(null)} />
       <NutritionHub visible={foodOpen} onClose={() => setFoodOpen(false)} />
+      <Mobility visible={mobility} onClose={() => setMobility(false)} />
+      <RankUp />
     </Screen>
   );
 }
@@ -189,7 +207,9 @@ const s = StyleSheet.create({
   level: { marginTop: space.lg },
   levelRow: { flexDirection: 'row', alignItems: 'baseline' },
   levelNum: { fontFamily: font.display, fontSize: 17, letterSpacing: -0.3, color: colors.text },
-  today: { marginTop: space.lg, borderRadius: radius.lg, padding: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  today: { marginTop: space.lg, borderRadius: 28, padding: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, minHeight: 300 },
+  weekStrip: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 },
+  wdot: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   todayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 24 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: space.md, marginBottom: space.md },
   metaDivider: { width: 1, height: 28, backgroundColor: colors.borderStrong },

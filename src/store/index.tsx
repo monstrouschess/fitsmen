@@ -26,7 +26,13 @@ export type Data = {
   daily: Daily; journal: Entry[]; meals: Meal[]; foodPrefs?: { halal?: boolean }; journalSync: boolean; cloudSync: boolean; voice: VoiceSettings;
   focus: { enabled: boolean; apps: LockApp[] };
   /** Nightly bedtime lock, minutes after midnight (bed 21:00-24:00, wake 06:00-09:00). Set in setup. */
-  bedtime?: { bed: number; wake: number };
+  bedtime?: { bed: number; wake: number; weekendBed?: number; weekendWake?: number };
+  /** Bonus XP, e.g. 'duel:<id>': 30. Each key is paid once. */
+  bonusXp?: Record<string, number>;
+  /** Highest rank already celebrated with the rank-up animation. */
+  seenRank?: number;
+  /** Week (Monday date) the level-up offer was last shown or turned down. */
+  levelUpWeek?: string;
   workouts: WorkoutRecord[]; achievements: Record<string, string>;
   onboarded: boolean; localOnly: boolean; username: string; avatar: string; border: number; coach: number;
   name: string; age: string; heightCm: string; weightKg: string; experience: 'beginner' | 'intermediate' | 'advanced'; limitations: string;

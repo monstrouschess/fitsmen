@@ -30,11 +30,12 @@ export function remaining(endsAt: number, now: number): string {
 /* ---------------- Bedtime lock ---------------- */
 // Every night the chosen apps are locked from bedtime until wake-up. Limits: bedtime 21:00 to 00:00, wake-up 06:00 to 09:00.
 export const BED_EARLIEST = 21 * 60, BED_LATEST = 24 * 60, WAKE_EARLIEST = 6 * 60, WAKE_LATEST = 9 * 60;
-export const DEFAULT_BEDTIME = { bed: 22 * 60 + 30, wake: 7 * 60 };
+export const DEFAULT_BEDTIME: { bed: number; wake: number; weekendBed?: number; weekendWake?: number } = { bed: 22 * 60 + 30, wake: 7 * 60 };
 const steps = (a: number, b: number) => Array.from({ length: (b - a) / 30 + 1 }, (_, i) => a + i * 30);
 export const BED_TIMES = steps(BED_EARLIEST, BED_LATEST);
 export const WAKE_TIMES = steps(WAKE_EARLIEST, WAKE_LATEST);
-export const validBedtime = (b: { bed: number; wake: number }) => Number.isInteger(b.bed) && Number.isInteger(b.wake) && b.bed >= BED_EARLIEST && b.bed <= BED_LATEST && b.wake >= WAKE_EARLIEST && b.wake <= WAKE_LATEST;
+const okPair = (bed: number, wake: number) => Number.isInteger(bed) && Number.isInteger(wake) && bed >= BED_EARLIEST && bed <= BED_LATEST && wake >= WAKE_EARLIEST && wake <= WAKE_LATEST;
+export const validBedtime = (b: { bed: number; wake: number; weekendBed?: number; weekendWake?: number }) => okPair(b.bed, b.wake) && (b.weekendBed === undefined || b.weekendWake === undefined || okPair(b.weekendBed, b.weekendWake));
 /** 22:30 -> "10:30 pm", 24:00 -> "12:00 am". */
 export function clock(min: number): string {
   const m = ((min % 1440) + 1440) % 1440, h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
@@ -79,4 +80,22 @@ export function parseClock(text: string, min: number, max: number): number | nul
   // 12:00 am is midnight: count it as the end of the evening (1440), not the start of the day.
   const fit = candidates.map((c) => (c === 0 || c === 24 * 60 ? 1440 : c)).find((c) => c >= min && c <= max);
   return fit ?? null;
+}
+
+/* ---------------- Wind-down warning ---------------- */
+/** One weekly notification per night, 30 minutes before the lock. Expo weekdays: 1 = Sunday … 7 = Saturday.
+ *  Friday and Saturday nights use the weekend bedtime when one is set. */
+export function windDownTimes(b: { bed: number; weekendBed?: number }): { weekday: number; hour: number; minute: number; bed: number }[] {
+  return [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
+    const weekend = weekday === 6 || weekday === 7;   // Friday, Saturday
+    const bed = weekend && b.weekendBed !== undefined ? b.weekendBed : b.bed;
+    const t = bed - 30;
+    return { weekday, hour: Math.floor(t / 60), minute: t % 60, bed };
+  });
+}
+/** "Last night you tried 3 times" when the latest bedtime lock ended within the last 18 hours. */
+export function triesLine(t: { endedAt: number; count: number } | null, now: number): string | null {
+  if (!t || !t.endedAt || now - t.endedAt > 18 * 3_600_000 || now < t.endedAt - 14 * 3_600_000) return null;
+  if (t.count === 0) return 'Last night: you didn\'t try to open a locked app. Nice.';
+  return `Last night you tried to open a locked app ${t.count} time${t.count === 1 ? '' : 's'}.`;
 }

@@ -14,7 +14,8 @@ type Native = {
   launchableApps(): { pkg: string; name: string }[];
   activate(appIds: string[], endsAtMs: number): Promise<boolean>;
   release(): Promise<void>;
-  setBedtime(enabled: boolean, bed: number, wake: number, appIds: string[]): boolean;
+  setBedtime(enabled: boolean, bed: number, wake: number, appIds: string[], weekendBed: number, weekendWake: number): boolean;
+  bedtimeTries(): { endedAt: number; count: number };
   bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean };
   openExactAlarmSettings(): void;
 };
@@ -44,9 +45,11 @@ export async function activate(appIds: string[], endsAtMs: number): Promise<{ ok
   } catch { return { ok: false, reason: 'failed' }; }
 }
 /** Saves the nightly bedtime lock on the phone and sets its alarm. False when unavailable or refused. */
-export function setBedtime(bed: number, wake: number, appIds: string[]): boolean {
-  try { return native ? native.setBedtime(true, bed, wake, appIds) : false; } catch { return false; }
+export function setBedtime(bed: number, wake: number, appIds: string[], weekendBed = bed, weekendWake = wake): boolean {
+  try { return native ? native.setBedtime(true, bed, wake, appIds, weekendBed, weekendWake) : false; } catch { return false; }
 }
+/** Tries to open a locked app during the latest bedtime lock (private, this phone only). null when unknown. */
+export function bedtimeTries(): { endedAt: number; count: number } | null { try { return native?.bedtimeTries() ?? null; } catch { return null; } }
 /** exactAlarms false means Android may start the bedtime lock a few minutes late. */
 export function bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean } | null { try { return native?.bedtimeStatus() ?? null; } catch { return null; } }
 export const openExactAlarmSettings = () => { try { native?.openExactAlarmSettings(); } catch {} };

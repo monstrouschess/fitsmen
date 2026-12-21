@@ -1,6 +1,6 @@
 // Bedtime pieces: a big time with − and + (half-hour steps), the sleep summary, and the Android switches the lock needs.
 import React, { useState } from 'react';
-import { Pressable, Text, TextInput, View, StyleSheet } from 'react-native';
+import { Pressable, Switch, Text, TextInput, View, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Card, Button } from './ui';
 import { colors, font, space, type } from '../theme';
@@ -76,8 +76,10 @@ export function LockPermissions() {
   );
 }
 
-/** Both times together, for Distraction Lock in Profile. */
-export function BedtimePicker({ value, onChange }: { value: { bed: number; wake: number }; onChange: (v: { bed: number; wake: number }) => void; apps?: string[] }) {
+type BT = { bed: number; wake: number; weekendBed?: number; weekendWake?: number };
+/** Both times together, plus optional Friday and Saturday times (same limits). Used on Home and in Distraction Lock. */
+export function BedtimePicker({ value, onChange }: { value: BT; onChange: (v: BT) => void; apps?: string[] }) {
+  const weekend = value.weekendBed !== undefined && value.weekendWake !== undefined;
   return (
     <View>
       <Text style={[type.label, { color: colors.textDim, marginBottom: 8 }]}>Apps lock at</Text>
@@ -85,6 +87,17 @@ export function BedtimePicker({ value, onChange }: { value: { bed: number; wake:
       <Text style={[type.label, { color: colors.textDim, marginTop: space.md, marginBottom: 8 }]}>Apps open again at</Text>
       <TimeStepper value={value.wake} options={WAKE_TIMES} onChange={(wake) => onChange({ ...value, wake })} hint="6:00 am at the earliest" />
       <SleepSummary value={value} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.lg }}>
+        <Text style={[type.title, { flex: 1 }]}>Different on Friday and Saturday nights</Text>
+        <Switch value={weekend} onValueChange={(on) => onChange(on ? { ...value, weekendBed: value.bed, weekendWake: value.wake } : { bed: value.bed, wake: value.wake })}
+          trackColor={{ true: colors.ink, false: colors.surfaceHigher }} thumbColor="#FFFFFF" accessibilityLabel="Different bedtime on Friday and Saturday nights" />
+      </View>
+      {weekend && <View style={{ marginTop: space.md }}>
+        <Text style={[type.label, { color: colors.textDim, marginBottom: 8 }]}>Friday and Saturday: apps lock at</Text>
+        <TimeStepper value={value.weekendBed!} options={BED_TIMES} onChange={(weekendBed) => onChange({ ...value, weekendBed })} hint="12:00 am at the latest" />
+        <Text style={[type.label, { color: colors.textDim, marginTop: space.md, marginBottom: 8 }]}>Saturday and Sunday mornings: apps open at</Text>
+        <TimeStepper value={value.weekendWake!} options={WAKE_TIMES} onChange={(weekendWake) => onChange({ ...value, weekendWake })} hint="6:00 am at the earliest" />
+      </View>}
       <LockPermissions />
     </View>
   );

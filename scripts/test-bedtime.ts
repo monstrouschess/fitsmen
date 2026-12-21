@@ -25,7 +25,7 @@ ok('people who finished setup before must set a bedtime too, as normal setup sli
 ok('after logging in on a new phone, setup waits for the saved data instead of jumping mid-way', /if \(session && !data\.onboarded && !firstSyncDone\) return/.test(app) && /setFirstSyncDone\(true\)/.test(src('src/store/index.tsx')) && /setTimeout\(\(\) => setFirstSyncDone\(true\), 8000\)/.test(src('src/store/index.tsx')));
 ok('bedtime and wake-up are separate short slides, changed with − and +', STEPS.findIndex((s) => s.id === 'wake') === STEPS.findIndex((s) => s.id === 'bedtime') + 1 && /TimeStepper value=\{bt\.bed\}/.test(src('src/screens/Onboarding.tsx')) && !/ScrollView horizontal/.test(src('src/components/BedtimePicker.tsx')));
 ok('the short bedtime-only setup ends with Done and saves', /only && i === steps\.length - 1 \? 'Done'/.test(src('src/screens/Onboarding.tsx')) && /set\(\{ bedtime: bt, focus: d\.focus \}\)/.test(src('src/screens/Onboarding.tsx')));
-ok('the bedtime is sent to the phone whenever it or the apps change', /setBedtime\(b\.bed, b\.wake/.test(app) && /\[b\?\.bed, b\?\.wake, pkgs\]/.test(app));
+ok('the bedtime is sent to the phone whenever it or the apps change', /setBedtime\(b\.bed, b\.wake/.test(app) && /\[b\?\.bed, b\?\.wake, b\?\.weekendBed, b\?\.weekendWake, pkgs\]/.test(app));
 
 // Native: limits, nightly alarm, reboots, safety
 const kt = src('modules/fitsmen-focus-lock/android/src/main/java/expo/modules/fitsmenfocuslock/Bedtime.kt');

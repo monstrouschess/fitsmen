@@ -8,8 +8,8 @@ import { colors, space, type } from '../theme';
 import { useStore } from '../store';
 import { BedtimePicker } from './BedtimePicker';
 import { AppPicker } from './AppPicker';
-import { DEFAULT_BEDTIME, clock, lockedNames } from '../lib/lockLogic';
-import { status as lockStatus } from '../lib/focusLock';
+import { DEFAULT_BEDTIME, clock, lockedNames, triesLine } from '../lib/lockLogic';
+import { status as lockStatus, bedtimeTries } from '../lib/focusLock';
 
 export function BedtimeCard() {
   const { data, set } = useStore();
@@ -18,6 +18,7 @@ export function BedtimeCard() {
   const lock = lockStatus();
   const missing = lock.available && (!lock.usageAccess || !lock.overlay);
   const names = lockedNames(data.focus.apps);
+  const tries = triesLine(bedtimeTries(), Date.now());   // private: only this phone knows it
   return (
     <>
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Bedtime lock ${clock(b.bed)} to ${clock(b.wake)}. Change`}>
@@ -28,7 +29,8 @@ export function BedtimeCard() {
         <View style={{ flex: 1 }}>
           <Text style={type.caption}>Bedtime lock</Text>
           <Text style={type.title}>{clock(b.bed)} – {clock(b.wake)}</Text>
-          <Text style={[type.small, missing && { color: colors.danger }]} numberOfLines={1}>{missing ? 'Off: switch on the Android permissions' : `${names.length} apps lock every night`}</Text>
+          <Text style={[type.small, missing && { color: colors.danger }]} numberOfLines={1}>{missing ? 'Off: switch on the Android permissions' : `${names.length} apps lock every night${b.weekendBed !== undefined ? ' · weekends differ' : ''}`}</Text>
+          {!missing && tries ? <Text style={[type.small, { color: colors.purple, marginTop: 2 }]} numberOfLines={2}>{tries}</Text> : null}
         </View>
         <Text style={[type.label, { color: colors.purple }]}>Change</Text>
       </Card>
