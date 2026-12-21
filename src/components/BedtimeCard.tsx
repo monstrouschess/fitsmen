@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Card, PrimaryButton, Button } from './ui';
+import { Card, PrimaryButton } from './ui';
 import { colors, space, type } from '../theme';
 import { useStore } from '../store';
 import { BedtimePicker } from './BedtimePicker';
@@ -20,18 +20,19 @@ export function BedtimeCard() {
   const names = lockedNames(data.focus.apps);
   return (
     <>
+      <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Bedtime lock ${clock(b.bed)} to ${clock(b.wake)}. Change`}>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
         <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: colors.purple + '18', alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="moon" size={22} color={colors.purple} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={type.title}>Bedtime lock {clock(b.bed)} to {clock(b.wake)}</Text>
-          <Text style={[type.caption, missing && { color: colors.danger }]} numberOfLines={2}>
-            {missing ? 'Not working yet: switch on the two Android permissions.' : `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} lock every night.`}
-          </Text>
+          <Text style={type.caption}>Bedtime lock</Text>
+          <Text style={type.title}>{clock(b.bed)} – {clock(b.wake)}</Text>
+          <Text style={[type.small, missing && { color: colors.danger }]} numberOfLines={1}>{missing ? 'Off: switch on the Android permissions' : `${names.length} apps lock every night`}</Text>
         </View>
-        <Button label="Change" size="sm" onPress={() => setOpen(true)} />
+        <Text style={[type.label, { color: colors.purple }]}>Change</Text>
       </Card>
+      </Pressable>
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
           <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled">

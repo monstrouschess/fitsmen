@@ -55,7 +55,7 @@ ok('the board says records are camera-only and shared on save', /Records are cou
 ok('there is no way to type a record in', !/Enter my reps by hand/.test(board) && !/<Field/.test(board) && !/'manual'/.test(board));
 ok('the camera screen hides manual counting during a record', /\{!rec && <Button size="sm" label="Manual"/.test(cam) && /\{!rec && <Button size="sm" label="Use manual counting instead"/.test(cam));
 ok('record attempts carry a safety note', /stop when your form breaks or anything hurts/.test(board) && /A record is never worth an injury/.test(cam));
-ok('Home shows the bedtime lock with a Change button', /<BedtimeCard \/>/.test(src('src/screens/HomeScreen.tsx')) && /label="Change"/.test(src('src/components/BedtimeCard.tsx')));
+ok('Home shows the bedtime lock with a Change button', /<BedtimeCard \/>/.test(src('src/screens/HomeScreen.tsx')) && />Change<\/Text>/.test(src('src/components/BedtimeCard.tsx')));
 ok('camera record mode has no target cap and saves the count', /record\?: \{ toBeat: number \| null \}/.test(cam) && /Save \$\{view\.reps\}\$\{p\.exercise === .plank. \? . seconds. : ..\} as my record/.test(cam));
 ok('zero shows as 00 for people who have not tried', /padStart\(2, '0'\)/.test(board) && /Not tried yet/.test(board));
 
