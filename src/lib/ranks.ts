@@ -49,3 +49,36 @@ export function boardLine(board: Placed[], unit: string): string {
   const gap = above.value - me.value + 1;
   return `${gap} ${unit} to move up to #${above.place}. Every session counts.`;
 }
+
+/* ---------------- Rank mascots, mottos and perks ---------------- */
+/** One animal per rank (emoji, so every phone can show it). */
+export const RANK_ART = ['🐕', '🐈', '🐇', '🦊', '🐺', '🐺', '🐗', '🐆', '🐂', '🦏', '🐻', '🦍', '🐅', '🦁', '🦣', '🦑', '🦅', '🔥', '🐉', '⚡', '🐐'];
+export const RANK_MOTTO = [
+  'Every legend starts somewhere.', 'Quick on your feet.', 'Fast and keeps going.', 'Smart training beats hard training.',
+  'Learning from the pack.', 'Strong alone, stronger together.', 'Tough and stubborn, in a good way.', 'Quiet, steady, powerful.',
+  'Charging forward.', 'Thick skin, steady pace.', 'Real strength now.', 'Serious power.', 'Focused and fierce.',
+  'Leading by example.', 'Built over a long time.', 'Unstoppable.', 'Half lion, half eagle.', 'Rises every time.',
+  'Rare air.', 'Strength of a giant.', 'Greatest of all time.',
+];
+/** Avatar borders (index = the saved border number, 0 to 9). Tier borders unlock when you reach the tier. */
+export const BORDERS: { name: string; color: string; level: number }[] = [
+  { name: 'Plain', color: '#3A3A44', level: 1 }, { name: 'Violet', color: '#7C5CFF', level: 1 },
+  { name: 'Lilac glow', color: '#C4B5FD', level: 5 }, { name: 'Ember', color: '#F59E0B', level: 10 },
+  ...['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Legend'].map((name) => { const t = TIERS.find((x) => x.tier === name)!; return { name, color: t.colors[1], level: t.fromRank + 1 }; }),
+];
+/** What reaching a rank gives you. Everything is cosmetic: no rank ever changes how the app treats you. */
+export function rankPerks(rankNo: number): string[] {
+  const out: string[] = [];
+  const tier = TIERS.find((t) => t.fromRank === rankNo);
+  if (tier && rankNo > 0) out.push(`${tier.tier} tier: new badge colours`);
+  const border = BORDERS.find((b, i) => i >= 2 && b.level === rankNo + 1);
+  if (border) out.push(`${border.name} avatar border`);
+  if (rankNo === MAX_RANK) out.push('The GOAT title. Top rank.');
+  return out;
+}
+/** How XP is earned (the same numbers the app uses). */
+export const XP_WAYS: [string, string, string][] = [
+  ['barbell-outline', 'Finish a workout', '+50 XP'], ['layers-outline', 'Each set you finish', '+5 XP'],
+  ['trophy-outline', 'A personal record', '+25 XP'], ['flash-outline', 'Win a duel', '+30 XP'],
+  ['checkmark-done-outline', 'Tick a habit', '+5 XP'], ['list-outline', 'Finish a routine', '+10 XP (up to 30 XP a day from habits and routines)'],
+];

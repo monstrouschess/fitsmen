@@ -18,11 +18,10 @@ import { isUserOwned, userApproval } from '../lib/programmeGuard';
 import type { Programme } from '../store';
 import { versionLine } from '../lib/appUpdates';
 import app from '../../app.json';
+import { BORDERS } from '../lib/ranks';
 
-const borders = [
-  { name: 'Plain', color: colors.borderStrong, level: 1 }, { name: 'Violet', color: colors.purple, level: 1 },
-  { name: 'Lilac glow', color: '#C4B5FD', level: 5 }, { name: 'Ember', color: colors.warning, level: 10 },
-];
+// Borders 0 to 9 (saved as a number). The tier borders unlock when you reach each tier (see lib/ranks.ts).
+const borders = BORDERS.map((b, i) => (i === 0 ? { ...b, color: colors.borderStrong } : i === 1 ? { ...b, color: colors.purple } : i === 3 ? { ...b, color: colors.warning } : b));
 const coaches = [
   { name: 'Calm and encouraging', desc: 'Steady, reassuring, unhurried.' },
   { name: 'Energetic and motivating', desc: 'Upbeat and lively.' },
@@ -74,7 +73,7 @@ export default function ProfileScreen() {
           const locked = b.level > lv;
           return <Chip key={b.name} label={locked ? `${b.name}, level ${b.level}` : b.name} icon={locked ? 'lock-closed' : undefined} on={data.border === i} disabled={locked} onPress={() => set({ border: i })} />;
         })}</View>
-        <Text style={[type.small, { marginTop: 10 }]}>New borders unlock as you level up.</Text>
+        <Text style={[type.small, { marginTop: 10 }]}>New borders unlock as you level up: Ember at level 10, and one for each rank tier from Bronze to Legend.</Text>
       </View>}
 
       {sub === 'training' && <View>

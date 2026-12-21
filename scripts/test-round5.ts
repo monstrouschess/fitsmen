@@ -4,6 +4,11 @@ import { readFileSync, readdirSync, existsSync } from 'fs';
 import { cameraKind, PUSHUP_MIN_LINE, PUSHUP_COUNT_LINE } from '../src/lib/repCounter';
 import { tapLocked } from '../src/lib/tapGuard';
 import { endWaitLeft, END_WAIT_S, reliabilitySteps } from '../src/lib/lockLogic';
+import { RANK_ART, RANK_MOTTO, BORDERS, rankPerks, XP_WAYS, TIERS } from '../src/lib/ranks';
+import { LADDER } from '../src/lib/progress';
+import { SET_XP, COMPLETE_XP, PR_XP } from '../src/lib/progress';
+import { HABIT_XP, ROUTINE_XP, DAILY_XP_CAP } from '../src/lib/daily';
+import { DUEL_XP } from '../src/lib/friendsLogic';
 import { filterRecipes, timeLabel, foodGroups, NO_FILTERS, type Library } from '../src/lib/recipeLib';
 
 let pass = 0, fail = 0;
@@ -87,6 +92,16 @@ ok('parallette push-ups count as push-ups on camera; pike and knee push-ups do n
 ok('a push-up only counts with a straight body line (back, hips and legs)', PUSHUP_MIN_LINE === 150 && PUSHUP_COUNT_LINE === 145 && /That one did not count/.test(src('src/lib/repCounter.ts')));
 ok('the camera runs the pose model on the CPU and stops offering itself after two crashes', /useState\(Delegate\.CPU\)/.test(src('src/screens/CameraCounter.tsx')) && /CRASH_LIMIT = 2/.test(src('src/screens/CameraCounter.tsx')));
 ok('a tap that lands right after the screen changes is ignored (no accidental Skip rest)', tapLocked(1000, 1500, 1200) && !tapLocked(1000, 2300, 1200) && /disabled=\{bottom\.locked\}/.test(src('src/screens/TrainScreen.tsx')));
+
+// ---------- Ranks ----------
+ok('every rank has an animal and a motto', RANK_ART.length === LADDER.length && RANK_MOTTO.length === LADDER.length);
+ok('ten avatar borders; tier borders unlock at their tier', BORDERS.length === 10 && BORDERS[4].name === 'Bronze' && BORDERS[4].level === TIERS.find((t) => t.tier === 'Bronze')!.fromRank + 1 && BORDERS[9].name === 'Legend');
+ok('each new tier lists its perks; GOAT says top rank', rankPerks(3).some((x) => /Bronze/.test(x)) && rankPerks(20).some((x) => /GOAT/.test(x)) && rankPerks(1).length === 0);
+const ways = XP_WAYS.map((w) => w[2]).join(' ');
+ok('the XP list uses the real numbers', ways.includes(`+${COMPLETE_XP} XP`) && ways.includes(`+${SET_XP} XP`) && ways.includes(`+${PR_XP} XP`) && ways.includes(`+${DUEL_XP} XP`) && ways.includes(`+${HABIT_XP} XP`) && ways.includes(`+${ROUTINE_XP} XP`) && ways.includes(`${DAILY_XP_CAP} XP a day`));
+ok('tapping the rank card opens the ladder on Home and Progress', /RankCardLadder/.test(src('src/screens/HomeScreen.tsx')) && /RankCardLadder/.test(src('src/screens/ProgressScreen.tsx')));
+// ---------- Update patch ----------
+ok('the update patch is applied after every install (GitHub Pages cannot send the protocol header)', existsSync('patches/expo-updates+29.0.20.patch') && /null, 0, 1 -> \{/.test(src('node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt')) && /"postinstall": "patch-package"/.test(src('package.json')));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

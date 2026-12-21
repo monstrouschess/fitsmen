@@ -1,0 +1,18 @@
+diff --git a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt
+index 0000000..1111111 100644
+--- a/node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt
++++ b/node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt
+@@ -15,10 +15,7 @@ object UpdateFactory {
+     return when (val expoProtocolVersion = responseHeaderData.protocolVersion) {
+-      // TODO(wschurman): remove error in a few major releases after SDK 51 when it's unlikely classic updates
+-      // may erroneously be served
+-      null -> {
+-        throw Exception("Legacy manifests are no longer supported")
+-      }
+-      0, 1 -> {
++      // FITSMEN: updates are served from GitHub Pages, which cannot send the expo-protocol-version header.
++      // Our manifest is the current format, so a missing header is read as protocol 0.
++      null, 0, 1 -> {
+         ExpoUpdatesUpdate.fromExpoUpdatesManifest(ExpoUpdatesManifest(manifestJson), extensions, configuration)
+       }
+       else -> {

@@ -56,6 +56,11 @@ export const ACTIONS: Record<string, Action> = {
   // A finished workout for the friends feed; the server writes the wording and checks the Workouts privacy switch.
   postWorkout: { fn: 'fs_post_workout', args: (b) => ({ p_name: need(str(b.name, 60)) }) },
   standings: { fn: 'fs_challenge_standings', args: (b) => ({ p_challenge: need(id(b.challengeId)) }) },
+  // Cheer a friend's feed post (or take the cheer back). Only friends; never your own post.
+  cheer: { fn: 'fs_cheer', args: (b) => {
+    if (!['fire', 'strong', 'clap'].includes(b.kind)) throw BAD;
+    return { p_activity: need(int(b.activityId, 1, Number.MAX_SAFE_INTEGER)), p_kind: b.kind };
+  } },
 };
 
 export async function handle(req: Request, env: Env, deps: Deps | null): Promise<Response> {

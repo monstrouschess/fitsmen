@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, Pill, Button, Group, Row, Meter, Empty, SubHeader, Heading, RankCard, RankBadge } from '../components/ui';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TIERS, xpForLevel } from '../lib/ranks';
+import { RankCardLadder } from '../components/RankLadder';
 import { LADDER } from '../lib/progress';
 import { colors, font, game, radius, space, type } from '../theme';
 import { useStore, WorkoutRecord } from '../store';
@@ -99,7 +100,7 @@ export default function ProgressScreen() {
       <ScrollView contentContainerStyle={s.page}>
         <Text style={type.display}>Progress</Text>
 
-        <View style={{ marginTop: space.md }}><RankCard xp={xp} /></View>
+        <View style={{ marginTop: space.md }}><RankCardLadder xp={xp} /></View>
         <TierLadder level={lv.level} />
 
         <Heading title="Where your XP comes from" style={{ marginTop: space.lg }} />

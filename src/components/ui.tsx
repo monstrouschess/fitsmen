@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { View, Text, StyleSheet, ViewStyle, Pressable, TextInput, TextInputProps, ActivityIndicator, BackHandler, StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { standing, tierFor } from '../lib/ranks';
+import { standing, tierFor, RANK_ART } from '../lib/ranks';
 import { rankNumber } from '../lib/progress';
 import { colors, font, game, radius, space, type } from '../theme';
 
@@ -227,13 +227,18 @@ export function Empty({ icon, title, body, children }: { icon: IconName; title: 
 /* ---------- game pieces: rank emblem, XP bar, rank card ---------- */
 /** Tier-coloured diamond with the level number. */
 /** Tier-coloured diamond with the rank number (0 to 20). */
-export function RankBadge({ level, size = 44 }: { level: number; size?: number }) {
+/** The rank medallion: the rank's animal on a tier-coloured gem, with the rank number underneath on bigger badges. */
+export function RankBadge({ level, size = 44, locked }: { level: number; size?: number; locked?: boolean }) {
   const t = tierFor(level); const n = rankNumber(level);
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Rank ${n}, ${t.tier} tier`}>
-      <LinearGradient colors={t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-        style={{ position: 'absolute', width: size * 0.72, height: size * 0.72, borderRadius: size * 0.16, transform: [{ rotate: '45deg' }] }} />
-      <Text style={{ fontFamily: font.display, fontSize: size * 0.34, color: t.onTier, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{n}</Text>
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.4 : 1 }} accessibilityLabel={`Rank ${n}, ${t.tier} tier`}>
+      <LinearGradient colors={locked ? ['#3A3A44', '#55555F'] : t.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={{ position: 'absolute', width: size * 0.74, height: size * 0.74, borderRadius: size * 0.2, transform: [{ rotate: '45deg' }] }} />
+      <View style={{ position: 'absolute', width: size * 0.58, height: size * 0.58, borderRadius: size * 0.3, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+      <Text style={{ fontSize: size * 0.4, lineHeight: size * 0.52, textAlign: 'center' }} allowFontScaling={false}>{locked ? '🔒' : RANK_ART[n]}</Text>
+      {size >= 40 && <View style={{ position: 'absolute', bottom: -2, minWidth: size * 0.36, paddingHorizontal: 4, height: Math.max(14, size * 0.26), borderRadius: 999, backgroundColor: '#0E0E14', borderWidth: 1.5, borderColor: locked ? '#55555F' : t.colors[1], alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontFamily: font.display, fontSize: Math.max(9, size * 0.17), color: '#FFFFFF', fontVariant: ['tabular-nums'] }} allowFontScaling={false}>{n}</Text>
+      </View>}
     </View>
   );
 }

@@ -21,6 +21,7 @@ import { LevelUpCard } from './LevelUpCard';
 import { Mobility, MOBILITY_MINUTES } from '../components/Mobility';
 import { GoalRing, weeklyGoal } from '../components/GoalRing';
 import { RankUp } from '../components/RankUp';
+import { RankCardLadder } from '../components/RankLadder';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const short = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -121,7 +122,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={{ marginTop: space.md }}><LevelUpCard /></View>
-          <View style={{ marginTop: space.md }}><RankCard xp={xpTotal(data)} onPress={() => nav.navigate('Progress')} /></View>
+          <View style={{ marginTop: space.md }}><RankCardLadder xp={xpTotal(data)} /></View>
           <View style={{ marginTop: space.md }}><BedtimeCard /></View>
 
           <View style={s.tools}>
