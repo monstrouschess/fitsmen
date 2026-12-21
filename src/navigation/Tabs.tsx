@@ -33,7 +33,7 @@ export default function Tabs() {
       tabBarIcon: ({ focused, color }) => route.name === 'Coach' ? (
         // The coach is the centre of the app: a filled accent button in the middle of the bar.
         <View style={{ width: 44, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: focused ? colors.purple : colors.ink }}>
-          <Ionicons name="sparkles" size={18} color="#FFFFFF" />
+          <Ionicons name="sparkles" size={18} color={focused ? "#FFFFFF" : colors.onInk} />
         </View>
       ) : (
         <View style={{ width: 44, height: 30, alignItems: 'center', justifyContent: 'center' }}>

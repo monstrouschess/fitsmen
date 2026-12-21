@@ -4,7 +4,7 @@ const path = require('path');
 const config = getDefaultConfig(__dirname);
 
 // Web design preview only (npm run preview:web). Android builds never take this branch.
-const webStubs = { 'expo-notifications': path.join(__dirname, 'tools/web-preview/expo-notifications.js') };
+const webStubs = { 'expo-notifications': path.join(__dirname, 'tools/web-preview/expo-notifications.js'), 'react-native-view-shot': path.join(__dirname, 'tools/web-preview/view-shot.js') };
 const upstream = config.resolver.resolveRequest;
 // FITSMEN_PREVIEW_FRIENDS=1 swaps in a fake session and demo friends so account-only screens can be looked at.
 const friendsDemo = process.env.FITSMEN_PREVIEW_FRIENDS === '1';
