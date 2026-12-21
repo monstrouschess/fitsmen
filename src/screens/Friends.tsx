@@ -105,7 +105,9 @@ export default function FriendsScreen() {
     else if (view.v === 'report') body = <ReportView name={view.name} busy={busy} note={note} onBack={() => setView(friend(view.id) ? { v: 'friend', id: view.id } : { v: 'main' })}
       onSend={(category, details) => act(() => call('report', { userId: view.id, category, details }), 'Thanks. The report is saved for whoever runs this FITSMEN server to review. You can also block them.')} />;
     else if (view.v === 'newChallenge') body = <NewChallenge friends={state.friends} busy={busy} note={note} onBack={back}
-      onStart={(kind, ids) => act(async () => { const r = await call<{ id: string }>('createChallenge', { kind, friendIds: ids }); await call('challengeProgress', { challengeId: r.id, value: valueFor(kind, data) }); }, 'Challenge started. It runs until Sunday.', () => { setTab('challenges'); back(); })} />;
+      onStart={(kind, ids) => act(async () => {
+        // Squad raids need the 0008 server update; until it is in, say so plainly instead of "did not look right".
+        const r = await call<{ id: string }>('createChallenge', { kind, friendIds: ids }).catch((e) => { if (kind === 'raid' && e instanceof FriendsError && e.kind === 'bad_input') throw new FriendsError('raid_not_ready'); throw e; }); await call('challengeProgress', { challengeId: r.id, value: valueFor(kind, data) }); }, 'Challenge started. It runs until Sunday.', () => { setTab('challenges'); back(); })} />;
     else body = (
       <ScrollView contentContainerStyle={s.page} refreshControl={<RefreshControl refreshing={loading} onRefresh={() => refresh(true)} tintColor={colors.purple} colors={[colors.purple]} />}>
         <View style={{ marginBottom: space.md }}><Segmented options={[['records', 'Records'], ['board', 'Ranks'], ['challenges', 'Weekly'], ['feed', 'Feed'], ['friends', state.incoming.length ? 'Friends •' : 'Friends']]} value={tab} onChange={(t) => { setTab(t); setNote(''); }} /></View>

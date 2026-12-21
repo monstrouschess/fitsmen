@@ -19,7 +19,7 @@ export function RankLadder({ xp, visible, onClose }: { xp: number; visible: bool
     if (!visible) return;
     pop.setValue(0);
     Animated.timing(pop, { toValue: 1, duration: 650, easing: Easing.out(Easing.back(1.5)), useNativeDriver: true }).start();
-    const id = setTimeout(() => { const y = rowY.current[s.rankNo]; if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - 220), animated: true }); }, 450);
+    const id = setTimeout(() => { const y = rowY.current[s.rankNo]; if (y !== undefined && s.rankNo >= 3) scroll.current?.scrollTo({ y: Math.max(0, y - 220), animated: true }); }, 450);
     return () => clearTimeout(id);
   }, [visible]);
   return (

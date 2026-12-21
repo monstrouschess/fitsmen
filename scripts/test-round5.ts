@@ -9,6 +9,7 @@ import { LADDER } from '../src/lib/progress';
 import { SET_XP, COMPLETE_XP, PR_XP } from '../src/lib/progress';
 import { HABIT_XP, ROUTINE_XP, DAILY_XP_CAP } from '../src/lib/daily';
 import { DUEL_XP } from '../src/lib/friendsLogic';
+import { raidHp, raidState, raidLine, bossFor, cheerCounts, challengeValue } from '../src/lib/friendsLogic';
 import { filterRecipes, timeLabel, foodGroups, NO_FILTERS, type Library } from '../src/lib/recipeLib';
 
 let pass = 0, fail = 0;
@@ -81,7 +82,7 @@ ok('meal filter: breakfast', titles({ meal: 'breakfast' }) === 'Banana smoothie,
 ok('what I have: only what I have, best match first', titles({ have: ['egg', 'rice'], missingOk: 0 }) === 'Egg fried rice, Oven omelette');
 ok('what I have: missing 1 shows what is missing', filterRecipes(fake, { ...NO_FILTERS, have: ['banana'], missingOk: 1 }).find((m) => m.row[1] === 'Banana smoothie')?.missing.join() === 'Milk');
 ok('equipment: recipes needing a blender are hidden without one', !titles({ equipment: ['stove', 'oven'] }).includes('Banana smoothie') && titles({ equipment: ['stove', 'oven'] }).includes('Oven omelette'));
-ok('cuisine and time filters', titles({ cuisine: 0 }) === 'Egg fried rice, Chicken curry' && titles({ maxMinutes: 15 }) === 'Banana smoothie');
+ok('cuisine and time filters', titles({ cuisine: 0 }) === 'Chicken curry, Egg fried rice' && titles({ maxMinutes: 15 }) === 'Banana smoothie');
 ok('search finds by title or food', titles({ q: 'curry' }) === 'Chicken curry' && titles({ q: 'banana' }) === 'Banana smoothie');
 ok('time label says "about" when estimated', timeLabel(fake.rows[3]) === 'about 30 min' && timeLabel(fake.rows[1]) === '45 min' && timeLabel([9, 'x', 0, -1, 90, 0, 0, 0, [], [], 0]) === '1 h 30 min');
 ok('food groups come first, then foods (vegetables, meat, dairy…)', foodGroups(meta).length === 8 && foodGroups(meta).every((g) => g[2].length > 0));
@@ -100,6 +101,17 @@ ok('each new tier lists its perks; GOAT says top rank', rankPerks(3).some((x) =>
 const ways = XP_WAYS.map((w) => w[2]).join(' ');
 ok('the XP list uses the real numbers', ways.includes(`+${COMPLETE_XP} XP`) && ways.includes(`+${SET_XP} XP`) && ways.includes(`+${PR_XP} XP`) && ways.includes(`+${DUEL_XP} XP`) && ways.includes(`+${HABIT_XP} XP`) && ways.includes(`+${ROUTINE_XP} XP`) && ways.includes(`${DAILY_XP_CAP} XP a day`));
 ok('tapping the rank card opens the ladder on Home and Progress', /RankCardLadder/.test(src('src/screens/HomeScreen.tsx')) && /RankCardLadder/.test(src('src/screens/ProgressScreen.tsx')));
+// ---------- Co-op and late reminders ----------
+const wt = src(K + 'WorkoutTime.kt');
+ok('a workout reminder more than an hour late is dropped (no workout time at bedtime)', /LATE_MS = 60 \* 60_000L/.test(wt) && /putExtra\("at", n\.first\)/.test(wt) && /System\.currentTimeMillis\(\) - at <= WorkoutTime\.LATE_MS/.test(wt));
+ok('raid: 30 HP per squad member, every set is a hit, the same boss for the whole squad', raidHp(3) === 90 && challengeValue('raid', { workouts: 2, sets: 17, habitCheckins: 4 }) === 17 && bossFor('abc').name === bossFor('abc').name);
+ok('raid state: HP left, down at 0, never negative', raidState(50, 2).left === 10 && !raidState(50, 2).down && raidState(70, 2).left === 0 && raidState(70, 2).down && raidState(5, 1, null, '2026-12-22').down);
+ok('raid wording never blames anyone', !/fail|lost|lose|lazy you|weak/i.test([raidLine(0, 3, 0, true), raidLine(20, 3, 5, true), raidLine(20, 3, 0, false), raidLine(90, 3, 30, true)].join(' ')));
+const cc = cheerCounts([{ activity_id: 1, user_id: 'a', kind: 'fire' }, { activity_id: 1, user_id: 'b', kind: 'fire' }, { activity_id: 1, user_id: 'a', kind: 'clap' }], 'a');
+ok('cheer counts per post, and which ones you gave', cc.get(1)!.counts.fire === 2 && cc.get(1)!.mine.has('clap') && !cc.get(1)!.mine.has('strong'));
+const mig = src('supabase/migrations/0008_raids_cheers.sql');
+ok('server: raids allowed, boss defeat posts once, cheers only between friends, never on your own post', /'raid'\)\)/.test(mig) && /defeated_at is null/.test(mig) && /if owner = p_caller then/.test(mig) && /not_friends/.test(mig) && /grant execute on function public\.%s to service_role/.test(mig));
+ok('the friends function accepts cheers (only fire, strong, clap)', /cheer: \{ fn: 'fs_cheer'/.test(src('supabase/functions/friends/handler.ts')));
 // ---------- Update patch ----------
 ok('the update patch is applied after every install (GitHub Pages cannot send the protocol header)', existsSync('patches/expo-updates+29.0.20.patch') && /null, 0, 1 -> \{/.test(src('node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt')) && /"postinstall": "patch-package"/.test(src('package.json')));
 

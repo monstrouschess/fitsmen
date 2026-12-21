@@ -35,7 +35,13 @@ try { sh('git pull --quiet origin gh-pages', pages); } catch { /* new branch */ 
 // 3. Copy files and write the manifest (Expo Updates protocol).
 const id = crypto.randomUUID();
 const dir = path.join(pages, 'updates', 'android', runtime);
-fs.rmSync(dir, { recursive: true, force: true });   // only the latest update is kept
+// Keep the files of the 3 newest older updates too: GitHub Pages caches manifest.json for up to 10 minutes, so phones
+// may still be sent the previous manifest for a while and must be able to download its files.
+if (fs.existsSync(dir)) {
+  const old = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory())
+    .map((d) => ({ name: d.name, t: fs.statSync(path.join(dir, d.name)).mtimeMs })).sort((a, b) => b.t - a.t);
+  for (const d of old.slice(3)) fs.rmSync(path.join(dir, d.name), { recursive: true, force: true });
+}
 fs.mkdirSync(path.join(dir, id), { recursive: true });
 const MIME = { ttf: 'font/ttf', otf: 'font/otf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', json: 'application/json', mp3: 'audio/mpeg', wav: 'audio/wav' };
 const entry = (rel, ext, contentType) => {

@@ -50,6 +50,7 @@ export const ERROR_TEXT: Record<string, string> = {
   bad_username: 'Use 3 to 20 lowercase letters, numbers or underscores.',
   username_taken: 'That username is taken. Try another one.',
   bad_input: 'That did not look right. Check it and try again.',
+  raid_not_ready: 'Squad raids are not switched on on the server yet. Start a normal challenge for now.',
   bad_value: 'That number is outside the allowed range.',
   not_friends: 'Challenges can only include your friends.',
   too_many: 'You have started enough challenges this week.',

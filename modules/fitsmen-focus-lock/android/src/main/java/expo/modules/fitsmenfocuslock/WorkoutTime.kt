@@ -38,6 +38,7 @@ object WorkoutTime {
   private const val PREFS = "fitsmen_workout_times"
   private val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
   private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+  const val LATE_MS = 60 * 60_000L
 
   /** times: [{ day: 0 (Monday) … 6, minutes: after midnight, title }] */
   fun save(c: Context, json: String) { prefs(c).edit().putString("times", json).apply(); schedule(c) }
@@ -67,7 +68,7 @@ object WorkoutTime {
     val pi0 = PendingIntent.getBroadcast(c, 31, Intent(c, WorkoutReceiver::class.java).setAction(ACTION_FIRE), flags)
     am.cancel(pi0)
     val n = if (at != null) Pair(at, title ?: "Your workout") else next(c, System.currentTimeMillis()) ?: return
-    val pi = PendingIntent.getBroadcast(c, 31, Intent(c, WorkoutReceiver::class.java).setAction(ACTION_FIRE).putExtra("title", n.second), flags)
+    val pi = PendingIntent.getBroadcast(c, 31, Intent(c, WorkoutReceiver::class.java).setAction(ACTION_FIRE).putExtra("title", n.second).putExtra("at", n.first), flags)
     Alarms.set(c, n.first, pi)
   }
 
@@ -108,7 +109,12 @@ object WorkoutTime {
 class WorkoutReceiver : BroadcastReceiver() {
   override fun onReceive(c: Context, i: Intent) {
     when (i.action) {
-      WorkoutTime.ACTION_FIRE -> { WorkoutTime.show(c, i.getStringExtra("title") ?: "Your workout"); WorkoutTime.schedule(c) }
+      WorkoutTime.ACTION_FIRE -> {
+        // A reminder more than an hour late (phone asleep, clock changed) is dropped: no "workout time" at bedtime.
+        val at = i.getLongExtra("at", 0L)
+        if (at == 0L || System.currentTimeMillis() - at <= WorkoutTime.LATE_MS) WorkoutTime.show(c, i.getStringExtra("title") ?: "Your workout")
+        WorkoutTime.schedule(c)
+      }
       WorkoutTime.ACTION_SNOOZE -> WorkoutTime.snooze(c, i.getStringExtra("title") ?: "Your workout")
       WorkoutTime.ACTION_SKIP -> WorkoutTime.skip(c)
       Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> { WorkoutTime.schedule(c); SleepMode.schedulePrompt(c) }

@@ -30,7 +30,13 @@ export type Filters = {
 export const NO_FILTERS: Filters = { q: '', meal: null, cuisine: null, have: [], missingOk: 1, equipment: [], maxMinutes: null };
 
 export type Match = { row: Row; missing: string[] };
-/** Recipes that pass the filters, best first: fewest missing foods, then quickest, then A to Z. */
+/** Breakfast, lunch and dinner first, then snacks and desserts, then drinks, then sides and sauces. */
+function mealOrder(meta: LibMeta, meals: number): number {
+  const has = (m: string) => { const i = meta.meals.indexOf(m); return i >= 0 && (meals & (1 << i)) !== 0; };
+  return has('breakfast') || has('lunch') || has('dinner') ? 0 : has('snack') || has('dessert') ? 1 : has('drink') ? 2 : 3;
+}
+/** Recipes that pass the filters. With "what I have": fewest missing foods first, then the ones using more of your food.
+ *  Otherwise: proper meals first, then A to Z. */
 export function filterRecipes(lib: Library, f: Filters): Match[] {
   const { meta } = lib;
   const mealBit = f.meal ? meta.meals.indexOf(f.meal) : -1;
@@ -55,7 +61,8 @@ export function filterRecipes(lib: Library, f: Filters): Match[] {
     if (usingHave && items.length === 0) continue;   // nothing to match on (spice mixes, drinks of water and sugar)
     out.push({ row, missing });
   }
-  return out.sort((a, b) => a.missing.length - b.missing.length || (usingHave ? b.row[8].length - a.row[8].length : 0) || a.row[4] - b.row[4] || a.row[1].localeCompare(b.row[1]));
+  if (usingHave) return out.sort((a, b) => a.missing.length - b.missing.length || b.row[8].length - a.row[8].length || a.row[4] - b.row[4] || a.row[1].localeCompare(b.row[1]));
+  return out.sort((a, b) => mealOrder(meta, a.row[2]) - mealOrder(meta, b.row[2]) || a.row[1].localeCompare(b.row[1]));
 }
 
 /** "25 min" or "about 25 min", "1 h 30 min". */
