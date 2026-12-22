@@ -54,7 +54,12 @@ export const angle = (a: P, b: P, c: P) => {
   return m === 0 ? 0 : deg(Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / m))));
 };
 
-type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number; restOk?: boolean; restProblem?: string; hipAnkle?: number; line?: number; lineProblem?: string };
+type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number; restOk?: boolean; restProblem?: string; hipAnkle?: number; line?: number; lineProblem?: string;
+  /** Squats: forward lean of the back in degrees (side view), or the torso's on-screen height (facing the camera). */
+  back?: number; torsoV?: number; kneesIn?: boolean };
+/** Squats: a rep where the back leaned further forward than this (from upright) does not count; above SQUAT_CUE_LEAN the coach says "chest up". */
+export const SQUAT_MAX_LEAN = 65;   // a deep bodyweight squat naturally leans 40-50 degrees
+export const SQUAT_CUE_LEAN = 55;
 /** Push-ups: shoulders, hips and heels in one line, legs straight. Below this the body is sagging, piking or kneeling. */
 export const PUSHUP_MIN_LINE = 140;   // 2026-12-22: was 150, too strict for a phone on the floor (body lines read a little bent)
 /** A rep whose body line dipped below this at any point is not counted (a little lower than the start check, for noise). */
@@ -109,11 +114,15 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
     const frontal = both && seen(0) && seen(3) && sides.every((sd) => sd[0].v >= VIS && sd[3].v >= VIS) && Math.abs(ls.x - rs.x) > 0.55 * torso;
     if (frontal) {
       const hipAnkle = (Math.abs(sides[0][3].y - sides[0][1].y) + Math.abs(sides[1][3].y - sides[1][1].y)) / 2;
-      return { visible: true, hipAnkle, restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
+      // Leaning forward towards the camera makes the torso look shorter: its on-screen height, compared with standing, gives the lean.
+      const torsoV = (Math.abs(sides[0][1].y - sides[0][0].y) + Math.abs(sides[1][1].y - sides[1][0].y)) / 2;
+      // Knees caving in: knees much closer together than the ankles (only meaningful while bending).
+      const kneesIn = sides.every((sd) => sd[2].v >= VIS) && Math.abs(sides[0][2].x - sides[1][2].x) < 0.75 * Math.abs(sides[0][3].x - sides[1][3].x);
+      return { visible: true, hipAnkle, torsoV, kneesIn, restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
     }
     // Feet cut off: estimate the knee angle from the thigh alone (thigh upright = straight leg, thigh level = 90 degrees).
     const value = seen(3) ? avg((q) => angle(q[1], q[2], q[3])) : 180 - deg(Math.atan2(Math.abs(kn.x - hp.x), Math.abs(kn.y - hp.y)));
-    return { visible: true, value, restOk: ok, restProblem: ok ? undefined : 'Stand tall, side-on to the camera.' };
+    return { visible: true, value, back: seen(0) ? lean : undefined, restOk: ok, restProblem: ok ? undefined : 'Stand tall, side-on to the camera.' };
   }
   if (ex === 'plank') {
     // Plank: shoulders, hips and ankles in one line, with the body roughly level with the floor.
@@ -121,11 +130,31 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
     const end = seen(2) ? an : seen(3) ? kn : null;   // ankle, or knee when the feet are cut off
     if (!end) return { visible: false };
     const slope = deg(Math.atan2(Math.abs(end.y - s.y), Math.abs(end.x - s.x)));
-    const line = angle(s, hp, end);
-    const ok = slope <= PLANK_MAX_SLOPE && line >= PLANK_MIN_LINE;
-    return { visible: true, value: line, restOk: ok, restProblem: slope > PLANK_MAX_SLOPE ? 'Get into plank position, side-on to the camera.' : 'Straighten your body: hips in line with shoulders and ankles.' };
+    // Facing the phone (camera at the head end): the feet are further away, so they show ABOVE the shoulders on screen.
+    // Standing up facing the camera, the feet are below the shoulders, so standing is never mistaken for a plank.
+    // A straight body is still a straight line on screen from any angle, so the same line check works.
+    const level = slope <= PLANK_MAX_SLOPE;
+    const headOn = !level && end.y < s.y - 0.02 * h;
+    if (headOn && Math.hypot(end.x - s.x, end.y - s.y) < 0.06 * Math.min(w, h)) return { visible: true, restOk: false, value: 0, restProblem: 'Put the phone a little higher, or film from the side.' };
+    const hipLine = angle(s, hp, end);
+    const legLine = seen(2) && seen(3) ? angle(hp, kn, an) : 180;   // knees bent = kneeling, not a full plank
+    const line = Math.min(hipLine, legLine);
+    const lineY = s.y + ((end.y - s.y) * (hp.x - s.x)) / ((end.x - s.x) || 1e-6);
+    const off = headOn ? hp.x - (s.x + ((end.x - s.x) * (hp.y - s.y)) / ((end.y - s.y) || 1e-6)) : hp.y - lineY;
+    const fix = legLine < PLANK_MIN_LINE && legLine <= hipLine ? 'Straighten your legs: knees off the floor.'
+      : headOn ? 'Straighten your body: hips in line with your shoulders and feet.'
+      : off > 0 ? 'Lift your hips: a straight line from shoulders to heels.' : 'Lower your hips: a straight line from shoulders to heels.';
+    const ok = (level || headOn) && line >= PLANK_MIN_LINE;
+    return { visible: true, value: line, restOk: ok, restProblem: !level && !headOn ? 'Get into plank position, side-on to the phone or facing it.' : fix };
   }
   const [s, hp] = pts; // situp: how far the torso is raised above the floor line
+  const sw = Math.abs(sides[0][0].x - sides[1][0].x), torso2D = Math.hypot(s.x - hp.x, s.y - hp.y);
+  if (both && sw > 0.5 * torso2D) {
+    // Filmed from the feet (or head): lying flat the torso looks short; sitting up it rises on screen. Its height
+    // compared with the shoulder width (a torso is about 1.3 shoulder widths long) gives how far it is raised.
+    const rise = Math.max(0, hp.y - s.y);
+    return { visible: true, value: deg(Math.asin(Math.min(1, rise / (1.3 * sw)))), restOk: true, restProblem: 'Lie on your back, knees bent, with the phone at your feet or side-on.' };
+  }
   return { visible: true, value: deg(Math.atan2(hp.y - s.y, Math.abs(hp.x - s.x) || 1e-6)), restOk: true, restProblem: 'Lie on your back, side-on to the camera, knees bent.' };
 }
 
@@ -138,6 +167,8 @@ export type Counter = {
   top: number | null; armWindow: number[]; glitches: number;
   /** Front-facing squats: standing hip-to-ankle distance, the reference for depth. */
   depthRef: number | null;
+  /** Squats facing the camera: standing torso height on screen (to read forward lean), and the most lean in this rep. */
+  torsoRef?: number | null; maxLean?: number | null;
   /** Plank: time held in position, and when the body left it. */
   holdMs?: number; outSince?: number | null;
   /** Form: the deepest point of the rep in progress, and a 0-100 score per counted rep. */
@@ -162,7 +193,7 @@ function stepPlank(c: Counter, f: { t: number; lm: Landmark[] | null; w: number;
   const m = measure('plank', f.lm, f.w, f.h);
   const ok = m.visible && !m.problem && m.restOk === true;
   if (!c.armed) {
-    if (!ok) return { counter: { ...c, restFrames: 0, status: !m.visible ? (m.none ? 'no_body' : 'low_confidence') : 'reposition', message: !m.visible ? 'I cannot see you. Get side-on to the camera with your whole body in view.' : m.problem ?? m.restProblem ?? 'Get into plank position.' }, counted: false };
+    if (!ok) return { counter: { ...c, restFrames: 0, status: !m.visible ? (m.none ? 'no_body' : 'low_confidence') : 'reposition', message: !m.visible ? 'I cannot see you. Get side-on to the phone, or face it, with your body in view.' : m.problem ?? m.restProblem ?? 'Get into plank position.' }, counted: false };
     const frames = c.restFrames + 1;
     if (frames < ARM_FRAMES) return { counter: { ...c, restFrames: frames, status: 'reposition', message: 'Hold still for a moment…' }, counted: false };
     return { counter: { ...c, armed: true, restFrames: frames, lastValidAt: f.t, leftRestAt: f.t, holdMs: c.holdMs ?? 0, outSince: null, status: 'tracking', message: 'Holding. Keep your body straight.' }, counted: false };
@@ -174,7 +205,7 @@ function stepPlank(c: Counter, f: { t: number; lm: Landmark[] | null; w: number;
   }
   const outSince = c.outSince ?? f.t;
   if (f.t - outSince >= PLANK_BREAK_MS) return { counter: { ...c, outSince, status: 'reached', message: `Hold over. You held ${c.reps} seconds.` }, counted: false };
-  return { counter: { ...c, outSince, lastValidAt: f.t, status: 'reposition', message: m.visible ? 'Straighten up to keep the clock running.' : 'Stay in view to keep the clock running.' }, counted: false };
+  return { counter: { ...c, outSince, lastValidAt: f.t, status: 'reposition', message: m.visible ? `${m.restProblem ?? 'Straighten up'} The clock stops until you do.` : 'Stay in view to keep the clock running.' }, counted: false };
 }
 
 export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: number; h: number }): { counter: Counter; counted: boolean } {
@@ -195,6 +226,13 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
     depthRef = Math.max(depthRef ?? 0, m.hipAnkle);
     value = deg(2 * Math.asin(Math.max(0, Math.min(1, m.hipAnkle / depthRef))));
   }
+  // Squats: how far the back leans forward. Side-on it is measured directly; facing the camera it is read from how much
+  // shorter the torso looks than when standing (the tallest it has been this set).
+  let torsoRef = c.torsoRef ?? null, lean: number | undefined;
+  if (c.ex === 'squat') {
+    if (m.torsoV !== undefined) { torsoRef = Math.max(torsoRef ?? 0, m.torsoV); lean = torsoRef > 0 ? deg(Math.acos(Math.min(1, m.torsoV / torsoRef))) : 0; }
+    else if (m.back !== undefined) lean = m.back;
+  }
   // One impossible jump is a detector glitch: skip the frame. Three in a row means it is real.
   if (c.ema != null && Math.abs(value! - c.ema) > GLITCH_DEG && c.glitches < 2) return { counter: { ...c, glitches: c.glitches + 1, depthRef }, counted: false };
   const ema = c.ema == null || c.glitches >= 2 && Math.abs(value! - c.ema) > GLITCH_DEG ? value! : ALPHA * value! + (1 - ALPHA) * c.ema;
@@ -204,7 +242,7 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
   const atRest = down ? ema >= restLine : ema <= restLine;
   const atPeak = down ? ema <= cfg.peak : ema >= cfg.peak;
   const leaving = down ? ema < restLine - 10 : ema > restLine + 10;
-  let n: Counter = { ...c, ema, lastValidAt: f.t, glitches: 0, depthRef };
+  let n: Counter = { ...c, ema, lastValidAt: f.t, glitches: 0, depthRef, torsoRef };
 
   if (!c.armed) {
     // Arm on a steady start position: the textbook angle, or up to REST_SLACK short of it if held steady.
@@ -226,14 +264,20 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
     if (!leaving && c.top != null) n.top = down ? Math.max(c.top * 0.9 + ema * 0.1, Math.min(c.top, ema) ) : Math.min(c.top * 0.9 + ema * 0.1, Math.max(c.top, ema));
     // The rep is timed from the last frame really at the start position (not from when it is already 10 degrees
     // down), so a quick real rep's full length is measured and it is not mistaken for jitter.
-    if (leaving) n = { ...n, phase: 'out', leftRestAt: c.topAt != null && f.t - c.topAt < 1500 ? c.topAt : f.t, peakHit: false, peakFrames: 0, repExtreme: ema, minLine: m.line ?? null };
+    if (leaving) n = { ...n, phase: 'out', leftRestAt: c.topAt != null && f.t - c.topAt < 1500 ? c.topAt : f.t, peakHit: false, peakFrames: 0, repExtreme: ema, minLine: m.line ?? null, maxLean: lean ?? null };
     else return { counter: { ...n, status: 'ready', message: 'Ready.' }, counted: false };
   } else {
     n.repExtreme = c.repExtreme == null ? ema : down ? Math.min(c.repExtreme, ema) : Math.max(c.repExtreme, ema);
     if (m.line !== undefined) n.minLine = c.minLine == null ? m.line : Math.min(c.minLine, m.line);
+    if (lean !== undefined) n.maxLean = Math.max(c.maxLean ?? 0, lean);
     if (atPeak) { n.peakFrames = c.peakFrames + 1; if (n.peakFrames >= (c.ex === 'pushup' ? 1 : 2)) n.peakHit = true; }
     if (atRest) {
       const lineBroken = c.ex === 'pushup' && n.minLine != null && n.minLine < PUSHUP_COUNT_LINE;
+      const folded = c.ex === 'squat' && (n.maxLean ?? 0) > SQUAT_MAX_LEAN;
+      if (c.peakHit && folded) {
+        n = { ...n, phase: 'rest', peakHit: false, peakFrames: 0, maxLean: null, broken: (c.broken ?? 0) + 1 };
+        return { counter: { ...n, status: 'reposition', message: 'That one did not count. Keep your chest up and your back straight.' }, counted: false };
+      }
       if (c.peakHit && lineBroken) {
         n = { ...n, phase: 'rest', peakHit: false, peakFrames: 0, minLine: null, broken: (c.broken ?? 0) + 1 };
         return { counter: { ...n, status: 'reposition', message: `That one did not count. ${m.lineProblem ?? 'Keep your body straight.'}` }, counted: false };
@@ -247,7 +291,8 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
     }
   }
   if (n.reps >= n.target) return { counter: { ...n, status: 'reached', message: 'Target reached. You can finish the set.' }, counted };
-  const msg = n.phase === 'rest' ? 'Ready.' : n.peakHit ? 'Now return to the start position.' : HINT[c.ex];
+  const formCue = c.ex === 'squat' && n.phase === 'out' ? ((lean ?? 0) > SQUAT_CUE_LEAN ? 'Chest up, back straight.' : m.kneesIn && !n.peakHit ? 'Push your knees out over your toes.' : null) : null;
+  const msg = n.phase === 'rest' ? 'Ready.' : formCue ?? (n.peakHit ? 'Now return to the start position.' : HINT[c.ex]);
   return { counter: { ...n, status: n.phase === 'out' ? 'tracking' : 'ready', message: msg }, counted };
 }
 
@@ -303,7 +348,8 @@ export function formLines(ex: ExId, lm: Landmark[] | null, w: number, h: number)
     if (ex === 'pushup') { const deep: Tone = (m.value ?? 180) <= cfg.peak ? 'good' : 'plain'; seg(L.sh, L.el, deep); seg(L.el, L.wr, deep); }
   } else if (ex === 'squat') {
     const deep: Tone = (m.value ?? 180) <= cfg.peak ? 'good' : 'plain';
-    seg(L.sh, L.hip, m.restOk === false && (m.value ?? 180) > cfg.peak ? 'bad' : 'plain'); seg(L.hip, L.kn, deep); seg(L.kn, L.an, deep);
+    // Back: red when leaning too far forward (side view), green when upright enough; facing the camera it is plain.
+    seg(L.sh, L.hip, m.back === undefined ? 'plain' : m.back > SQUAT_CUE_LEAN ? 'bad' : 'good'); seg(L.hip, L.kn, deep); seg(L.kn, L.an, deep);
   } else {
     seg(L.sh, L.hip, (m.value ?? 0) >= cfg.peak ? 'good' : 'plain'); seg(L.hip, L.kn, 'plain');
   }

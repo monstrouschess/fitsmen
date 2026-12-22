@@ -26,9 +26,9 @@ export const CRASH_LIMIT = 2;
 const MODEL = 'pose_landmarker_lite.task';
 const PLACE: Record<ExId, string> = {
   pushup: 'Prop your phone on the floor or a low shelf about 2 m away, so it sees you from the SIDE with your whole body in view.',
-  squat: 'Prop your phone at hip height about 2 m away. Stand side-on (or facing it) with your whole body, head to feet, in view.',
-  situp: 'Prop your phone on the floor about 2 m away and lie SIDE-on to it, knees bent, with your shoulders, hips and knees in view.',
-  plank: 'Prop your phone on the floor about 2 m away so it sees you from the SIDE, head to feet. The clock only runs while your body is straight.',
+  squat: 'Prop your phone at hip height about 2 m away. Stand side-on or facing it with your whole body, head to feet, in view. It checks your knees bend and your back stays straight.',
+  situp: 'Prop your phone on the floor about 2 m away. Lie side-on to it, or with your feet towards it, knees bent, with your shoulders, hips and knees in view.',
+  plank: 'Prop your phone on the floor about 2 m away, side-on to you or in front of your head, so it sees your shoulders, hips and feet. The clock only runs while your back and legs are straight.',
 };
 const STATUS: Record<Counter['status'], { label: string; tone: 'purple' | 'success' | 'warning' }> = {
   no_body: { label: 'Can’t see you', tone: 'warning' }, low_confidence: { label: 'Unclear view', tone: 'warning' }, reposition: { label: 'Adjust position', tone: 'warning' },

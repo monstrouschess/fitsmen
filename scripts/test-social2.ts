@@ -207,6 +207,67 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('7 slower push-ups to 95 degrees all count', pushSet(7, 95, 155, 2000) === 7);
   ok('half reps that only bend the arms to 135 degrees do not count', pushSet(7, 135, 150, 1100) === 0);
 
+  // Squats, planks and sit-ups: form from the side or facing the camera
+  type Pt = { x: number; y: number };
+  const body = (pts: Record<number, Pt>, other: Record<number, Pt> | null) => {
+    const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.05 }));
+    for (const [i, p] of Object.entries(pts)) lm[Number(i)] = { x: p.x, y: p.y, visibility: 0.95 };
+    if (other) for (const [i, p] of Object.entries(other)) lm[Number(i)] = { x: p.x, y: p.y, visibility: 0.95 };
+    return lm;
+  };
+  const rad = (d: number) => (d * Math.PI) / 180;
+  // Side-on squat: knee angle and back lean (degrees forward from upright). Left side visible only.
+  const squatSide = (knee: number, lean: number) => {
+    const a = rad((180 - knee) / 2), an = { x: 0.5, y: 0.9 };
+    const kn = { x: an.x + 0.2 * Math.sin(a), y: an.y - 0.2 * Math.cos(a) }, hp = { x: kn.x - 0.2 * Math.sin(a), y: kn.y - 0.2 * Math.cos(a) };
+    const sh = { x: hp.x + 0.3 * Math.sin(rad(lean)), y: hp.y - 0.3 * Math.cos(rad(lean)) };
+    return body({ 11: sh, 23: hp, 25: kn, 27: an }, null);
+  };
+  // Facing the camera: hips drop with the knee bend; the torso looks shorter as the back leans; knees can cave in.
+  const squatFront = (knee: number, lean: number, kneesIn = false) => {
+    const drop = 0.4 * Math.sin(rad(knee / 2)), hipY = 0.9 - drop, shY = hipY - 0.3 * Math.cos(rad(lean));
+    const L = { 11: { x: 0.38, y: shY }, 23: { x: 0.42, y: hipY }, 25: { x: kneesIn ? 0.47 : 0.41, y: hipY + drop / 2 }, 27: { x: 0.4, y: 0.9 } };
+    const R = { 12: { x: 0.62, y: shY }, 24: { x: 0.58, y: hipY }, 26: { x: kneesIn ? 0.53 : 0.59, y: hipY + drop / 2 }, 28: { x: 0.6, y: 0.9 } };
+    return body(L, R);
+  };
+  const play = (ex: any, target: number, frameAt: (k: number) => any[], nFrames: number) => {
+    let c = createCounter(ex, target, 0); const msgs = new Set<string>();
+    for (let k = 0; k < nFrames; k++) { const r = step(c, { t: k * 66, lm: frameAt(k), w: 1000, h: 1000 }); c = r.counter; msgs.add(c.message); }
+    return { reps: c.reps, msgs: [...msgs].join(' | '), c };
+  };
+  // 5 reps: 25 frames standing, then 1.6 s per rep.
+  const repsOf = (fn: (knee: number, lean: number) => any[], bottomKnee: number, bottomLean: number) => play('squat', 20, (k) => {
+    if (k < 25) return fn(170, 5);
+    const ph = ((k - 25) * 66) / 1600; if (ph >= 5) return fn(170, 5);
+    const d = (1 - Math.cos(ph * 2 * Math.PI)) / 2; return fn(170 - (170 - bottomKnee) * d, 5 + (bottomLean - 5) * d);
+  }, 25 + Math.ceil((5 * 1600) / 66) + 15);
+  const sGood = repsOf(squatSide, 90, 40), sFold = repsOf(squatSide, 90, 80);
+  ok('squat side-on: 5 good squats (back leaning 40 degrees at the bottom) count', sGood.reps === 5);
+  ok('squat side-on: folding forward (80 degrees) does not count and says why', sFold.reps === 0 && sFold.msgs.includes('Keep your chest up and your back straight'));
+  const fGood = repsOf((k, l) => squatFront(k, l), 90, 35), fFold = repsOf((k, l) => squatFront(k, l), 90, 78);
+  ok('squat facing the camera: 5 good squats count', fGood.reps === 5);
+  ok('squat facing the camera: folding forward does not count', fFold.reps === 0 && fFold.msgs.includes('Keep your chest up'));
+  ok('squat facing the camera: knees caving in gets a cue', repsOf((k, l) => squatFront(k, l, k < 150), 90, 30).msgs.includes('Push your knees out over your toes'));
+  // Plank, side-on: shoulder, hip, knee, ankle; sag lowers the hips, kneeling drops the knee.
+  const plankSide = (sag = 0, kneel = 0) => body({ 11: { x: 0.25, y: 0.6 }, 23: { x: 0.52, y: 0.62 + sag }, 25: { x: 0.68, y: 0.635 + kneel }, 27: { x: 0.85, y: 0.65 } }, null);
+  const hold = (fr: () => any[], secs: number) => play('plank', 3600, () => fr(), Math.ceil((secs * 1000) / 66));
+  ok('plank side-on: a straight hold counts the seconds', hold(() => plankSide(), 6).reps >= 5);
+  const sagged = hold(() => plankSide(0.09), 6);
+  ok('plank side-on: sagging hips do not count, and it says lift your hips', sagged.reps === 0 && sagged.msgs.includes('Lift your hips'));
+  const knelt = hold(() => plankSide(0, 0.12), 6);
+  ok('plank side-on: kneeling (legs bent) does not count, and it says straighten your legs', knelt.reps === 0 && knelt.msgs.includes('Straighten your legs'));
+  // Plank facing the phone (camera at the head end, low): feet further away, so higher on screen than the shoulders.
+  const plankHead = (sag = 0) => body({ 11: { x: 0.4, y: 0.75 }, 23: { x: 0.45 + sag, y: 0.6 }, 27: { x: 0.48, y: 0.5 } }, { 12: { x: 0.6, y: 0.75 }, 24: { x: 0.55 + sag, y: 0.6 }, 28: { x: 0.52, y: 0.5 } });
+  ok('plank facing the phone: a straight hold counts the seconds', hold(() => plankHead(), 6).reps >= 5);
+  ok('plank facing the phone: hips out of line do not count', hold(() => plankHead(0.08), 6).reps === 0);
+  const standing = body({ 11: { x: 0.4, y: 0.3 }, 23: { x: 0.45, y: 0.55 }, 27: { x: 0.47, y: 0.9 } }, { 12: { x: 0.6, y: 0.3 }, 24: { x: 0.55, y: 0.55 }, 28: { x: 0.53, y: 0.9 } });
+  ok('standing up facing the camera is never counted as a plank', hold(() => standing, 6).reps === 0);
+  // Sit-ups filmed from the feet: shoulders 0.2 apart; the torso rises on screen as you sit up.
+  const situpFront = (torsoDeg: number) => { const rise = 1.3 * 0.2 * Math.sin(rad(torsoDeg)); return body({ 11: { x: 0.4, y: 0.7 - rise }, 23: { x: 0.43, y: 0.7 }, 25: { x: 0.44, y: 0.6 } }, { 12: { x: 0.6, y: 0.7 - rise }, 24: { x: 0.57, y: 0.7 }, 26: { x: 0.56, y: 0.6 } }); };
+  const situps = (top: number) => play('situp', 20, (k) => { if (k < 25) return situpFront(5); const ph = ((k - 25) * 66) / 1800; if (ph >= 5) return situpFront(5); return situpFront(5 + (top - 5) * (1 - Math.cos(ph * 2 * Math.PI)) / 2); }, 25 + Math.ceil((5 * 1800) / 66) + 15);
+  ok('sit-ups filmed from the feet: 5 full sit-ups count', situps(80).reps === 5);
+  ok('sit-ups filmed from the feet: small crunches do not count', situps(30).reps === 0);
+
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
 })();

@@ -83,6 +83,8 @@ const pose = (straight: boolean, level = true) => { const lm: any[] = Array.from
   const sh = level ? { x: 0.2, y: 0.5 } : { x: 0.5, y: 0.2 }, an = level ? { x: 0.8, y: 0.55 } : { x: 0.5, y: 0.9 };
   const hip = straight ? { x: (sh.x + an.x) / 2, y: (sh.y + an.y) / 2 } : { x: (sh.x + an.x) / 2, y: (sh.y + an.y) / 2 + 0.15 };
   for (const i of [11, 12]) lm[i] = { ...sh, visibility: 0.99 }; for (const i of [23, 24]) lm[i] = { ...hip, visibility: 0.99 }; for (const i of [27, 28]) lm[i] = { ...an, visibility: 0.99 };
+  // knees between hips and ankles, like a real body (the plank now also checks the legs are straight)
+  for (const i of [25, 26]) lm[i] = { x: (hip.x + an.x) / 2, y: (hip.y + an.y) / 2, visibility: 0.99 };
   return lm; };
 let pc = createCounter('plank', 3600); let t = 0; let counted = 0;
 const feed = (ms: number, lm: any, every = 100) => { for (let k = 0; k < ms; k += every) { t += every; const r = step(pc, { t, lm, w: 1000, h: 600 }); pc = r.counter; if (r.counted) counted++; } };
