@@ -12,7 +12,7 @@ import { SET_XP, COMPLETE_XP, PR_XP } from '../src/lib/progress';
 import { HABIT_XP, ROUTINE_XP, DAILY_XP_CAP } from '../src/lib/daily';
 import { DUEL_XP } from '../src/lib/friendsLogic';
 import { raidHp, raidState, raidLine, bossFor, cheerCounts, challengeValue } from '../src/lib/friendsLogic';
-import { filterRecipes, timeLabel, foodGroups, NO_FILTERS, type Library } from '../src/lib/recipeLib';
+import { filterRecipes, timeLabel, foodGroups, NO_FILTERS, quickPicks, QUICK_PICKS, cuisineLabel, fitsNeeds, stepTimer, allergensIn, type Library } from '../src/lib/recipeLib';
 
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean) => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`); };
@@ -142,6 +142,17 @@ const camSrc = src('src/screens/CameraCounter.tsx');
 ok('the camera converts points to the screen before judging form (frames can be turned 90 degrees)', /vc\.convertPoint\(fd/.test(camSrc) && /vc\.getFrameDims\(r\)/.test(camSrc));
 ok('the pose model accepts dimmer rooms and the form lines are drawn', /minPoseDetectionConfidence: 0\.3/.test(camSrc) && /<FormOverlay/.test(camSrc));
 ok('position tips wait for a problem that lasts, then at most every 12 s', /statusSince\.current\.at > 2500/.test(camSrc) && /lastCueAt\.current > 12000/.test(camSrc));
+// ---------- Recipes home, finder and cook mode (owner: quick well-known picks, a guided finder, allergies, Indian) ----------
+ok('every quick pick is in the library: 12 breakfasts, 12 lunches, 12 dinners, all 45 minutes or less', (['breakfast', 'lunch', 'dinner'] as const).every((m) => quickPicks(lib, m).length === QUICK_PICKS[m].length && QUICK_PICKS[m].length === 12 && quickPicks(lib, m).every((r) => r[4] <= 45)));
+ok('quick picks are everyday dishes (French toast, scrambled eggs, chicken fried rice, chicken biryani, dal)', ['French Toast', 'Basic Scrambled Eggs', 'Chicken Fried Rice', 'Chicken Biryani', 'Indian Moong Dal'].every((t) => Object.values(QUICK_PICKS).flat().includes(t)));
+ok('Indian is a cuisine', cuisineLabel('South Asian') === 'Indian' && lib.meta.cuisines.includes('South Asian'));
+const toast = lib.rows.find((r) => r[1] === 'French Toast')!, biryani = lib.rows.find((r) => r[1] === 'Chicken Biryani')!;
+ok('allergies and diet: French toast is out for egg allergy and vegans, in for vegetarians; chicken biryani is out for vegetarians', !fitsNeeds(lib, toast, ['egg'], 'any') && !fitsNeeds(lib, toast, [], 'vegan') && fitsNeeds(lib, toast, [], 'vegetarian') && !fitsNeeds(lib, biryani, [], 'vegetarian') && fitsNeeds(lib, biryani, [], 'any'));
+ok('the finder leaves out recipes that do not fit the allergies', filterRecipes(lib, { ...NO_FILTERS, allergies: ['egg'] }).every((m) => !m.row[8].some((i) => lib.meta.foods[i][0] === 'egg')));
+ok('the recipe page lists allergens from the full ingredients', allergensIn(['2 eggs', '1 cup milk', 'Bread', '# Topping', 'Almonds']).join() === 'Tree nuts,Milk,Eggs,Gluten');
+ok('cook mode: a step with a time gets a timer button', stepTimer('Simmer for 10–15 minutes')!.seconds === 900 && stepTimer('Bake for 1 hour')!.label === '1 h' && stepTimer('Stir well') === null);
+const rl = src('src/screens/RecipeLibrary.tsx');
+ok('the Recipes home shows quick picks first, then a guided Find a recipe with 5 steps', /QUICK_TITLE\[meal\]/.test(rl) && /Find a recipe/.test(rl) && /const STEPS = \['Meal', 'Food you have', 'Your kitchen', 'Allergies and diet', 'Cuisine and time'\]/.test(rl) && /Start cooking, step by step/.test(rl));
 // ---------- Update patch ----------
 ok('the update patch is applied after every install (GitHub Pages cannot send the protocol header)', existsSync('patches/expo-updates+29.0.20.patch') && /null, 0, 1 -> \{/.test(src('node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt')) && /"postinstall": "patch-package"/.test(src('package.json')));
 
