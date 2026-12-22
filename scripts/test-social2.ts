@@ -4,7 +4,10 @@
  */
 import { readFileSync } from 'fs';
 import { makeDb } from './friendsDb';
-import { alarmStatus, time12 } from '../src/lib/reminderFlow';
+import { findFood, estimateLocal, amountText, suggestFoods, COMMON_FOODS } from '../src/lib/foodEstimate';
+import { parseEstimate } from '../supabase/functions/coach/food';
+import { weekActivity } from '../src/lib/progress';
+import { alarmStatus, time12, workoutLockProblem } from '../src/lib/reminderFlow';
 import { weekMarks, canNudge, newAlerts, NOTIF_ICON } from '../src/lib/friendsLogic';
 
 let pass = 0, fail = 0;
@@ -13,11 +16,11 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
 
 (async () => {
   const db = await makeDb();
-  const later = ['0004_records.sql', '0005_records_camera_plank.sql', '0006_weekly_records_duels.sql', '0007_activity_feed.sql', '0008_raids_cheers.sql', '0009_week_nudges_notifications.sql'];
+  const later = ['0004_records.sql', '0005_records_camera_plank.sql', '0006_weekly_records_duels.sql', '0007_activity_feed.sql', '0008_raids_cheers.sql', '0009_week_nudges_notifications.sql', '0010_record_notifications.sql'];
   let applied = true; try { for (const f of later) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8')); } catch (e) { applied = false; console.log(e); }
-  ok('migrations 0004-0009 apply on top of 0001-0003', applied);
-  let rerun = true; try { for (const f of later.slice(-2)) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8')); } catch (e) { rerun = false; console.log(e); }
-  ok('0008 and 0009 can be run twice', rerun);
+  ok('migrations 0004-0010 apply on top of 0001-0003', applied);
+  let rerun = true; try { for (const f of later.slice(-3)) await db.exec(readFileSync(`supabase/migrations/${f}`, 'utf8')); } catch (e) { rerun = false; console.log(e); }
+  ok('0008, 0009 and 0010 can be run twice', rerun);
 
   for (const [id, n] of [[A, 'a'], [B, 'b'], [C, 'c']]) await db.query('insert into auth.users (id, email) values ($1, $2)', [id, `${n}@test.local`]);
   const as = async (user: string | null, sql: string, params: unknown[] = []): Promise<any[] | string> => {
@@ -75,6 +78,16 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('a friend can cheer it and the owner is told', (await server('fs_cheer', [B, act[0].id, 'fire'])).on === true && rows(await as(A, `select body from public.notifications where kind = 'cheer'`)).some((n) => n.body.startsWith('rrrr cheered your post')));
   ok('you cannot cheer your own post', (await server('fs_cheer', [A, act[0].id, 'fire'])).error === 'bad_input');
 
+  // New records tell friends (0010)
+  const recN = async (u: string) => rows(await as(u, `select body from public.notifications where kind = 'record' order by id`));
+  ok('B sets 4 push-ups: friend A (no record yet) is told', (await server('fs_set_record', [B, 'pushup', 4, 'camera'])).improved === true && (await recN(A)).some((n) => n.body === 'rrrr set a new record: 4 push-ups 🏆'));
+  ok('strangers are not told', (await recN(C)).length === 0);
+  ok('the same or a lower value tells nobody again', (await server('fs_set_record', [B, 'pushup', 3, 'camera'])).improved === false && (await recN(A)).length === 1);
+  await server('fs_set_record', [A, 'pushup', 2, 'camera']);
+  ok('a friend whose record is beaten is left to "Your record got beaten" (no double alert)', (await server('fs_set_record', [B, 'pushup', 6, 'camera'])).improved === true && (await recN(A)).length === 1);
+  ok('a friend with a higher record is told', (await server('fs_set_record', [A, 'squat', 30, 'camera'])) && (await server('fs_set_record', [B, 'squat', 10, 'camera'])) && (await recN(A)).some((n) => n.body === 'rrrr set a new record: 10 squats 🏆'));
+  ok('record alerts show on the phone and have an icon', newAlerts([{ id: 9, kind: 'record', body: 'x' }], 0).length === 1 && NOTIF_ICON.record === 'trophy');
+
   // App side: week grid, nudge button, notifications screen, phone alerts, compact camera counter
   const wm = weekMarks(['2026-12-21', '2026-12-23'], '2026-12-21', '2026-12-23');
   ok('week grid: Monday done, Tuesday missed, today done, rest to come', wm.join() === 'done,missed,done,future,future,future,future');
@@ -98,10 +111,40 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('Home: alarm later today says the time', alarmStatus(inf([null, '17:00', null, null, null, null, null]), false, tue(9)).title === 'Workout alarm at 5 PM today');
   ok('Home: 12-hour times with minutes', time12('17:30') === '5:30 PM' && time12('00:05') === '12:05 AM' && time12('12:00') === '12 PM');
   ok('Home: workout done today says good job and the next alarm', (() => { const a = alarmStatus(inf([null, '17:00', '18:00', null, null, null, null]), true, tue(9)); return a.kind === 'done' && a.title === 'Workout done today. Good job.' && a.detail === 'Next workout alarm tomorrow at 6 PM'; })());
-  ok('Home: alarm already rang is calm, no pressure', alarmStatus(inf([null, '07:00', null, null, null, null, null]), false, tue(9)).title === 'Workout alarm rang at 7 AM');
+  ok('Home: workout time passed, says when (does not claim it rang)', alarmStatus(inf([null, '07:00', null, null, null, null, null]), false, tue(9)).title === 'Workout time was 7 AM');
+  ok('Home: says the apps stay locked when the workout lock is on', alarmStatus(inf([null, '07:00', null, null, null, null, null]), false, tue(9), true).detail === "Your apps stay locked until today's whole workout is done.");
+  ok('Home: warns when the lock cannot work', workoutLockProblem({ available: false, usageAccess: true, overlay: true, apps: 3 })?.fix === 'update' && workoutLockProblem({ available: true, usageAccess: true, overlay: false, apps: 3 })?.fix === 'overlay' && workoutLockProblem({ available: true, usageAccess: true, overlay: true, apps: 0 })?.fix === 'apps' && workoutLockProblem({ available: true, usageAccess: true, overlay: true, apps: 2 }) === null);
   ok('Home: rest day points to the next alarm', alarmStatus(inf(['08:00', null, null, null, null, null, null]), false, tue(9)).detail === 'Next one Monday at 8 AM');
   ok('Home: no alarms at all says where to set one', alarmStatus(inf([null, null, null, null, null, null, null]), false, tue(9)).kind === 'none');
   ok('Home shows the alarm line in the Today card', readFileSync('src/screens/HomeScreen.tsx', 'utf8').includes('alarmStatus(dayInfos(data), doneToday'));
+
+  // Strict days and the workout lock
+  const rec = (date: string, status: 'completed' | 'partial') => ({ id: date + status, date, status, setsCompleted: 2 } as any);
+  const wk = weekActivity([rec('2026-12-22', 'partial')], '2026-12-21');
+  ok('a workout ended early does not tick the day', wk[1].workouts === 0 && wk[1].sets === 2);
+  ok('a whole workout ticks the day', weekActivity([rec('2026-12-22', 'completed')], '2026-12-21')[1].workouts === 1);
+  const nat = (f: string) => readFileSync('modules/fitsmen-focus-lock/android/src/main/java/expo/modules/fitsmenfocuslock/' + f, 'utf8');
+  const wt = nat('WorkoutTime.kt');
+  ok('the workout alarm locks the chosen apps (same day, not when already done)', /ACTION_FIRE -> \{[\s\S]*?doneToday\(c\)[\s\S]*?WorkoutTime\.lock\(c\)/.test(wt) && wt.includes('"workout")'));
+  ok('the workout lock ends when the whole workout is done, otherwise at midnight', wt.includes('fun markDone') && wt.includes('FocusLockService.stop(c)') && wt.includes('midnight(now)'));
+  ok('the workout lock survives a phone restart', /BOOT_COMPLETED[\s\S]*?isWorkout\(c\)[\s\S]*?FocusLockService\.start/.test(wt));
+  ok('the workout lock cannot be ended early or replaced', nat('FocusLockService.kt').includes('if (LockState.isStrict(ctx)) return false') && nat('FitsmenFocusLockModule.kt').includes('if (LockState.isStrict(c) || !hasUsageAccess(c)'));
+  ok('the block screen says workout first with a Start my workout button and no countdown', nat('BlockActivity.kt').includes('"WORKOUT FIRST"') && nat('BlockActivity.kt').includes('"Start my workout"') && nat('BlockActivity.kt').includes('countdown.visibility = View.GONE'));
+  ok('the app tells the phone the apps and when the workout is done', app.includes('setWorkoutApps(') && app.includes('workoutDone(today)') && app.includes("w.status === 'completed'"));
+
+  // Add what you ate
+  ok('typing banana finds it, in pieces', findFood('banana')?.unit === 'piece' && findFood('Bananas')?.name === 'Banana' && findFood('chapati')?.name === 'Roti');
+  ok('1 banana is about 105 kcal', estimateLocal(findFood('banana'), 1, 'piece')?.kcal === 105);
+  ok('2 bowls of rice, half a plate of biryani, 150 g of chicken all work out', estimateLocal(findFood('rice'), 2, 'bowl')?.kcal === 520 && estimateLocal(findFood('biryani'), 0.5, 'plate')?.kcal === 298 && estimateLocal(findFood('chicken breast'), 150, 'g')?.kcal === 248);
+  ok('a piece of something unknown goes to the coach', estimateLocal(null, 1, 'piece') === null && estimateLocal(findFood('rice'), 1, 'piece') === null);
+  ok('amounts read naturally', amountText(1, 'piece') === '1 piece' && amountText(2, 'bowl') === '2 bowls' && amountText(0.5, 'plate') === '0.5 plate' && amountText(150, 'g') === '150 g');
+  ok('suggestions while typing', suggestFoods('chi').some((f) => f.name === 'Chicken curry') && suggestFoods('c').length === 0);
+  ok('the food list is halal (no pork or alcohol)', !COMMON_FOODS.some((f) => /pork|bacon|ham\b|wine|beer/i.test([f.name, ...(f.alias ?? [])].join(' '))));
+  ok('the coach estimate reply is read safely', parseEstimate('{"kcal": 410, "protein_g": 22, "grams": 300, "food": "nihari"}')?.kcal === 410 && parseEstimate('{"kcal": 0}') === null && parseEstimate('nonsense') === null && parseEstimate('{"kcal": 99999}') === null);
+  const fs2 = readFileSync('src/screens/FoodScreen.tsx', 'utf8'), nut = readFileSync('src/screens/Nutrition.tsx', 'utf8'), af = readFileSync('src/screens/AddFood.tsx', 'utf8');
+  ok('Add what you ate opens the new screen and adds to today', fs2.includes("onAdd={() => { setAdded(''); setView({ v: 'addFood' }); }}") && af.includes('addFoods(l, ymd(Date.now()), slot') && af.includes('Add to today'));
+  ok('a scanned plate is added in one tap, with the button right under the calories', fs2.includes('Added your plate to') && nut.indexOf('label="Add to today"') < nut.indexOf('title="Balance"'));
+  ok('the coach server can estimate a typed food', readFileSync('supabase/functions/coach/handler.ts', 'utf8').includes("body.action === 'estimate'"));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);

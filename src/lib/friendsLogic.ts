@@ -309,10 +309,10 @@ export function weekMarks(days: string[], monday: string, today: string): DayMar
 export function canNudge(today: DayMark | undefined, alreadyNudged: boolean, allowNudges: boolean): boolean {
   return allowNudges && !alreadyNudged && today !== 'done';
 }
-export const NOTIF_ICON: Record<string, string> = { request: 'person-add', accepted: 'people', nudge: 'hand-left', cheer: 'flame', duel: 'flash', duel_beaten: 'flash', challenge: 'flag' };
+export const NOTIF_ICON: Record<string, string> = { request: 'person-add', accepted: 'people', nudge: 'hand-left', cheer: 'flame', duel: 'flash', duel_beaten: 'flash', challenge: 'flag', record: 'trophy' };
 
 // Phone alerts for friend notifications (used by friendAlerts). Beaten records come from beatenWatch instead.
-export const ALERT_KINDS = ['request', 'accepted', 'nudge', 'cheer', 'duel', 'challenge'];
+export const ALERT_KINDS = ['request', 'accepted', 'nudge', 'cheer', 'duel', 'challenge', 'record'];
 export const MAX_ALERTS = 3;
 
 /** Which rows to show: unread, newer than the last one shown, of a kind we alert for; newest last, at most 3. */

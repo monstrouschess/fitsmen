@@ -171,6 +171,7 @@ export function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camer
           <Heading title="What is on it" style={{ marginTop: space.lg }} />
           {plateKcal(plate) > 0 && <View style={s.kcalBox}><Text style={{ fontFamily: font.display, fontSize: 32, color: colors.text, letterSpacing: -1 }}>~{plateKcal(plate)} kcal</Text><Text style={type.caption}>Estimated from the photo{plateProtein(plate) ? `, about ${plateProtein(plate)} g protein` : ''}. Counted when you add it.</Text></View>}
           <Group>{plate.foods.map((f, i) => <Row key={i} title={f.name} subtitle={f.portion ?? undefined} value={f.kcal ? `~${f.kcal} kcal` : undefined} />)}</Group>
+          <View style={{ marginTop: space.md }}><PrimaryButton label="Add to today" icon="add" onPress={() => onSave(plate.foods.map((f) => ({ name: f.name, ...(f.portion ? { amount: f.portion.slice(0, 30) } : {}), ...(f.kcal ? { kcal: f.kcal } : {}), ...(f.protein ? { protein: f.protein } : {}), source: 'plate' as const })))} /></View>
           <Heading title="Balance" style={{ marginTop: space.lg }} />
           <View style={s.balance}>{GROUPS.map(([k, label]) => { const lv = plate.groups[k]; const n = lv ? LEVEL_N[lv] : -1; return (
             <View key={k} style={{ marginBottom: 12 }}>
@@ -183,7 +184,6 @@ export function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camer
         {plate.recipes.length > 0 && <><Heading title="Recipe ideas" style={{ marginTop: space.lg }} /><Group>{plate.recipes.map((r) => <Row key={r.title} icon="restaurant-outline" title={r.title} subtitle={r.minutes ? `${r.minutes} min` : undefined} onPress={() => onRecipe(r)} />)}</Group></>}
         <Text style={[type.small, { marginTop: space.md }]}>{plate.confidence === 'low' ? 'The coach was not very sure about this photo, so treat this as a rough guess. ' : ''}This is an AI guess from a photo, calories included. It can be wrong and it is not dietary advice. Every food can fit into a balanced week.</Text>
         <View style={{ marginTop: space.lg, gap: 8 }}>
-          {plate.foods.length > 0 && <PrimaryButton label="Add to today" icon="add" onPress={() => onSave(plate.foods.map((f) => ({ name: f.name, ...(f.portion ? { amount: f.portion.slice(0, 30) } : {}), ...(f.kcal ? { kcal: f.kcal } : {}), ...(f.protein ? { protein: f.protein } : {}), source: 'plate' as const })))} />}
           <Button label="Scan another plate" icon="camera-outline" onPress={() => go('camera')} />
         </View>
       </View>)}

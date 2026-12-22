@@ -123,7 +123,7 @@ export function weekActivity(records: WorkoutRecord[], start: string) {
   return [0, 1, 2, 3, 4, 5, 6].map((i) => {
     const [y, m, d] = start.split('-').map(Number); const day = dateStr(new Date(y, m - 1, d + i).getTime());
     const rs = records.filter((r) => r.date === day);
-    return { day, sets: rs.reduce((a, r) => a + r.setsCompleted, 0), workouts: rs.length };
+    return { day, sets: rs.reduce((a, r) => a + r.setsCompleted, 0), workouts: rs.filter((r) => r.status === 'completed').length };   // a day only counts when a whole workout was finished; sets from ended-early runs still show
   });
 }
 export function weeklyCounts(records: WorkoutRecord[], today: string, n = 8) {

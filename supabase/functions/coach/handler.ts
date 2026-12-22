@@ -1,5 +1,5 @@
 // Server-side coach logic. Runs in a Supabase Edge Function (Deno). The AI key lives only in server secrets.
-import { FOOD_RULES, PLATE_FORMAT, RECIPE_FORMAT, parsePlate, parseRecipes, checkImage } from './food.ts';
+import { FOOD_RULES, PLATE_FORMAT, RECIPE_FORMAT, ESTIMATE_FORMAT, parsePlate, parseRecipes, parseEstimate, checkImage } from './food.ts';
 export type Env = Record<string, string | undefined>;
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info' };
 const F = '```';
@@ -171,9 +171,18 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
   if (recent.length >= 20) return json(429, { error: 'rate_limit', message: 'Too many messages. Wait a few minutes and try again.' });
   recent.push(now); hits.set(uid, recent);
 
-  if (body?.action === 'plate' || body?.action === 'recipes') {
+  if (body?.action === 'plate' || body?.action === 'recipes' || body?.action === 'estimate') {
     const halal = body?.halal === true;
     try {
+      if (body.action === 'estimate') {
+        const food = typeof body?.food === 'string' ? body.food.trim().slice(0, 60) : '';
+        const amount = typeof body?.amount === 'number' && body.amount > 0 && body.amount <= 50 ? body.amount : 1;
+        const unit = typeof body?.unit === 'string' ? body.unit.trim().slice(0, 20) : 'serving';
+        if (!food) return json(400, { error: 'bad_request', message: 'Type what you ate.' });
+        const raw = await callProvider(env, FOOD_RULES + '\n' + ESTIMATE_FORMAT, [{ role: 'user', content: `${amount} ${unit} of: ${food}` }], f);
+        const estimate = parseEstimate(raw);
+        return estimate ? json(200, { estimate }) : json(422, { error: 'not_food', message: 'That did not look like a food. Check the spelling.' });
+      }
       if (body.action === 'plate') {
         const img = checkImage(body?.image, body?.mediaType);
         if (!img.ok) return json(400, { error: 'bad_request', message: 'That photo could not be read. Try another one.' });

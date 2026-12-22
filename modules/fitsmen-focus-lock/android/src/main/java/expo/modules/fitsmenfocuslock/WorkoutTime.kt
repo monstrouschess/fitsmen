@@ -27,6 +27,7 @@ import java.util.Calendar
  * "It's workout time": at each workout reminder a full-screen screen opens over whatever is on the phone
  * (it needs Display over other apps, which the lock already uses). Let's go opens FITSMEN; Snooze brings it
  * back in 15 minutes. There is no skip button (owner: discipline is key); Back snoozes too. Rest days have no reminders.
+ * At the same time the apps chosen for the bedtime lock are locked until today's whole workout is done (or midnight).
  */
 object WorkoutTime {
   const val ACTION_FIRE = "com.fitsmen.workout.FIRE"
@@ -42,6 +43,25 @@ object WorkoutTime {
 
   /** times: [{ day: 0 (Monday) … 6, minutes: after midnight, title }] */
   fun save(c: Context, json: String) { prefs(c).edit().putString("times", json).apply(); schedule(c) }
+  fun saveApps(c: Context, apps: List<String>) { prefs(c).edit().putStringSet("apps", apps.toSet()).apply() }
+  private fun apps(c: Context): Set<String> = prefs(c).getStringSet("apps", emptySet()) ?: emptySet()
+  fun today(now: Long = System.currentTimeMillis()): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
+  fun doneToday(c: Context): Boolean = prefs(c).getString("doneDate", "") == today()
+  /** The whole workout is done: remember it for today and end a running workout lock straight away. */
+  fun markDone(c: Context, date: String) {
+    prefs(c).edit().putString("doneDate", date).apply()
+    if (date == today() && LockState.isWorkout(c)) { clearCard(c); FocusLockService.stop(c) }
+  }
+  private fun midnight(now: Long): Long = Calendar.getInstance().apply { timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+  /** Locks the chosen apps until the workout is done (at the latest midnight). Needs Usage Access and Display over
+   *  other apps; never replaces a bedtime lock; a running Distraction Lock's apps stay locked too. */
+  fun lock(c: Context) {
+    val pkgs = apps(c); val now = System.currentTimeMillis()
+    if (pkgs.isEmpty() || doneToday(c) || LockState.isBedtime(c)) return
+    if (!FitsmenFocusLockModule.hasUsageAccess(c) || !FitsmenFocusLockModule.canOverlay(c)) return
+    val keep = if (LockState.isActive(c)) LockState.packages(c) else emptySet()
+    try { FocusLockService.start(c, (pkgs + keep).toList(), maxOf(midnight(now), if (LockState.isActive(c)) LockState.endsAt(c) else 0L), "workout") } catch (_: Exception) { /* Android refused; the reminder still shows */ }
+  }
   /** What was tapped on the full-screen page (go, snooze, skip), so the app does not ask again with its own reminder. */
   fun choose(c: Context, what: String) { prefs(c).edit().putString("choice", what).putLong("choiceAt", System.currentTimeMillis()).apply() }
   fun choice(c: Context): Pair<String, Long> = Pair(prefs(c).getString("choice", "") ?: "", prefs(c).getLong("choiceAt", 0L))
@@ -110,14 +130,22 @@ class WorkoutReceiver : BroadcastReceiver() {
   override fun onReceive(c: Context, i: Intent) {
     when (i.action) {
       WorkoutTime.ACTION_FIRE -> {
-        // A reminder more than an hour late (phone asleep, clock changed) is dropped: no "workout time" at bedtime.
-        val at = i.getLongExtra("at", 0L)
-        if (at == 0L || System.currentTimeMillis() - at <= WorkoutTime.LATE_MS) WorkoutTime.show(c, i.getStringExtra("title") ?: "Your workout")
+        // Already trained today: nothing to remind or lock. A reminder more than an hour late (phone off, clock
+        // changed) does not pop up, but the apps still lock if it is the same day.
+        val at = i.getLongExtra("at", 0L); val now = System.currentTimeMillis()
+        if (!WorkoutTime.doneToday(c)) {
+          if (at == 0L || WorkoutTime.today(at) == WorkoutTime.today(now)) WorkoutTime.lock(c)
+          if (at == 0L || now - at <= WorkoutTime.LATE_MS) WorkoutTime.show(c, i.getStringExtra("title") ?: "Your workout")
+        }
         WorkoutTime.schedule(c)
       }
-      WorkoutTime.ACTION_SNOOZE -> WorkoutTime.snooze(c, i.getStringExtra("title") ?: "Your workout")
+      WorkoutTime.ACTION_SNOOZE -> if (!WorkoutTime.doneToday(c)) WorkoutTime.snooze(c, i.getStringExtra("title") ?: "Your workout") else WorkoutTime.clearCard(c)
       WorkoutTime.ACTION_SKIP -> WorkoutTime.skip(c)
-      Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> { WorkoutTime.schedule(c); SleepMode.schedulePrompt(c) }
+      Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+        WorkoutTime.schedule(c); SleepMode.schedulePrompt(c)
+        // A workout lock survives a restart of the phone.
+        if (LockState.isWorkout(c)) try { FocusLockService.start(c, LockState.packages(c).toList(), LockState.endsAt(c), "workout") } catch (_: Exception) { }
+      }
     }
   }
 }

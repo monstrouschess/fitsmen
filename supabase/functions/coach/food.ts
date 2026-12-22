@@ -74,3 +74,15 @@ export function checkImage(image: unknown, mediaType: unknown): { ok: true; imag
   if (mediaType !== 'image/jpeg' && mediaType !== 'image/png') return { ok: false };
   return { ok: true, image: image.replace(/\s/g, ''), mediaType };
 }
+
+// "Add your own food": a calorie and protein estimate for one typed food and amount (when it is not in the app's list).
+export const ESTIMATE_FORMAT = `Estimate the energy and protein of the food the person names, for the amount they give. Use typical home or shop portions.
+Reply with JSON only: {"kcal": number, "protein_g": number, "grams": number, "food": "short clean name"}. grams = your estimate of the total weight.
+If it is not a food or drink, reply {"kcal": 0}.`;
+export function parseEstimate(text: string): { kcal: number; protein?: number; grams?: number; food?: string } | null {
+  const j = json(text); if (!j || typeof j !== 'object') return null;
+  const n = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : undefined);
+  const kcal = n(j.kcal, 5000); if (kcal === undefined || kcal === 0) return null;
+  const food = s(j.food, 60);
+  return { kcal, ...(n(j.protein_g, 300) !== undefined ? { protein: n(j.protein_g, 300) } : {}), ...(n(j.grams, 5000) ? { grams: n(j.grams, 5000) } : {}), ...(food && !BANNED.test(food) ? { food } : {}) };
+}

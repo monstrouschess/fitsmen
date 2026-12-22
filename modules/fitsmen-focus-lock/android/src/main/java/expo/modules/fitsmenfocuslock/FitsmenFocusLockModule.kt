@@ -51,7 +51,7 @@ class FitsmenFocusLockModule : Module() {
       val now = System.currentTimeMillis()
       val end = endsAtMs.toLong()
       val pkgs = appIds.filter { it.isNotBlank() && !NeverBlock.contains(c, it) }.distinct().take(60)
-      if (LockState.isBedtime(c) || !hasUsageAccess(c) || !canOverlay(c) || pkgs.isEmpty() || end <= now + 5_000 || end > now + 12 * 3_600_000L) false
+      if (LockState.isStrict(c) || !hasUsageAccess(c) || !canOverlay(c) || pkgs.isEmpty() || end <= now + 5_000 || end > now + 12 * 3_600_000L) false
       else { FocusLockService.start(c, pkgs, end); true }
     }
 
@@ -67,6 +67,10 @@ class FitsmenFocusLockModule : Module() {
     Function("sleepState") { mapOf("sleeping" to SleepMode.sleeping(ctx), "log" to SleepMode.log(ctx)) }
     /** Workout reminders for the full-screen "It's workout time" screen: JSON [{ day, minutes, title }]. */
     Function("setWorkoutTimes") { json: String -> WorkoutTime.save(ctx, json); true }
+    /** Apps locked from the workout alarm until the workout is done (the same apps as the bedtime lock). */
+    Function("setWorkoutApps") { appIds: List<String> -> val c = ctx; WorkoutTime.saveApps(c, appIds.filter { it.isNotBlank() && !NeverBlock.contains(c, it) }.distinct().take(60)); true }
+    /** Today's whole workout is done (date: YYYY-MM-DD, phone's date): no lock today, and a running workout lock ends now. */
+    Function("workoutDone") { date: String -> WorkoutTime.markDone(ctx, date); true }
     Function("foodLookup") { code: String -> FoodDb.lookup(ctx, code) }
     Function("foodDbInfo") { FoodDb.meta(ctx) }
     AsyncFunction("recipeIndex") { RecipeDb.index(ctx) }

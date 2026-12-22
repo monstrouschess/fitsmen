@@ -11,7 +11,9 @@ import { useToday } from '../lib/useToday';
 import { dayProgress, emptyDaily, habitState, routineState, setHabitDone, stepsDone, STARTER_HABITS, saveHabit } from '../lib/daily';
 import { DAYS } from '../lib/plan';
 import { dayInfos } from '../lib/notify';
-import { alarmStatus } from '../lib/reminderFlow';
+import { alarmStatus, workoutLockProblem } from '../lib/reminderFlow';
+import { status as lockStatus, workoutLockAvailable, openUsageAccessSettings, openOverlaySettings } from '../lib/focusLock';
+import { lockList } from '../lib/lockLogic';
 import HabitsHub, { Check, type HubTab } from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
 import { latestRecords, fmtValue } from '../lib/records';
@@ -54,7 +56,9 @@ export default function HomeScreen() {
   const weekDone = new Set(data.workouts.filter((r) => r.status === 'completed' && week.some((d) => d.day === r.date)).map((r) => r.date)).size;
   const goal = weeklyGoal(weekDone, data.days);
   const pr = latestRecords(data.workouts, 1)[0];
-  const alarm = alarmStatus(dayInfos(data), doneToday, new Date());
+  const ls = lockStatus();
+  const alarm = alarmStatus(dayInfos(data), doneToday, new Date(), ls.active && ls.kind === 'workout');
+  const lockIssue = alarm.kind === 'none' || alarm.kind === 'done' ? null : workoutLockProblem({ available: workoutLockAvailable(), usageAccess: ls.usageAccess, overlay: ls.overlay, apps: lockList(data.focus.apps).length });
   const restDay = list !== null && list.length === 0;
   const sets = (list ?? []).reduce((a, e) => a + e.sets, 0);
 
@@ -86,9 +90,14 @@ export default function HomeScreen() {
               <Ionicons name={alarm.kind === 'done' ? 'checkmark-circle' : alarm.kind === 'none' ? 'alarm-outline' : 'alarm'} size={22} color={alarm.kind === 'done' ? '#3DDC84' : colors.purple} />
               <View style={{ flex: 1 }}>
                 <Text style={s.alarmTitle}>{alarm.title}</Text>
-                {alarm.detail ? <Text style={type.small} numberOfLines={1}>{alarm.detail}</Text> : null}
+                {alarm.detail ? <Text style={type.small} numberOfLines={2}>{alarm.detail}</Text> : null}
               </View>
             </View>
+            {lockIssue && <Pressable onPress={lockIssue.fix === 'usage' ? openUsageAccessSettings : lockIssue.fix === 'overlay' ? openOverlaySettings : lockIssue.fix === 'apps' ? () => nav.navigate('Profile') : undefined}
+              style={s.lockIssue} accessibilityRole="button" accessibilityLabel={lockIssue.text}>
+              <Ionicons name="warning" size={16} color="#B45309" /><Text style={[type.small, { flex: 1, color: '#92400E' }]}>{lockIssue.text}</Text>
+              {lockIssue.fix !== 'update' && <Ionicons name="chevron-forward" size={16} color="#92400E" />}
+            </Pressable>}
             <View style={s.weekStrip} accessibilityLabel={`This week: ${weekCount} workout${weekCount === 1 ? '' : 's'} done`}>
               {week.map((w, i) => { const rest = data.programme ? !data.programme.days[i] : false; const did = w.workouts > 0; const isToday = i === todayIdx;
                 return (
@@ -212,6 +221,7 @@ const s = StyleSheet.create({
   weekStrip: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 },
   wdot: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   alarm: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: space.md, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.surfaceHigher },
+  lockIssue: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: '#FEF3C7' },
   alarmTitle: { fontFamily: font.semibold, fontSize: 15.5, color: colors.text },
   todayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 24 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: space.md, marginBottom: space.md },

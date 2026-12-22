@@ -18,11 +18,12 @@ import { parseHeightCm, parseWeightKg, ageFrom, calorieRange, dayTotals, intakeL
 import { addFoods, slotNow, portion, SLOT_LABEL, type Meal, type MealFood } from '../lib/meals';
 import { Learn, TopicView, Lookup, PlateView, Recipes, RecipeView, Meals, MealEditor } from './Nutrition';
 import { LibRecipeView } from './RecipeLibrary';
+import AddFood from './AddFood';
 import { TOPICS } from '../data/nutrition';
 import type { Recipe } from '../lib/plateApi';
 
 type Tab = 'today' | 'scan' | 'recipes' | 'learn';
-type V = { v: 'main' } | { v: 'topic'; id: string } | { v: 'food'; food: Food; from?: 'offline' | 'online' } | { v: 'label' } | { v: 'meal'; meal: Meal | null; addMany?: MealFood[] }
+type V = { v: 'main' } | { v: 'addFood' } | { v: 'topic'; id: string } | { v: 'food'; food: Food; from?: 'offline' | 'online' } | { v: 'label' } | { v: 'meal'; meal: Meal | null; addMany?: MealFood[] }
   | { v: 'plate'; source: 'camera' | 'library' } | { v: 'recipe'; recipe: Recipe } | { v: 'lib'; id: number } | { v: 'days' };
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -31,6 +32,9 @@ export default function FoodScreen() {
   const [tab, setTab] = useState<Tab>('today');
   const [view, setView] = useState<V>({ v: 'main' });
   const [scanNow, setScanNow] = useState(0);
+  const [added, setAdded] = useState('');
+  const { mealAction } = useStore();
+  const doneAdding = (msg: string) => { setAdded(msg); setTab('today'); setView({ v: 'main' }); };
   const back = () => setView({ v: 'main' });
   useHardwareBack(back, view.v !== 'main');
   const openScan = () => { setTab('scan'); setScanNow(Date.now()); setView({ v: 'main' }); };
@@ -40,7 +44,13 @@ export default function FoodScreen() {
   else if (view.v === 'food') body = <FoodView f={view.food} from={view.from} onBack={back} onLabel={() => setView({ v: 'label' })} onAdded={() => { setTab('today'); back(); }} />;
   else if (view.v === 'label') body = <LabelCheck onBack={back} />;
   else if (view.v === 'meal') body = <MealEditor meal={view.meal} addMany={view.addMany} onDone={() => { setTab('today'); back(); }} />;
-  else if (view.v === 'plate') body = <PlateView source={view.source} onBack={back} onRecipe={(recipe) => setView({ v: 'recipe', recipe })} onSave={(foods) => setView({ v: 'meal', meal: null, addMany: foods })} />;
+  else if (view.v === 'addFood') body = <AddFood onBack={back} onAdded={doneAdding} />;
+  else if (view.v === 'plate') body = <PlateView source={view.source} onBack={back} onRecipe={(recipe) => setView({ v: 'recipe', recipe })} onSave={(foods) => {
+    // One tap: the plate goes into today's meal for this time of day and counts toward the range straight away.
+    const slot = slotNow(new Date().getHours()); const total = foods.reduce((a, f) => a + (f.kcal ?? 0), 0);
+    const r = mealAction((l) => addFoods(l, ymd(Date.now()), slot, foods, Date.now()));
+    if (r.ok) doneAdding(`Added your plate to ${SLOT_LABEL[slot].toLowerCase()}${total ? ` (about ${total} kcal)` : ''}.`); else setView({ v: 'meal', meal: null, addMany: foods });
+  }} />;
   else if (view.v === 'recipe') body = <RecipeView r={view.recipe} onBack={back} />;
   else if (view.v === 'lib') body = <LibRecipeView id={view.id} onBack={back} />;
   else if (view.v === 'days') body = <View style={{ flex: 1 }}><View style={{ paddingHorizontal: 20 }}><SubHeader onBack={back} backLabel="Food" title="All meals" /></View><Meals onEdit={(meal) => setView({ v: 'meal', meal })} /></View>;
@@ -48,7 +58,8 @@ export default function FoodScreen() {
     <View style={{ flex: 1 }}>
       <Header />
       <View style={{ paddingHorizontal: 20, paddingBottom: space.md }}><Segmented options={[['today', 'Today'], ['scan', 'Scan'], ['recipes', 'Recipes'], ['learn', 'Learn']]} value={tab} onChange={setTab} /></View>
-      {tab === 'today' && <Today onScan={openScan} onLabel={() => setView({ v: 'label' })} onPlate={(source) => setView({ v: 'plate', source })} onAdd={() => setView({ v: 'meal', meal: null })} onEdit={(meal) => setView({ v: 'meal', meal })} onDays={() => setView({ v: 'days' })} />}
+      {tab === 'today' && added ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}><Notice text={added} tone="success" icon="checkmark-circle" /></View> : null}
+      {tab === 'today' && <Today onScan={openScan} onLabel={() => setView({ v: 'label' })} onPlate={(source) => setView({ v: 'plate', source })} onAdd={() => { setAdded(''); setView({ v: 'addFood' }); }} onEdit={(meal) => setView({ v: 'meal', meal })} onDays={() => setView({ v: 'days' })} />}
       {tab === 'scan' && <Lookup autoScan={scanNow} onOpen={(food, from) => setView({ v: 'food', food, from })} onLabel={() => setView({ v: 'label' })} />}
       {tab === 'recipes' && <Recipes onOpen={(recipe) => setView({ v: 'recipe', recipe })} onOpenLib={(id) => setView({ v: 'lib', id })} />}
       {tab === 'learn' && <Learn onOpen={(id) => setView({ v: 'topic', id })} />}
@@ -101,7 +112,7 @@ function Today({ onScan, onLabel, onPlate, onAdd, onEdit, onDays }: { onScan: ()
         <Tile icon="barcode-outline" title="Scan barcode" sub="Works offline" onPress={onScan} tint="#5B3DF5" />
         <Tile icon="scan-outline" title="Check ingredients" sub="Halal from a photo" onPress={onLabel} tint="#0E9F6E" />
         <Tile icon="camera-outline" title="Photo of plate" sub="AI counts it" onPress={() => onPlate('camera')} tint="#E0891B" />
-        <Tile icon="add" title="Add food" sub="Type it in" onPress={onAdd} tint="#3B82F6" />
+        <Tile icon="add" title="Add what you ate" sub="Type it in" onPress={onAdd} tint="#3B82F6" />
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: space.lg, marginBottom: 8 }}>

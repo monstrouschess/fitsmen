@@ -101,10 +101,11 @@ function LockPanel() {
     setBusy(true); setMsg('');
     const r = await activate(chosen, end);
     setBusy(false); refresh();
-    setMsg(r.ok ? '' : lockStatus().kind === 'bedtime' && lockStatus().active ? 'Your bedtime lock is on. It ends at your wake-up time.' : r.reason === 'permission_denied' ? 'Turn on both permissions first. Settings opened for you; come back here afterwards.' : r.reason === 'no_apps' ? 'Pick at least one app to lock.' : r.reason === 'unavailable' ? 'App locking is not in this build.' : 'The lock could not start. Check the permissions and try again.');
+    setMsg(r.ok ? '' : lockStatus().kind === 'bedtime' && lockStatus().active ? 'Your bedtime lock is on. It ends at your wake-up time.' : lockStatus().kind === 'workout' && lockStatus().active ? "Your workout lock is on. It ends when today's workout is done." : r.reason === 'permission_denied' ? 'Turn on both permissions first. Settings opened for you; come back here afterwards.' : r.reason === 'no_apps' ? 'Pick at least one app to lock.' : r.reason === 'unavailable' ? 'App locking is not in this build.' : 'The lock could not start. Check the permissions and try again.');
   };
   const bedtime = st.active && st.kind === 'bedtime';
-  const pill = !st.available ? 'Not in this build' : bedtime ? 'Bedtime lock is on' : st.active ? `Locked for ${remaining(st.endsAt, now)}` : ready ? 'Ready' : 'Permissions needed';
+  const workoutLock = st.active && st.kind === 'workout';
+  const pill = !st.available ? 'Not in this build' : bedtime ? 'Bedtime lock is on' : workoutLock ? 'Workout first' : st.active ? `Locked for ${remaining(st.endsAt, now)}` : ready ? 'Ready' : 'Permissions needed';
 
   return (
     <View>
@@ -117,7 +118,9 @@ function LockPanel() {
             <Text style={{ fontFamily: font.medium, fontSize: 13, color: st.active ? '#FFC857' : ready ? '#7EE2B8' : game.dim }}>{pill}</Text>
           </View>
         </View>
-        {st.active ? (<>
+        {workoutLock ? (
+          <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 8 }}>It's past your workout time, so your apps are locked. Finish today's whole workout and they open straight away (otherwise at midnight). Calls always work.</Text>
+        ) : st.active ? (<>
           <Text style={{ fontFamily: font.display, fontSize: 44, color: game.text, marginTop: 12, letterSpacing: -1.5, fontVariant: ['tabular-nums'] }}>{remaining(st.endsAt, now)}</Text>
           {bedtime ? <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>Your apps open at your wake-up time. There is no early unlock, so get some sleep. Calls always work.</Text>
             : <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim }}>{chosen.length} app{chosen.length === 1 ? '' : 's'} locked. Opening one shows the lock screen instead.</Text>}

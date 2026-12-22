@@ -22,15 +22,16 @@ type Native = {
   setWorkoutTimes(json: string): boolean; workoutChoice(): { choice: string; at: number }; markWorkoutChoice(what: string): boolean; foodLookup(code: string): string | null; foodDbInfo(): string; previewWorkoutTime(): boolean; previewSleepPrompt(): boolean;
   bedtimeStatus(): { enabled: boolean; bed: number; wake: number; exactAlarms: boolean };
   openExactAlarmSettings(): void;
+  setWorkoutApps?(appIds: string[]): boolean; workoutDone?(date: string): boolean;   // from app 0.5.2
 };
 const native = requireOptionalNativeModule<Native>('FitsmenFocusLock');
 
 /** kind: 'bedtime' (cannot be ended early) or 'focus' (a Distraction Lock or a snooze lock). */
-export type LockStatus = { available: boolean; usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number; kind: 'bedtime' | 'focus' };
+export type LockStatus = { available: boolean; usageAccess: boolean; overlay: boolean; active: boolean; endsAt: number; kind: 'bedtime' | 'focus' | 'workout' };
 export function status(): LockStatus {
   const off = { usageAccess: false, overlay: false, active: false, endsAt: 0, kind: 'focus' as const };
   if (!native) return { available: false, ...off };
-  try { const s = native.status(); return { available: true, ...s, kind: s.kind === 'bedtime' ? 'bedtime' : 'focus' }; } catch { return { available: true, ...off }; }
+  try { const s = native.status(); return { available: true, ...s, kind: s.kind === 'bedtime' || s.kind === 'workout' ? s.kind : 'focus' }; } catch { return { available: true, ...off }; }
 }
 
 /** What decides whether reminders and the lock arrive on time on this phone. */
@@ -80,6 +81,10 @@ export function workoutChoice(): { choice: string; at: number } { try { return n
 export function markWorkoutChoice(what: string): void { try { native?.markWorkoutChoice(what); } catch { /* not in this build */ } }
 export function setWorkoutTimes(times: { day: number; minutes: number; title: string }[]): void { try { native?.setWorkoutTimes(JSON.stringify(times)); } catch { /* not in this build */ } }
 export const sleepModeAvailable = () => !!native;
+/** Workout lock (app 0.5.2 and later): at the workout alarm the chosen apps lock until the whole workout is done. */
+export const workoutLockAvailable = () => typeof native?.setWorkoutApps === 'function';
+export function setWorkoutApps(appIds: string[]): void { try { native?.setWorkoutApps?.(appIds); } catch { /* older app */ } }
+export function workoutDone(date: string): void { try { native?.workoutDone?.(date); } catch { /* older app */ } }
 
 /** Ends a Distraction Lock or snooze lock. A bedtime lock cannot be ended early (false). Always safe to call. */
 export async function release(): Promise<boolean> { try { return !!(await native?.release()); } catch { return false; } }

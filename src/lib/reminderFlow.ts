@@ -87,8 +87,16 @@ export function time12(t: string): string {
   return `${hh}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
 }
 export type AlarmStatus = { kind: 'done' | 'later' | 'passed' | 'next' | 'none'; title: string; detail: string | null };
+/** Why the workout lock cannot work on this phone, or null when it can. */
+export function workoutLockProblem(p: { available: boolean; usageAccess: boolean; overlay: boolean; apps: number }): { text: string; fix: 'update' | 'usage' | 'overlay' | 'apps' } | null {
+  if (!p.available) return { text: 'Update FITSMEN so your apps lock at workout time.', fix: 'update' };
+  if (!p.apps) return { text: 'Pick the apps to lock in Profile, Reminders & Distraction Lock.', fix: 'apps' };
+  if (!p.usageAccess) return { text: 'Allow Usage access so your apps lock at workout time.', fix: 'usage' };
+  if (!p.overlay) return { text: 'Allow Display over other apps for the workout screen and the lock.', fix: 'overlay' };
+  return null;
+}
 /** What Home says about the workout alarm. Monday = 0. Rest days (null time) are skipped. Never pushy. */
-export function alarmStatus(infos: DayInfo[], doneToday: boolean, now: Date): AlarmStatus {
+export function alarmStatus(infos: DayInfo[], doneToday: boolean, now: Date, locked = false): AlarmStatus {
   const today = (now.getDay() + 6) % 7; const hm = now.getHours() * 60 + now.getMinutes();
   const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   const next = (fromTomorrow: boolean): string | null => {
@@ -102,7 +110,7 @@ export function alarmStatus(infos: DayInfo[], doneToday: boolean, now: Date): Al
   const t = infos[today]?.time ?? null;
   if (doneToday) { const n = next(true); return { kind: 'done', title: 'Workout done today. Good job.', detail: n ? `Next workout alarm ${n}` : null }; }
   if (t && mins(t) > hm) return { kind: 'later', title: `Workout alarm at ${time12(t)} today`, detail: infos[today].title };
-  if (t) return { kind: 'passed', title: `Workout alarm rang at ${time12(t)}`, detail: 'There is still time today if you want it.' };
+  if (t) return { kind: 'passed', title: `Workout time was ${time12(t)}`, detail: locked ? "Your apps stay locked until today's whole workout is done." : 'Your workout is still waiting.' };
   const n = next(true);
   if (n) return { kind: 'next', title: 'No workout alarm today', detail: `Next one ${n}` };
   return { kind: 'none', title: 'No workout alarm set', detail: 'Set one in Profile, Reminder times.' };

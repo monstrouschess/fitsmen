@@ -10,7 +10,8 @@ import * as Notifications from 'expo-notifications';
 import Tabs from './src/navigation/Tabs';
 import AuthScreen from './src/screens/AuthScreen';
 import Onboarding from './src/screens/Onboarding';
-import { setBedtime, setWorkoutTimes, sleepModeAvailable } from './src/lib/focusLock';
+import { setBedtime, setWorkoutTimes, sleepModeAvailable, setWorkoutApps, workoutDone } from './src/lib/focusLock';
+import { dateStr } from './src/lib/progress';
 import { lockList, validBedtime, workoutTimes } from './src/lib/lockLogic';
 import { StoreProvider, useStore } from './src/store';
 import { colors, scheme } from './src/theme';
@@ -38,6 +39,11 @@ function BedtimeSync() {
   // Workout reminders also open the full-screen "It's workout time" screen.
   const times = JSON.stringify(workoutTimes(data.reminders, (data.programme?.days ?? []).map((d) => d?.title ?? null)));
   React.useEffect(() => { setWorkoutTimes(JSON.parse(times)); }, [times]);
+  // Workout lock: the same apps as the bedtime lock, unlocked as soon as today's whole workout is finished.
+  React.useEffect(() => { setWorkoutApps(pkgs ? pkgs.split(',') : []); }, [pkgs]);
+  const today = dateStr(Date.now());
+  const doneToday = data.workouts.some((w) => w.status === 'completed' && w.date === today);
+  React.useEffect(() => { if (doneToday) workoutDone(today); }, [doneToday, today]);
   return null;
 }
 /** Checks for beaten records and finished duels when the app opens or comes back, and pays duel XP once. */

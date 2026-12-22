@@ -50,3 +50,9 @@ export async function capturePlate(source: 'camera' | 'library'): Promise<{ base
   if (!small.base64) throw new PlateError('bad_photo', 'That photo could not be read. Try another one.');
   return { base64: small.base64, uri: small.uri };
 }
+/** AI estimate for a typed food the app's own list does not know ("2 bowls of nihari"). */
+export async function estimateFood(food: string, amount: number, unit: string, signedIn: boolean): Promise<{ kcal: number; protein?: number; grams?: number; food?: string }> {
+  const d = await invoke({ action: 'estimate', food: food.slice(0, 60), amount, unit }, signedIn);
+  if (!d?.estimate) throw new PlateError('server', 'The reply could not be read. Try again.');
+  return d.estimate;
+}

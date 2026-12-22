@@ -38,6 +38,10 @@ object LockState {
   fun isActive(ctx: Context): Boolean = endsAt(ctx) > System.currentTimeMillis() && packages(ctx).isNotEmpty()
   /** A bedtime lock is running: it cannot be ended or replaced until the wake-up time. */
   fun isBedtime(ctx: Context): Boolean = isActive(ctx) && kind(ctx) == "bedtime"
+  /** A workout lock is running: the chosen apps stay locked until today's whole workout is done (or midnight). */
+  fun isWorkout(ctx: Context): Boolean = isActive(ctx) && kind(ctx) == "workout"
+  /** Bedtime and workout locks have no way out early. */
+  fun isStrict(ctx: Context): Boolean = isBedtime(ctx) || isWorkout(ctx)
 }
 
 /** Apps that are never blocked, whatever the user picks: calls, emergency, settings, the home screen and FITSMEN. */

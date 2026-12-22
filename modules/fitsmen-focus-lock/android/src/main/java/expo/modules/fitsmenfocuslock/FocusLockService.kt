@@ -39,9 +39,9 @@ class FocusLockService : Service() {
       LockState.clear(ctx)
       ctx.stopService(Intent(ctx, FocusLockService::class.java))
     }
-    /** Ends a Distraction Lock early. Refuses (false) during a bedtime lock. */
+    /** Ends a Distraction Lock early. Refuses (false) during a bedtime or workout lock. */
     fun endEarly(ctx: Context): Boolean {
-      if (LockState.isBedtime(ctx)) return false
+      if (LockState.isStrict(ctx)) return false
       stop(ctx); return true
     }
   }
@@ -55,7 +55,7 @@ class FocusLockService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (intent?.action == ACTION_RELEASE && !LockState.isBedtime(this)) { release(); return START_NOT_STICKY }
+    if (intent?.action == ACTION_RELEASE && !LockState.isStrict(this)) { release(); return START_NOT_STICKY }
     val endsAt = LockState.endsAt(this)
     // Always call startForeground first: Android requires it soon after startForegroundService.
     val n = notification(endsAt)
@@ -114,8 +114,9 @@ class FocusLockService : Service() {
     val until = if (endsAt > 0) DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(endsAt)) else ""
     val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
     return b.setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-      .setContentTitle(if (LockState.kind(this) == "bedtime") "Bedtime: get some sleep" else "Distraction Lock is on")
-      .setContentText(if (until.isNotEmpty()) "Your chosen apps open at $until. Calls always work." else "Your chosen apps are locked.")
+      .setContentTitle(when (LockState.kind(this)) { "bedtime" -> "Bedtime: get some sleep"; "workout" -> "Workout first"; else -> "Distraction Lock is on" })
+      .setContentText(if (LockState.kind(this) == "workout") "Your chosen apps open when today's workout is done. Calls always work."
+        else if (until.isNotEmpty()) "Your chosen apps open at $until. Calls always work." else "Your chosen apps are locked.")
       .setOngoing(true)
       .setContentIntent(open)
       .build()

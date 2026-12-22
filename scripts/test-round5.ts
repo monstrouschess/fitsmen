@@ -32,8 +32,8 @@ ok('the publish script hashes every file (sha256) and writes a manifest for the 
 const block = src(K + 'BlockActivity.kt'), svc = src(K + 'FocusLockService.kt'), bed = src(K + 'Bedtime.kt'), mod = src(K + 'FitsmenFocusLockModule.kt');
 ok('the lock screen has no emergency unlock', !/Emergency unlock/.test(block) && !/Emergency release/.test(svc));
 ok('the lock screen has no way to end any lock early', !/endEarly|End lock early/.test(block));
-ok('release refuses a bedtime lock, from the app too', /fun endEarly\(ctx: Context\): Boolean \{\s*if \(LockState\.isBedtime\(ctx\)\) return false/.test(svc) && /AsyncFunction\("release"\) \{ FocusLockService\.endEarly\(ctx\) \}/.test(mod));
-ok('a focus lock cannot replace a bedtime lock (that would end it early)', /LockState\.isBedtime\(c\) \|\| !hasUsageAccess/.test(mod));
+ok('release refuses a bedtime lock, from the app too', /fun endEarly\(ctx: Context\): Boolean \{\s*if \(LockState\.isStrict\(ctx\)\) return false/.test(svc) && /AsyncFunction\("release"\) \{ FocusLockService\.endEarly\(ctx\) \}/.test(mod));
+ok('a focus lock cannot replace a bedtime lock (that would end it early)', /LockState\.isStrict\(c\) \|\| !hasUsageAccess/.test(mod));
 ok('changing the bedtime during the night never shortens tonight\'s lock', /if \(LockState\.endsAt\(c\) >= end\) \{ ensureRunning\(c\); return \}/.test(bed));
 ok('during the night the lock checks itself every 15 minutes, so a killed lock comes back', /now \+ 15 \* 60_000L/.test(bed));
 ok('the app has no End early, Not now or Cancel snooze buttons', !/End early|Not now|Cancel snooze and release|Release lock and end snooze|Cancel and close/.test(src('src/screens/FocusSettings.tsx') + src('src/screens/ReminderOverlay.tsx')) && !/"Not today"/.test(src(K + 'WorkoutTime.kt')) && /override fun onBackPressed\(\) \{ WorkoutTime\.snooze/.test(src(K + 'WorkoutTime.kt')));
@@ -108,7 +108,7 @@ ok('the XP list uses the real numbers', ways.includes(`+${COMPLETE_XP} XP`) && w
 ok('tapping the rank card opens the ladder on Home and Progress', /RankCardLadder/.test(src('src/screens/HomeScreen.tsx')) && /RankCardLadder/.test(src('src/screens/ProgressScreen.tsx')));
 // ---------- Co-op and late reminders ----------
 const wt = src(K + 'WorkoutTime.kt');
-ok('a workout reminder more than an hour late is dropped (no workout time at bedtime)', /LATE_MS = 60 \* 60_000L/.test(wt) && /putExtra\("at", n\.first\)/.test(wt) && /System\.currentTimeMillis\(\) - at <= WorkoutTime\.LATE_MS/.test(wt));
+ok('a workout screen more than an hour late does not pop up (the lock still applies the same day)', /LATE_MS = 60 \* 60_000L/.test(wt) && /putExtra\("at", n\.first\)/.test(wt) && /now - at <= WorkoutTime\.LATE_MS\) WorkoutTime\.show/.test(wt) && /WorkoutTime\.today\(at\) == WorkoutTime\.today\(now\)\) WorkoutTime\.lock\(c\)/.test(wt));
 ok('raid: 30 HP per squad member, every set is a hit, the same boss for the whole squad', raidHp(3) === 90 && challengeValue('raid', { workouts: 2, sets: 17, habitCheckins: 4 }) === 17 && bossFor('abc').name === bossFor('abc').name);
 ok('raid state: HP left, down at 0, never negative', raidState(50, 2).left === 10 && !raidState(50, 2).down && raidState(70, 2).left === 0 && raidState(70, 2).down && raidState(5, 1, null, '2026-12-22').down);
 ok('raid wording never blames anyone', !/fail|lost|lose|lazy you|weak/i.test([raidLine(0, 3, 0, true), raidLine(20, 3, 5, true), raidLine(20, 3, 0, false), raidLine(90, 3, 30, true)].join(' ')));

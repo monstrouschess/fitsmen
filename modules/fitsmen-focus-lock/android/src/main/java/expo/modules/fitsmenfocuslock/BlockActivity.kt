@@ -55,6 +55,7 @@ class BlockActivity : Activity() {
   )
 
   private val isBedtime get() = LockState.kind(this) == "bedtime"
+  private val isWorkout get() = LockState.kind(this) == "workout"
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -88,7 +89,7 @@ class BlockActivity : Activity() {
       setOnClickListener { onTap() }
     }
     val lp = { LinearLayout.LayoutParams(MATCH_PARENT, (52 * dp).toInt()).apply { topMargin = (12 * dp).toInt() } }
-    primary = button(if (isBedtime) "Open FITSMEN" else "Do 10 push-ups instead", true) { openFitsmen() }
+    primary = button(if (isBedtime) "Open FITSMEN" else if (isWorkout) "Start my workout" else "Do 10 push-ups instead", true) { openFitsmen() }
     root.addView(primary, lp().apply { topMargin = (32 * dp).toInt() })
     root.addView(button("Go to home screen", false) { goHome() }, lp())
     root.addView(text(13f, "#8A8794").apply { this.text = "Calls and emergency calls always work." }, wrap(18))
@@ -112,7 +113,13 @@ class BlockActivity : Activity() {
     val until = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(end))
     countdown.text = left(end - now)
     val tipIndex = ((now / 60_000L) % 4).toInt()
-    if (isBedtime) {
+    if (isWorkout) {
+      badge.text = "WORKOUT FIRST"
+      title.text = "$label opens after your workout"
+      countdown.visibility = View.GONE
+      sub.text = "Finish today's whole workout in FITSMEN and your apps open straight away."
+      tries.visibility = View.GONE
+    } else if (isBedtime) {
       badge.text = "BEDTIME"
       title.text = "Get some sleep"
       sub.text = "$label opens at $until.\n${sleepTips[tipIndex % sleepTips.size]}"
