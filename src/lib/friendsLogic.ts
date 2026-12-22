@@ -292,3 +292,31 @@ export function cheerCounts(rows: CheerRow[], me: string): Map<number, { counts:
   }
   return out;
 }
+
+/* ---------- the friends' week ---------- */
+export type DayMark = 'done' | 'missed' | 'today' | 'future';
+/** Monday to Sunday for one person: trained (done), a past day without a workout (missed), today (not yet) or still to come. */
+export function weekMarks(days: string[], monday: string, today: string): DayMark[] {
+  const set = new Set(days);
+  const [y, m, d] = monday.split('-').map(Number);
+  return Array.from({ length: 7 }, (_, i) => {
+    const t = new Date(y, m - 1, d + i);
+    const k = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    return set.has(k) ? 'done' : k < today ? 'missed' : k === today ? 'today' : 'future';
+  });
+}
+/** Can I nudge this friend today? Only if they have not trained today, I have not nudged them today, and they allow nudges. */
+export function canNudge(today: DayMark | undefined, alreadyNudged: boolean, allowNudges: boolean): boolean {
+  return allowNudges && !alreadyNudged && today !== 'done';
+}
+export const NOTIF_ICON: Record<string, string> = { request: 'person-add', accepted: 'people', nudge: 'hand-left', cheer: 'flame', duel: 'flash', duel_beaten: 'flash', challenge: 'flag' };
+
+// Phone alerts for friend notifications (used by friendAlerts). Beaten records come from beatenWatch instead.
+export const ALERT_KINDS = ['request', 'accepted', 'nudge', 'cheer', 'duel', 'challenge'];
+export const MAX_ALERTS = 3;
+
+/** Which rows to show: unread, newer than the last one shown, of a kind we alert for; newest last, at most 3. */
+export function newAlerts(rows: { id: number; kind: string; body: string; read_at?: string | null }[], lastSeen: number) {
+  return rows.filter((r) => r.id > lastSeen && !r.read_at && ALERT_KINDS.includes(r.kind)).sort((a, b) => a.id - b.id).slice(-MAX_ALERTS);
+}
+

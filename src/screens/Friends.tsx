@@ -10,7 +10,8 @@ import { Screen, Button, PrimaryButton, IconButton, Group, Row, Avatar, Empty, N
 import { colors, font, game, radius, space, type } from '../theme';
 import { useStore } from '../store';
 import { supabase } from '../lib/supabase';
-import { call, loadState, syncMine, readCache, writeCache, FriendsError, type FriendsState, type Friend, type Challenge } from '../lib/friendsApi';
+import { call, loadState, syncMine, readCache, writeCache, FriendsError, nudge, readNotifications, setNudges, mondayOf, localDay, type FriendsState, type Friend, type Challenge } from '../lib/friendsApi';
+import { weekMarks, canNudge, NOTIF_ICON, type DayMark } from '../lib/friendsLogic';
 import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, duelBonuses, feedLines, seasonOf, prevSeason, seasonName, seasonDaysLeft, seasonBoard, seasonAward, type ChallengeKind, type Privacy, bossFor, raidState, raidLine, CHEERS, cheerCounts, type CheerRow as CheerRowT } from '../lib/friendsLogic';
 import { placeBoard, boardLine, tierFor, type Board, type Placed } from '../lib/ranks';
 import { useInvite } from '../lib/inviteLink';
@@ -18,7 +19,7 @@ import { levelInfo, rankNumber, xpTotal } from '../lib/progress';
 import { fmtValue } from '../lib/records';
 
 type Tab = 'records' | 'board' | 'friends' | 'requests' | 'challenges' | 'feed';
-type View_ = { v: 'main' } | { v: 'add' } | { v: 'privacy' } | { v: 'friend'; id: string } | { v: 'compare'; id: string } | { v: 'report'; id: string; name: string } | { v: 'newChallenge' };
+type View_ = { v: 'main' } | { v: 'add' } | { v: 'privacy' } | { v: 'notifications' } | { v: 'friend'; id: string } | { v: 'compare'; id: string } | { v: 'report'; id: string; name: string } | { v: 'newChallenge' };
 const REPORT_CATEGORIES: [string, string][] = [['harassment', 'Bullying or harassment'], ['inappropriate_name', 'Inappropriate name or avatar'], ['spam', 'Spam'], ['other', 'Something else']];
 const BLOCKED_NAMES = 'fitsmen:friends:blocked-names';
 
@@ -80,6 +81,7 @@ export default function FriendsScreen() {
   // Android Back inside a sub-view goes up one level instead of leaving the tab.
   useHardwareBack(() => (view.v === 'compare' || view.v === 'report' ? setView({ v: 'friend', id: view.id }) : back()), view.v !== 'main');
   const friend = (id: string) => state?.friends.find((f) => f.id === id) ?? null;
+  const unread = (state?.notifications ?? []).filter((n) => !n.read).length;
   const me = state?.me ?? null;
 
   // ---------------- gates: no backend, local mode ----------------
@@ -92,6 +94,7 @@ export default function FriendsScreen() {
   else if (state && me) {
     if (view.v === 'add') body = <AddFriend me={me} invite={invite ?? null} busy={busy} note={note} onBack={back}
       onSend={(text) => { const code = parseInvite(text); return act(() => call('sendRequest', code ? { invite: code } : { username: text.trim().toLowerCase() }), 'Request sent. They will see it in their requests.'); }} />;
+    else if (view.v === 'notifications') body = <NotificationsView state={state} onBack={back} />;
     else if (view.v === 'privacy') body = <PrivacyView me={me} busy={busy} note={note} onBack={back} blocked={state.blocked} names={blockedNames}
       onSave={(p) => act(() => call('setProfile', { username: me.username, avatar: me.avatar, border: me.border, ...p }).then(() => call('publishStats', statsPayload(data, Date.now()))), 'Saved. Friends now see only what you chose.')}
       onUnblock={(id) => act(() => call('unblock', { userId: id }), 'Unblocked. They are not your friend again unless one of you sends a new request.')} />;
@@ -158,6 +161,7 @@ export default function FriendsScreen() {
 
 
         {tab === 'challenges' && (<>
+          <WeekCard state={state} data={data} busy={busy} onNudge={(f) => act(() => nudge(f.id, localDay(new Date())), `Nudged ${f.username}. They'll get a notification.`)} />
           {state.challenges.length === 0 ? (
             <Empty icon="flag-outline" title="No challenges this week" body="Friendly weekly challenges count what you do together. Nobody is ranked, and rest days are always fine.">
               <Button label="Start a challenge" icon="add" disabled={state.friends.length === 0} onPress={() => setView({ v: 'newChallenge' })} />
@@ -177,6 +181,10 @@ export default function FriendsScreen() {
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
       {view.v === 'main' && <View style={s.header}>
         <Text style={[type.display, { flex: 1 }]}>Friends</Text>
+        {me && <View>
+          <IconButton icon="notifications-outline" label={`Notifications${unread ? `, ${unread} new` : ''}`} onPress={() => { setView({ v: 'notifications' }); if (unread) readNotifications().then(() => refresh()); }} />
+          {unread > 0 && <View style={s.badge} pointerEvents="none"><Text style={s.badgeText}>{unread > 9 ? '9+' : unread}</Text></View>}
+        </View>}
         {me && <IconButton icon="shield-checkmark-outline" label="What friends can see" onPress={() => setView({ v: 'privacy' })} />}
         {me && <IconButton icon="person-add" label="Add a friend" tone="accent" onPress={() => setView({ v: 'add' })} />}
       </View>}
@@ -314,11 +322,22 @@ function PrivacySwitches({ p, setP }: { p: Privacy; setP: (p: Privacy) => void }
   </>);
 }
 
+function NudgeSwitch({ me }: { me: any }) {
+  const [on, setOn] = useState(me.allowNudges !== false);
+  return (
+    <View style={[s.switchRow, { marginTop: space.md, backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border }]}>
+      <View style={{ flex: 1 }}><Text style={type.body}>Let friends nudge me</Text><Text style={type.caption}>A friend can send one "time for today's workout" a day.</Text></View>
+      <Switch value={on} onValueChange={(v) => { setOn(v); setNudges(v).catch(() => setOn(!v)); }} trackColor={{ true: colors.ink, false: colors.surfaceHigher }} thumbColor="#FFFFFF" accessibilityLabel="Let friends nudge me" />
+    </View>
+  );
+}
+
 function PrivacyView({ me, busy, note, onBack, onSave, blocked, names, onUnblock }: { me: any; busy: boolean; note: string; onBack: () => void; onSave: (p: Privacy) => void; blocked: string[]; names: Record<string, string>; onUnblock: (id: string) => void }) {
   const [p, setP] = useState<Privacy>({ shareLevel: me.shareLevel, shareXp: me.shareXp, shareWorkouts: me.shareWorkouts, shareRecords: me.shareRecords });
   return (
     <ScrollView contentContainerStyle={s.page}>
       <SubHeader onBack={onBack} backLabel="Friends" title="Privacy" />
+      <NudgeSwitch me={me} />
       <PrivacySwitches p={p} setP={setP} />
       {note ? <View style={{ marginTop: space.md }}><Notice text={note} tone="accent" /></View> : null}
       <View style={{ marginTop: space.lg }}><PrimaryButton label={busy ? 'Saving…' : 'Save'} onPress={busy ? undefined : () => onSave(p)} /></View>
@@ -577,6 +596,11 @@ function Feed({ state, me, onAdd }: { state: FriendsState; me: NonNullable<Frien
 }
 
 const s = StyleSheet.create({
+  badge: { position: 'absolute', top: 2, right: 2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: font.semibold, fontSize: 11, color: '#FFFFFF' },
+  weekRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  day: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  nudge: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30, paddingHorizontal: 10, borderRadius: 999, backgroundColor: 'rgba(255,200,87,0.18)' },
   feedRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: space.md, paddingVertical: 12 },
   cheer: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 9, borderRadius: 999, backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border },
   cheerOn: { backgroundColor: colors.tint, borderColor: colors.purple },
@@ -606,3 +630,71 @@ const s = StyleSheet.create({
   boardYou: { backgroundColor: 'rgba(139,108,255,0.14)', borderColor: '#8B6CFF' },
   chTotal: { fontFamily: font.display, fontSize: 40, lineHeight: 44, letterSpacing: -1.5, color: game.text, fontVariant: ['tabular-nums'] },
 });
+
+/* ---------------- This week: who trained which day, and nudges ---------------- */
+const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+function DayDot({ m, letter }: { m: DayMark; letter: string }) {
+  const bg = m === 'done' ? '#3DDC84' : m === 'missed' ? 'rgba(255,255,255,0.08)' : 'transparent';
+  return (
+    <View style={[s.day, { backgroundColor: bg, borderWidth: m === 'today' || m === 'future' ? 1.5 : 0, borderColor: m === 'today' ? '#FFC857' : 'rgba(255,255,255,0.2)' }]}
+      accessibilityLabel={`${letter}: ${m === 'done' ? 'trained' : m === 'missed' ? 'no workout' : m === 'today' ? 'today, not yet' : 'to come'}`}>
+      {m === 'done' ? <Ionicons name="checkmark" size={15} color="#0E0E14" /> : m === 'missed' ? <Ionicons name="close" size={13} color="rgba(255,255,255,0.35)" /> : <Text style={{ fontFamily: font.semibold, fontSize: 11, color: m === 'today' ? '#FFC857' : 'rgba(255,255,255,0.45)' }}>{letter}</Text>}
+    </View>
+  );
+}
+function WeekCard({ state, data, busy, onNudge }: { state: FriendsState; data: any; busy: boolean; onNudge: (f: Friend) => void }) {
+  const now = new Date(), monday = mondayOf(now), today = localDay(now);
+  const dayList = state.days ?? [];
+  const myDays = [...new Set([...dayList.filter((d) => d.userId === state.me!.id).map((d) => d.day), ...data.workouts.filter((w: any) => w.status === 'completed').map((w: any) => w.date)])];
+  const people: { f: Friend | null; name: string; avatar: string; days: string[] | null }[] = [
+    { f: null, name: 'You', avatar: state.me!.avatar, days: myDays },
+    ...state.friends.map((f) => ({ f, name: f.username, avatar: f.avatar, days: f.shareWorkouts ? dayList.filter((d) => d.userId === f.id).map((d) => d.day) : null })),
+  ];
+  const todayIdx = (now.getDay() + 6) % 7;
+  return (
+    <GameCard style={{ marginBottom: space.md }}>
+      <Text style={{ fontFamily: font.display, fontSize: 18, color: game.text }}>This week</Text>
+      <Text style={{ fontFamily: font.regular, fontSize: 13, color: game.dim, marginTop: 2 }}>Who trained which day. Nudge a friend who hasn't trained yet today.</Text>
+      <View style={[s.weekRow, { paddingBottom: 0 }]}>
+        <View style={{ width: 96 }} />
+        {DAY_LETTER.map((l, i) => <Text key={i} style={{ width: 26, textAlign: 'center', fontFamily: font.semibold, fontSize: 11, color: i === todayIdx ? '#FFC857' : game.dim }}>{l}</Text>)}
+      </View>
+      {people.map((p) => {
+        const marks = p.days ? weekMarks(p.days, monday, today) : null;
+        const nudged = !!p.f && (state.nudgesSent ?? []).some((n) => n.to === p.f!.id && n.day === today);
+        const can = !!p.f && canNudge(marks?.[todayIdx], nudged, p.f.allowNudges !== false);
+        return (
+          <View key={p.f?.id ?? 'me'} style={s.weekRow}>
+            <View style={{ width: 96, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Avatar value={p.avatar} name={p.name} size={26} />
+              <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 13.5, color: game.text }} numberOfLines={1}>{p.name}</Text>
+            </View>
+            {marks ? marks.map((m, i) => <DayDot key={i} m={m} letter={DAY_LETTER[i]} />) : <Text style={{ flex: 1, fontFamily: font.regular, fontSize: 12.5, color: game.dim }}>Doesn't share workouts</Text>}
+            {p.f && (nudged ? <Text style={{ fontFamily: font.medium, fontSize: 12, color: game.dim, marginLeft: 'auto' }}>Nudged</Text>
+              : can ? <Pressable onPress={busy ? undefined : () => onNudge(p.f!)} style={[s.nudge, { marginLeft: 'auto' }]} accessibilityRole="button" accessibilityLabel={`Nudge ${p.name}`}>
+                  <Ionicons name="hand-left" size={14} color="#FFC857" /><Text style={{ fontFamily: font.semibold, fontSize: 12.5, color: '#FFC857' }}>Nudge</Text>
+                </Pressable> : null)}
+          </View>
+        );
+      })}
+      {!state.me!.shareWorkouts && <Text style={{ fontFamily: font.regular, fontSize: 12.5, color: game.dim, marginTop: 6 }}>Your friends can't see your days yet. Turn on "Workouts" in What friends can see (the shield, top right).</Text>}
+    </GameCard>
+  );
+}
+
+/* ---------------- Notifications ---------------- */
+function NotificationsView({ state, onBack }: { state: FriendsState; onBack: () => void }) {
+  const list = state.notifications ?? [];
+  const ago = (at: string) => { const m = Math.round((Date.now() - Date.parse(at)) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  return (
+    <ScrollView contentContainerStyle={s.page}>
+      <SubHeader onBack={onBack} backLabel="Friends" title="Notifications" />
+      {list.length === 0 ? <Empty icon="notifications-outline" title="Nothing yet" body="Friend requests, accepted requests, nudges, cheers, duels and raids show up here." />
+        : <Group>{list.map((n) => (
+          <View key={n.id} style={[s.feedRow, !n.read && { backgroundColor: colors.tint }]}>
+            <View style={[s.feedIcon, { backgroundColor: colors.surfaceHigher }]}><Ionicons name={(NOTIF_ICON[n.kind] ?? 'notifications') as any} size={16} color={colors.purple} /></View>
+            <View style={{ flex: 1 }}><Text style={type.body}>{n.body}</Text><Text style={type.small}>{ago(n.at)}</Text></View>
+          </View>))}</Group>}
+    </ScrollView>
+  );
+}

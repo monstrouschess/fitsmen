@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { checkBeaten } from './src/lib/beatenWatch';
+import { startFriendAlerts } from './src/lib/friendAlerts';
 import { scheduleWindDown, cancelWindDown } from './src/lib/notify';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
@@ -53,6 +54,8 @@ function BeatenWatch() {
   }, [uid]);
   return null;
 }
+/** Friend requests, accepts, nudges, cheers, duels and raids as phone notifications while the app is open. */
+function FriendAlerts() { const { session } = useStore(); const uid = session?.user.id; React.useEffect(() => (uid ? startFriendAlerts(uid) : undefined), [uid]); return null; }
 function InviteLinks() { React.useEffect(() => startInviteLinks(), []); return null; }
 
 function Gate() {
@@ -66,7 +69,7 @@ function Gate() {
   if (!data.onboarded) return <Onboarding />;
   if (!data.bedtime) return <Onboarding only={['bedtime', 'wake', 'apps']} />;   // required for everyone, including people who finished setup earlier
   if (!data.birthDate || !data.sex) return <Onboarding only={['age', 'sex']} />;   // once, for people who set up before birthdate and body were asked
-  return <ReminderProvider><InviteLinks /><BedtimeSync /><BeatenWatch /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /><UpdateBar /></ReminderProvider>;
+  return <ReminderProvider><InviteLinks /><BedtimeSync /><BeatenWatch /><FriendAlerts /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /><UpdateBar /></ReminderProvider>;
 }
 export default function App() {
   return <SafeAreaProvider><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /><StoreProvider><Gate /></StoreProvider></SafeAreaProvider>;

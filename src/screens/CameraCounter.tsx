@@ -173,35 +173,40 @@ export default function CameraCounter(p: Props) {
 
           {(cam.state === 'active' || cam.state === 'paused') && (
             <View style={{ flex: 1, padding: space.md }}>
-              <View style={s.top}><Pill label={rec ? (rec.toBeat ? `Record attempt · ${rec.toBeat} to beat` : 'Record attempt') : `Set ${p.set} of ${p.sets} · target ${p.target}`} />
-                <Pressable onPress={() => { dispatch({ t: 'exit' }); p.onExit(); }} style={s.round} accessibilityLabel="Exit camera"><Ionicons name="close" size={20} color={colors.text} /></Pressable></View>
+              {/* Top: what this set is, and small solid buttons. */}
+              <View style={s.top}>
+                <View style={s.tag}><Text style={s.tagText} numberOfLines={1}>{rec ? (rec.toBeat ? `Record · ${rec.toBeat} to beat` : 'Record attempt') : `Set ${p.set} of ${p.sets}`}</Text></View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {cam.state === 'active' && <Pressable onPress={() => setFacing(facing === 'front' ? 'back' : 'front')} style={s.icon} accessibilityRole="button" accessibilityLabel={facing === 'front' ? 'Use back camera' : 'Use front camera'}><Ionicons name="camera-reverse-outline" size={20} color="#FFFFFF" /></Pressable>}
+                  {cam.state === 'active' && <Pressable onPress={() => dispatch({ t: 'pause' })} style={s.icon} accessibilityRole="button" accessibilityLabel="Pause"><Ionicons name="pause" size={20} color="#FFFFFF" /></Pressable>}
+                  {!rec && <Pressable onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} style={s.icon} accessibilityRole="button" accessibilityLabel="Count by hand"><Ionicons name="hand-left-outline" size={20} color="#FFFFFF" /></Pressable>}
+                  <Pressable onPress={() => { dispatch({ t: 'exit' }); p.onExit(); }} style={s.icon} accessibilityRole="button" accessibilityLabel="Exit camera"><Ionicons name="close" size={22} color="#FFFFFF" /></Pressable>
+                </View>
+              </View>
               <View style={{ flex: 1 }} />
               {cam.state === 'paused' ? (
                 <Card><Text style={type.title}>Camera paused</Text><Text style={[type.caption, { marginVertical: 8 }]}>The camera is off. {rec ? `${view.reps} reps` : `${view.reps} of ${p.target} reps`} counted so far.{error ? ` ${error}` : ''}</Text>
                   <PrimaryButton label="Resume camera" onPress={() => { setError(''); dispatch({ t: 'resume' }); }} />
                   {!rec && <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button size="sm" label="Switch to manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} /></View>}</Card>
-              ) : (
-                <View style={s.panel}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}><Text style={s.big}>{view.reps}</Text>{p.exercise === 'plank' ? <Text style={type.caption}>seconds</Text> : !rec && <Text style={type.caption}>/ {p.target}</Text>}</View><Pill label={st.label} tone={st.tone} />
+              ) : (<>
+                {(rec ? view.reps > 0 : reached) && <View style={{ marginBottom: 10 }}><PrimaryButton label={rec ? `Save ${view.reps}${p.exercise === 'plank' ? ' seconds' : ''} as my record` : 'Finish set'} onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View>}
+                {/* Bottom: just the count and the coach, solid so it is always readable. */}
+                <View style={s.hud}>
+                  <View>
+                  <View style={s.countBox}>
+                    <View style={[s.dot, { backgroundColor: view.status === 'tracking' || view.status === 'ready' || view.status === 'reached' ? '#3DDC84' : '#FFC857' }]} />
+                    <Text style={s.count} accessibilityLabel={`${view.reps} ${p.exercise === 'plank' ? 'seconds' : 'reps'}`}>{view.reps}</Text>
+                    <Text style={s.countOf}>{p.exercise === 'plank' ? 'sec' : rec ? 'reps' : `/ ${p.target}`}</Text>
                   </View>
-                  <Text style={[type.body, { marginTop: 6 }]}>{view.message}</Text>
-                  {formScore(view) && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
-                    <Pill label={`Form ${formScore(view)!.score}%`} tone={formScore(view)!.score >= 85 ? 'success' : formScore(view)!.score >= 70 ? 'purple' : 'warning'} />
-                    <Text style={[type.caption, { flex: 1 }]}>{formScore(view)!.tip}</Text>
-                  </View>}
-                  <View style={s.coachRow}>
-                    <CoachAvatar size={48} personality={p.personality ?? 0} speaking={talking} cheer={reached} />
-                    <View style={s.bubble}><Text style={type.label} numberOfLines={2}>{cue || (rec ? (reached ? 'New best. Keep your form clean.' : 'Good reps only. Stop when your form breaks.') : reached ? 'Target reached. Great set.' : 'I will count with you. Go when you are ready.')}</Text></View>
+                  {formScore(view) && <Text style={[s.form, { color: formScore(view)!.score >= 85 ? '#3DDC84' : formScore(view)!.score >= 70 ? '#FFFFFF' : '#FFC857' }]}>{`Form ${formScore(view)!.score}%`}</Text>}
                   </View>
-                  {(rec ? view.reps > 0 : reached) ? <View style={{ marginTop: 12 }}><PrimaryButton label={rec ? `Save ${view.reps}${p.exercise === 'plank' ? ' seconds' : ''} as my record` : 'Finish set'} onPress={() => { dispatch({ t: 'exit' }); p.onFinish(); }} /></View> : null}
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                    <Button size="sm" label="Pause" onPress={() => dispatch({ t: 'pause' })} />{!rec && <Button size="sm" label="Manual" onPress={() => { dispatch({ t: 'manual' }); p.onManual(); }} />}
-                    <Button size="sm" label={facing === 'front' ? 'Use back camera' : 'Use front camera'} onPress={() => setFacing(facing === 'front' ? 'back' : 'front')} />
+                  <View style={s.coach}>
+                    <CoachAvatar size={40} personality={p.personality ?? 0} speaking={talking} cheer={reached} />
+                    <Text style={s.coachText} numberOfLines={3}>{view.status === 'tracking' || view.status === 'reached' ? (cue || view.message) : view.message}</Text>
                   </View>
-                  <Text style={[type.caption, { marginTop: 10 }]}>{rec ? 'Stop when your form breaks or anything hurts. A record is never worth an injury.' : "Stop if anything hurts. You don't have to hit the target."}</Text>
                 </View>
-              )}
+                <Text style={s.safety}>{rec ? 'Stop when your form breaks or anything hurts. A record is never worth an injury.' : "Stop if anything hurts. You don't have to hit the target."}</Text>
+              </>)}
             </View>
           )}
         </SafeAreaView>
@@ -210,7 +215,19 @@ export default function CameraCounter(p: Props) {
   );
 }
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  tag: { flexShrink: 1, backgroundColor: 'rgba(14,14,20,0.88)', paddingHorizontal: 12, height: 36, borderRadius: 18, justifyContent: 'center' },
+  tagText: { fontFamily: font.semibold, fontSize: 14, color: '#FFFFFF' },
+  icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(14,14,20,0.88)', alignItems: 'center', justifyContent: 'center' },
+  hud: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(14,14,20,0.94)', borderRadius: 22, padding: 12 },
+  countBox: { flexDirection: 'row', alignItems: 'baseline', gap: 4, paddingHorizontal: 6 },
+  dot: { width: 10, height: 10, borderRadius: 5, marginRight: 4, alignSelf: 'center' },
+  count: { fontFamily: font.display, fontSize: 56, lineHeight: 62, color: '#FFFFFF', letterSpacing: -2, fontVariant: ['tabular-nums'] },
+  countOf: { fontFamily: font.semibold, fontSize: 16, color: 'rgba(255,255,255,0.7)' },
+  form: { fontFamily: font.semibold, fontSize: 13, paddingHorizontal: 6, marginTop: -2 },
+  safety: { fontFamily: font.medium, fontSize: 12, color: '#FFFFFF', textAlign: 'center', marginTop: 6, textShadowColor: 'rgba(0,0,0,0.9)', textShadowRadius: 4 },
+  coach: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  coachText: { flex: 1, fontFamily: font.medium, fontSize: 14.5, lineHeight: 19, color: '#FFFFFF' },
   coachRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
   bubble: { flex: 1, backgroundColor: colors.surfaceHigh, borderRadius: 14, borderTopLeftRadius: 4, paddingHorizontal: 12, paddingVertical: 8 },
   round: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },

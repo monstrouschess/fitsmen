@@ -95,7 +95,7 @@ ok('a real search: breakfast with eggs and bread, only what I have', filterRecip
 
 // ---------- Push-ups, camera, taps ----------
 ok('parallette push-ups count as push-ups on camera; pike and knee push-ups do not', cameraKind('x', 'Parallette push-ups') === 'pushup' && cameraKind('x', 'Push-ups') === 'pushup' && cameraKind('x', 'Pike push-ups') === null && cameraKind('x', 'Knee push-ups') === null);
-ok('a push-up only counts with a straight body line (back, hips and legs)', PUSHUP_MIN_LINE === 150 && PUSHUP_COUNT_LINE === 145 && /That one did not count/.test(src('src/lib/repCounter.ts')));
+ok('a push-up only counts with a straight body line (back, hips and legs)', PUSHUP_MIN_LINE === 140 && PUSHUP_COUNT_LINE === 130 && /That one did not count/.test(src('src/lib/repCounter.ts')));
 ok('the camera runs the pose model on the CPU and stops offering itself after two crashes', /useState\(Delegate\.CPU\)/.test(src('src/screens/CameraCounter.tsx')) && /CRASH_LIMIT = 2/.test(src('src/screens/CameraCounter.tsx')));
 ok('a tap that lands right after the screen changes is ignored (no accidental Skip rest)', tapLocked(1000, 1500, 1200) && !tapLocked(1000, 2300, 1200) && /disabled=\{bottom\.locked\}/.test(src('src/screens/TrainScreen.tsx')));
 

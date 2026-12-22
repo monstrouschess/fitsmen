@@ -56,6 +56,18 @@ export const ACTIONS: Record<string, Action> = {
   // A finished workout for the friends feed; the server writes the wording and checks the Workouts privacy switch.
   postWorkout: { fn: 'fs_post_workout', args: (b) => ({ p_name: need(str(b.name, 60)) }) },
   standings: { fn: 'fs_challenge_standings', args: (b) => ({ p_challenge: need(id(b.challengeId)) }) },
+  // Days this phone finished a workout (YYYY-MM-DD, up to 14), for the friends' week view.
+  logDays: { fn: 'fs_log_days', args: (b) => {
+    if (!Array.isArray(b.days) || b.days.length > 14 || !b.days.every((d: unknown) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))) throw BAD;
+    return { p_days: b.days };
+  } },
+  // A friendly nudge for today (once a day per friend; refused if they already trained or turned nudges off).
+  nudge: { fn: 'fs_nudge', args: (b) => {
+    if (typeof b.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.day)) throw BAD;
+    return { p_friend: need(id(b.friendId)), p_day: b.day };
+  } },
+  setNudges: { fn: 'fs_set_nudges', args: (b) => ({ p_allow: need(bool(b.allow)) }) },
+  readNotifications: { fn: 'fs_notifications_read', args: () => ({}) },
   // Cheer a friend's feed post (or take the cheer back). Only friends; never your own post.
   cheer: { fn: 'fs_cheer', args: (b) => {
     if (!['fire', 'strong', 'clap'].includes(b.kind)) throw BAD;

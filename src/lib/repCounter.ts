@@ -56,9 +56,9 @@ export const angle = (a: P, b: P, c: P) => {
 
 type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number; restOk?: boolean; restProblem?: string; hipAnkle?: number; line?: number; lineProblem?: string };
 /** Push-ups: shoulders, hips and heels in one line, legs straight. Below this the body is sagging, piking or kneeling. */
-export const PUSHUP_MIN_LINE = 150;
+export const PUSHUP_MIN_LINE = 140;   // 2026-12-22: was 150, too strict for a phone on the floor (body lines read a little bent)
 /** A rep whose body line dipped below this at any point is not counted (a little lower than the start check, for noise). */
-export const PUSHUP_COUNT_LINE = 145;
+export const PUSHUP_COUNT_LINE = 130;   // was 145
 /** Reads one frame. Uses the body side the camera sees best. Angles are computed in pixels so frame shape does not distort them.
  *  Landmarks should already be in screen orientation (see CameraCounter: the camera's raw frames may be turned 90 degrees). */
 export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): Meas {
@@ -93,7 +93,7 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
     const lineY = s.y + ((e.y - s.y) * (hp.x - s.x)) / ((e.x - s.x) || 1e-6);
     const lineProblem = legLine < PUSHUP_MIN_LINE && legLine <= hipLine ? 'Straighten your legs: knees off the floor.'
       : hp.y > lineY ? 'Lift your hips: keep a straight line from shoulders to heels.' : 'Lower your hips: keep a straight line from shoulders to heels.';
-    const flat = slope <= 45;
+    const flat = slope <= 55;   // phone propped low or high: allow a steeper view
     const ok = flat && line >= PUSHUP_MIN_LINE;
     return { visible: true, value: avg((q) => angle(q[0], q[1], q[2])), line, lineProblem, restOk: ok, restProblem: !flat ? 'Get into push-up position, side-on to the camera.' : ok ? undefined : lineProblem };
   }
