@@ -10,6 +10,8 @@ import { levelInfo, rankFor, rankNumber, xpTotal, dateStr, weekActivity, weekSta
 import { useToday } from '../lib/useToday';
 import { dayProgress, emptyDaily, habitState, routineState, setHabitDone, stepsDone, STARTER_HABITS, saveHabit } from '../lib/daily';
 import { DAYS } from '../lib/plan';
+import { dayInfos } from '../lib/notify';
+import { alarmStatus } from '../lib/reminderFlow';
 import HabitsHub, { Check, type HubTab } from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
 import { latestRecords, fmtValue } from '../lib/records';
@@ -25,18 +27,6 @@ import { RankCardLadder } from '../components/RankLadder';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const short = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-
-/** Next reminder from now, using the Monday-first reminder times. */
-function nextReminder(reminders: (string | null)[]): string | null {
-  const now = new Date(); const today = (now.getDay() + 6) % 7; const hm = now.getHours() * 60 + now.getMinutes();
-  for (let k = 0; k < 8; k++) {
-    const i = (today + k) % 7; const t = reminders[i]; if (!t) continue;
-    const [h, m] = t.split(':').map(Number);
-    if (k === 0 && h * 60 + m <= hm) continue;
-    return `${k === 0 ? 'Today' : k === 1 ? 'Tomorrow' : DAYS[i]} at ${t}`;
-  }
-  return null;
-}
 
 export default function HomeScreen() {
   const { data, today, todayPlan, dailyAction, session } = useStore();
@@ -64,7 +54,7 @@ export default function HomeScreen() {
   const weekDone = new Set(data.workouts.filter((r) => r.status === 'completed' && week.some((d) => d.day === r.date)).map((r) => r.date)).size;
   const goal = weeklyGoal(weekDone, data.days);
   const pr = latestRecords(data.workouts, 1)[0];
-  const reminder = nextReminder(data.reminders);
+  const alarm = alarmStatus(dayInfos(data), doneToday, new Date());
   const restDay = list !== null && list.length === 0;
   const sets = (list ?? []).reduce((a, e) => a + e.sets, 0);
 
@@ -91,6 +81,13 @@ export default function HomeScreen() {
                 <Text style={type.small}>{goal.met ? 'Weekly goal met. Nice work.' : `Weekly goal: ${goal.goal} training days`}</Text>
               </View>
               <GoalRing done={weekDone} days={data.days} />
+            </View>
+            <View style={[s.alarm, alarm.kind === 'done' && { backgroundColor: 'rgba(61,220,132,0.14)' }]} accessibilityLabel={[alarm.title, alarm.detail].filter(Boolean).join('. ')}>
+              <Ionicons name={alarm.kind === 'done' ? 'checkmark-circle' : alarm.kind === 'none' ? 'alarm-outline' : 'alarm'} size={22} color={alarm.kind === 'done' ? '#3DDC84' : colors.purple} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.alarmTitle}>{alarm.title}</Text>
+                {alarm.detail ? <Text style={type.small} numberOfLines={1}>{alarm.detail}</Text> : null}
+              </View>
             </View>
             <View style={s.weekStrip} accessibilityLabel={`This week: ${weekCount} workout${weekCount === 1 ? '' : 's'} done`}>
               {week.map((w, i) => { const rest = data.programme ? !data.programme.days[i] : false; const did = w.workouts > 0; const isToday = i === todayIdx;
@@ -180,7 +177,6 @@ export default function HomeScreen() {
               </View>
               <Text style={[type.caption, { marginTop: 12 }]}>{weekCount === 0 ? 'No workouts logged this week yet. Rest days count too.' : `${weekCount} workout${weekCount === 1 ? '' : 's'} this week.`}</Text>
             </View>
-            {reminder ? <Row icon="notifications-outline" title="Next reminder" value={reminder} /> : null}
             {pr ? <Row icon="trophy-outline" title="Latest personal record" subtitle={`${pr.name}: ${fmtValue(pr.value, pr.unit)}`} onPress={() => setTool('records')} /> : null}
           </Group>
 
@@ -215,6 +211,8 @@ const s = StyleSheet.create({
   today: { marginTop: space.lg, borderRadius: 28, padding: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, minHeight: 300 },
   weekStrip: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, marginBottom: 6 },
   wdot: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  alarm: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: space.md, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.surfaceHigher },
+  alarmTitle: { fontFamily: font.semibold, fontSize: 15.5, color: colors.text },
   todayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 24 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 18, marginTop: space.md, marginBottom: space.md },
   metaDivider: { width: 1, height: 28, backgroundColor: colors.borderStrong },

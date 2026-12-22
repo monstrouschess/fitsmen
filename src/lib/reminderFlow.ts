@@ -79,3 +79,31 @@ export function reduce(s: FlowState, a: Action): { state: FlowState; effects: Ef
   }
 }
 export const remainingMs = (s: Snooze, now: number) => Math.max(0, s.endsAt - now);
+
+/* ---------- Home: today's workout alarm ---------- */
+/** "5 PM", "5:30 PM" from "17:00" / "17:30". */
+export function time12(t: string): string {
+  const [h, m] = t.split(':').map(Number); const hh = h % 12 || 12;
+  return `${hh}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+}
+export type AlarmStatus = { kind: 'done' | 'later' | 'passed' | 'next' | 'none'; title: string; detail: string | null };
+/** What Home says about the workout alarm. Monday = 0. Rest days (null time) are skipped. Never pushy. */
+export function alarmStatus(infos: DayInfo[], doneToday: boolean, now: Date): AlarmStatus {
+  const today = (now.getDay() + 6) % 7; const hm = now.getHours() * 60 + now.getMinutes();
+  const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const next = (fromTomorrow: boolean): string | null => {
+    for (let k = fromTomorrow ? 1 : 0; k < 8; k++) {
+      const i = (today + k) % 7; const t = infos[i]?.time; if (!t) continue;
+      if (k === 0 && mins(t) <= hm) continue;
+      return `${k === 0 ? 'today' : k === 1 ? 'tomorrow' : DAYS[i]} at ${time12(t)}`;
+    }
+    return null;
+  };
+  const t = infos[today]?.time ?? null;
+  if (doneToday) { const n = next(true); return { kind: 'done', title: 'Workout done today. Good job.', detail: n ? `Next workout alarm ${n}` : null }; }
+  if (t && mins(t) > hm) return { kind: 'later', title: `Workout alarm at ${time12(t)} today`, detail: infos[today].title };
+  if (t) return { kind: 'passed', title: `Workout alarm rang at ${time12(t)}`, detail: 'There is still time today if you want it.' };
+  const n = next(true);
+  if (n) return { kind: 'next', title: 'No workout alarm today', detail: `Next one ${n}` };
+  return { kind: 'none', title: 'No workout alarm set', detail: 'Set one in Profile, Reminder times.' };
+}

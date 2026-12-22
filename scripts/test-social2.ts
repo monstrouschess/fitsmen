@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'fs';
 import { makeDb } from './friendsDb';
-import { weekMarks, canNudge, newAlerts, NOTIF_ICON } from '../src/lib/friendsLogic';
+import { alarmStatus, time12 } from '../src/lib/reminderFlow';
 import { weekMarks, canNudge, newAlerts, NOTIF_ICON } from '../src/lib/friendsLogic';
 
 let pass = 0, fail = 0;
@@ -91,6 +91,17 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('privacy has Let friends nudge me', fr.includes('Let friends nudge me') && fr.includes('setNudges('));
   ok('the app checks friend notifications while open', app.includes('<FriendAlerts />') && app.includes('startFriendAlerts'));
   ok('camera counter sits in one solid bar with the coach (not see-through)', cam.includes('rgba(14,14,20,0.94)') && /count:\s*\{[^}]*fontSize:\s*56/.test(cam) && cam.includes('CoachAvatar'));
+
+  // Home: today's workout alarm (Monday = 0; 2026-12-22 is a Tuesday)
+  const inf = (times: (string | null)[]) => times.map((t, i) => ({ dayIndex: i, time: t, title: i === 1 ? 'Push day' : 'Your workout' }));
+  const tue = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
+  ok('Home: alarm later today says the time', alarmStatus(inf([null, '17:00', null, null, null, null, null]), false, tue(9)).title === 'Workout alarm at 5 PM today');
+  ok('Home: 12-hour times with minutes', time12('17:30') === '5:30 PM' && time12('00:05') === '12:05 AM' && time12('12:00') === '12 PM');
+  ok('Home: workout done today says good job and the next alarm', (() => { const a = alarmStatus(inf([null, '17:00', '18:00', null, null, null, null]), true, tue(9)); return a.kind === 'done' && a.title === 'Workout done today. Good job.' && a.detail === 'Next workout alarm tomorrow at 6 PM'; })());
+  ok('Home: alarm already rang is calm, no pressure', alarmStatus(inf([null, '07:00', null, null, null, null, null]), false, tue(9)).title === 'Workout alarm rang at 7 AM');
+  ok('Home: rest day points to the next alarm', alarmStatus(inf(['08:00', null, null, null, null, null, null]), false, tue(9)).detail === 'Next one Monday at 8 AM');
+  ok('Home: no alarms at all says where to set one', alarmStatus(inf([null, null, null, null, null, null, null]), false, tue(9)).kind === 'none');
+  ok('Home shows the alarm line in the Today card', readFileSync('src/screens/HomeScreen.tsx', 'utf8').includes('alarmStatus(dayInfos(data), doneToday'));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
