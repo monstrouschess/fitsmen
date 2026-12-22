@@ -59,7 +59,10 @@ const reps = (ex: ExId, n: number, peak = PEAK[ex], ms = 1800) => [...hold(REST[
   ok('movement that never returns to the start is not counted', run('pushup', [...hold(170, 900), ...ease(170, 80, 15), ...hold(80, 2000)]).c.reps === 0);
   // Duplicate / jitter prevention
   ok('small wobble at the top (±6°) is never a rep', run('pushup', [...hold(170, 900), ...Array.from({ length: 150 }, () => 170 + rnd() * 6)]).c.reps === 0);
-  ok('too-fast flutter (0.3 s cycles) is not counted', run('pushup', [...hold(170, 900), ...Array.from({ length: 10 }, () => rep(170, 80, 300)).flat()]).c.reps === 0);
+  // 2026-12-22 (owner: quick real push-ups must count): a 0.13 s drop with a quarter-second hold at the bottom is a real
+  // fast rep now, so "flutter" is rapid up-and-down with no hold, which is detector noise, not a push-up.
+  ok('too-fast flutter (down and up in 0.27 s, no hold at the bottom) is not counted', run('pushup', [...hold(170, 900), ...Array.from({ length: 10 }, () => [...ease(170, 80, 2), ...ease(80, 170, 2), ...hold(170, 400)]).flat()]).c.reps === 0);
+  ok('a quick real rep (down fast, brief hold, up fast) counts', run('pushup', [...hold(170, 900), ...Array.from({ length: 5 }, () => rep(170, 80, 300)).flat()]).c.reps === 5);
   ok('noisy but real push-ups (±5° noise) still count exactly 6', run('pushup', reps('pushup', 6), { noise: 5 }).c.reps === 6);
   ok('noisy but real squats (±5° noise) still count exactly 6', run('squat', reps('squat', 6), { noise: 5 }).c.reps === 6);
   ok('a normal pace count is stable at slow and brisk tempo', run('squat', reps('squat', 4, 85, 3200)).c.reps === 4 && run('squat', reps('squat', 4, 85, 1300)).c.reps === 4);

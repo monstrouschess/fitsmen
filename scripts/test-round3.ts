@@ -54,7 +54,7 @@ const man = src('modules/fitsmen-focus-lock/android/src/main/AndroidManifest.xml
 ok('manifest declares the sleep and workout receivers and the workout screen', /SleepReceiver/.test(man) && /WorkoutReceiver/.test(man) && /WorkoutActivity/.test(man) && /BOOT_COMPLETED/.test(man));
 
 // ---- Form score ----
-ok('a deep, controlled push-up scores 100; one that only just counts scores 70', repQuality('pushup', 90, 1500).score === 100 && repQuality('pushup', 105, 1500).score === 70);
+ok('a deep, controlled push-up scores 100; one that only just counts scores 70', repQuality('pushup', 90, 1500).score === 100 && repQuality('pushup', 115, 1500).score === 70);   // counting line moved 105 -> 115 on 2026-12-22
 ok('a rushed rep loses 15 points and is marked fast', repQuality('pushup', 90, FAST_MS - 1).score === 85 && repQuality('pushup', 90, FAST_MS - 1).fast);
 ok('squat depth scores the same way (lower knee angle is deeper)', repQuality('squat', 80, 1500).score > repQuality('squat', 100, 1500).score);
 const c0 = createCounter('pushup', 10);

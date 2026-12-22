@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'fs';
 import { makeDb } from './friendsDb';
+import { createCounter, step } from '../src/lib/repCounter';
 import { addFoods, daySlots, removeFood, SLOT_LABEL } from '../src/lib/meals';
 import { dayTotals } from '../src/lib/calories';
 import { requiredSetup } from '../src/lib/lockLogic';
@@ -183,6 +184,28 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('a bad camera frame is skipped and noted, never fatal', cc3.includes("try { onFrameUnsafe(lm, w, h); } catch (e) { saveError(e, 'camera frame'); }"));
   ok('the last crash is saved with the update id and shown before the camera starts', cl.includes('setGlobalHandler') && cl.includes("kind: 'camera_closed'") && cc3.includes('Last time the camera crashed') && app.includes('installCrashLog()'));
   ok('no test harness left in the camera screen', !cc3.includes('a push-up every 2 s'));
+
+  // Push-ups: quick real-world reps count, half reps do not
+  const pushSet = (n: number, bottom: number, top: number, periodMs: number) => {
+    let c = createCounter('pushup', 50, 0); let counted = 0; const L = 0.12;
+    const frame = (t: number, elbowDeg: number) => {
+      const d = 2 * L * Math.sin((elbowDeg * Math.PI) / 360);
+      const wr = { x: 0.3, y: 0.78 }, sh = { x: 0.3, y: 0.78 - d }, an = { x: 0.85, y: 0.74 };
+      const off = Math.sqrt(Math.max(0, L * L - (d / 2) ** 2)), el = { x: 0.3 + off, y: (sh.y + wr.y) / 2 };
+      const lerp = (a: any, b: any, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+      const lm = Array.from({ length: 33 }, () => ({ x: 0.2, y: 0.5, visibility: 0.9 }));
+      const put = (i: number, q: any) => { lm[i] = { x: q.x, y: q.y, visibility: 0.95 }; };
+      put(0, { x: 0.22, y: sh.y }); [[11, sh], [12, sh], [13, el], [14, el], [15, wr], [16, wr], [23, lerp(sh, an, 0.45)], [24, lerp(sh, an, 0.45)], [25, lerp(sh, an, 0.72)], [26, lerp(sh, an, 0.72)], [27, an], [28, an]].forEach(([i, q]: any) => put(i, q));
+      const r = step(c, { t, lm, w: 1000, h: 1000 }); c = r.counter; if (r.counted) counted++;
+    };
+    let t = 0; for (let i = 0; i < 20; i++) { frame(t, top); t += 66; }   // get set
+    for (let k = 0; k < n; k++) for (let ms = 0; ms < periodMs; ms += 66) { t += 66; frame(t, top - (top - bottom) * (1 - Math.cos((ms / periodMs) * 2 * Math.PI)) / 2); }
+    for (let i = 0; i < 10; i++) { t += 66; frame(t, top); }
+    return counted;
+  };
+  ok('7 quick push-ups (1.1 s each, elbows to 110 degrees, arms to 145) all count', pushSet(7, 110, 145, 1100) === 7);
+  ok('7 slower push-ups to 95 degrees all count', pushSet(7, 95, 155, 2000) === 7);
+  ok('half reps that only bend the arms to 135 degrees do not count', pushSet(7, 135, 150, 1100) === 0);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);

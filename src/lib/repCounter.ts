@@ -25,10 +25,10 @@ const GAP_CANCEL_MS = 1500; // body lost for this long mid-rep: that rep is aban
 const ALPHA = 0.5;          // smoothing of the measured angle
 const GLITCH_DEG = 70;      // a single-frame jump bigger than this is a detector glitch, not a movement
 const ARM_SPREAD = 8;       // the start position must be steady (within this many degrees) to arm
-const REST_SLACK = 20;      // how far below the textbook start angle someone's own lockout may be
+const REST_SLACK = 30;      // how far below the textbook start angle someone's own lockout may be (a phone on the floor reads straight arms as bent)
 // rest = start position value, peak = the value that must be reached for a full rep.
 const CFG = {
-  pushup: { rest: 150, peak: 105, minCycleMs: 700, minGapMs: 500 },  // elbow angle (degrees)
+  pushup: { rest: 150, peak: 115, minCycleMs: 450, minGapMs: 450 },  // elbow angle (degrees). 2026-12-22: peak was 105 and minCycleMs 700; quick real reps (down and up in ~0.5 s) were dropped, 2 of 7 counted
   squat: { rest: 160, peak: 110, minCycleMs: 700, minGapMs: 500 },   // knee angle (degrees)
   situp: { rest: 30, peak: 60, minCycleMs: 800, minGapMs: 600 },     // torso angle above the floor (degrees)
   plank: { rest: 0, peak: 0, minCycleMs: 0, minGapMs: 0 },           // not used: a plank is timed, see stepPlank
@@ -58,7 +58,7 @@ type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number
 /** Push-ups: shoulders, hips and heels in one line, legs straight. Below this the body is sagging, piking or kneeling. */
 export const PUSHUP_MIN_LINE = 140;   // 2026-12-22: was 150, too strict for a phone on the floor (body lines read a little bent)
 /** A rep whose body line dipped below this at any point is not counted (a little lower than the start check, for noise). */
-export const PUSHUP_COUNT_LINE = 130;   // was 145
+export const PUSHUP_COUNT_LINE = 120;   // was 145, then 130
 /** Reads one frame. Uses the body side the camera sees best. Angles are computed in pixels so frame shape does not distort them.
  *  Landmarks should already be in screen orientation (see CameraCounter: the camera's raw frames may be turned 90 degrees). */
 export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): Meas {
@@ -132,6 +132,8 @@ export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): 
 export type Counter = {
   ex: ExId; target: number; reps: number; armed: boolean; phase: 'rest' | 'out'; peakHit: boolean; peakFrames: number; restFrames: number;
   ema: number | null; leftRestAt: number; lastCountAt: number; lastValidAt: number; status: Status; message: string;
+  /** Last time the angle was really at the start position: a rep is timed from here. */
+  topAt?: number;
   /** The person's own start position (learned while arming); lets someone who does not fully lock out still count. */
   top: number | null; armWindow: number[]; glitches: number;
   /** Front-facing squats: standing hip-to-ankle distance, the reference for depth. */
@@ -220,13 +222,16 @@ export function step(c: Counter, f: { t: number; lm: Landmark[] | null; w: numbe
   }
   let counted = false;
   if (c.phase === 'rest') {
+    if (atRest) n.topAt = f.t;
     if (!leaving && c.top != null) n.top = down ? Math.max(c.top * 0.9 + ema * 0.1, Math.min(c.top, ema) ) : Math.min(c.top * 0.9 + ema * 0.1, Math.max(c.top, ema));
-    if (leaving) n = { ...n, phase: 'out', leftRestAt: f.t, peakHit: false, peakFrames: 0, repExtreme: ema, minLine: m.line ?? null };
+    // The rep is timed from the last frame really at the start position (not from when it is already 10 degrees
+    // down), so a quick real rep's full length is measured and it is not mistaken for jitter.
+    if (leaving) n = { ...n, phase: 'out', leftRestAt: c.topAt != null && f.t - c.topAt < 1500 ? c.topAt : f.t, peakHit: false, peakFrames: 0, repExtreme: ema, minLine: m.line ?? null };
     else return { counter: { ...n, status: 'ready', message: 'Ready.' }, counted: false };
   } else {
     n.repExtreme = c.repExtreme == null ? ema : down ? Math.min(c.repExtreme, ema) : Math.max(c.repExtreme, ema);
     if (m.line !== undefined) n.minLine = c.minLine == null ? m.line : Math.min(c.minLine, m.line);
-    if (atPeak) { n.peakFrames = c.peakFrames + 1; if (n.peakFrames >= 2) n.peakHit = true; }
+    if (atPeak) { n.peakFrames = c.peakFrames + 1; if (n.peakFrames >= (c.ex === 'pushup' ? 1 : 2)) n.peakHit = true; }
     if (atRest) {
       const lineBroken = c.ex === 'pushup' && n.minLine != null && n.minLine < PUSHUP_COUNT_LINE;
       if (c.peakHit && lineBroken) {

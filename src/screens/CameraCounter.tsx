@@ -155,6 +155,8 @@ function CameraCounter(p: Props) {
     if (Date.now() - lastDrawAt.current > 80) { lastDrawAt.current = Date.now(); setDraw({ lm, w, h }); }
     if (r.counter.status !== statusSince.current.status) statusSince.current = { status: r.counter.status, at: Date.now() };
     const prev = counter.current; counter.current = r.counter;
+    // Trace for tuning (visible only over USB with adb logcat): time, angle, smoothed, body line, phase, status, reps.
+    if (lm) console.log(`FSREP ${p.exercise} ${Date.now() % 100000} v=${r.counter.ema?.toFixed(0)} line=${(r.counter.minLine ?? -1).toFixed?.(0)} ph=${r.counter.phase} st=${r.counter.status} pk=${r.counter.peakHit ? 1 : 0} reps=${r.counter.reps} top=${r.counter.top?.toFixed?.(0)}`);
     if (r.counted) { p.onCount(r.counter.reps); if (p.exercise !== 'plank' || r.counter.reps % 10 === 0) { say(p.exercise === 'plank' ? `${r.counter.reps} seconds. Keep it straight.` : repCue(r.counter.reps, p.target, p.personality ?? 0)); lastCueAt.current = Date.now(); } }
     // Position tips only when a problem lasts (2.5 s), and at most every 12 s: a brief flicker is not worth nagging about.
     else if ((r.counter.status === 'no_body' || r.counter.status === 'low_confidence' || r.counter.status === 'reposition') && Date.now() - statusSince.current.at > 2500 && Date.now() - lastCueAt.current > 12000) { say(positionCue(r.counter.status, p.personality ?? 0)); lastCueAt.current = Date.now(); }
