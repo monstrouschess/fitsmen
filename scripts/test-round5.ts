@@ -153,6 +153,7 @@ ok('the recipe page lists allergens from the full ingredients', allergensIn(['2 
 ok('cook mode: a step with a time gets a timer button', stepTimer('Simmer for 10–15 minutes')!.seconds === 900 && stepTimer('Bake for 1 hour')!.label === '1 h' && stepTimer('Stir well') === null);
 const rl = src('src/screens/RecipeLibrary.tsx');
 ok('the Recipes home shows quick picks first, then a guided Find a recipe with 5 steps', /QUICK_TITLE\[meal\]/.test(rl) && /Find a recipe/.test(rl) && /const STEPS = \['Meal', 'Food you have', 'Your kitchen', 'Allergies and diet', 'Cuisine and time'\]/.test(rl) && /Start cooking, step by step/.test(rl));
+ok('no alcohol icons anywhere (halal app)', !/wine-outline|beer-outline|wine\b'|'beer'/.test(['src/screens/RecipeLibrary.tsx', 'src/screens/FoodScreen.tsx', 'src/screens/Nutrition.tsx'].map(src).join('')));
 // ---------- Update patch ----------
 ok('the update patch is applied after every install (GitHub Pages cannot send the protocol header)', existsSync('patches/expo-updates+29.0.20.patch') && /null, 0, 1 -> \{/.test(src('node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt')) && /"postinstall": "patch-package"/.test(src('package.json')));
 

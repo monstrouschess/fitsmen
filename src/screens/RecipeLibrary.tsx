@@ -18,7 +18,7 @@ import {
 
 const GROUP_ICON: Record<string, any> = { veg: 'leaf-outline', fruit: 'nutrition-outline', meat: 'restaurant-outline', fish: 'fish-outline', dairy: 'egg-outline', grain: 'pizza-outline', pulse: 'ellipse-outline', nut: 'apps-outline' };
 const TIMES: [number | null, string][] = [[null, 'Any time'], [15, '15 min or less'], [30, '30 min or less'], [60, '1 hour or less']];
-const MEAL_ICON: Record<string, any> = { breakfast: 'sunny-outline', lunch: 'partly-sunny-outline', dinner: 'moon-outline', snack: 'cafe-outline', dessert: 'ice-cream-outline', drink: 'wine-outline', side: 'restaurant-outline' };
+const MEAL_ICON: Record<string, any> = { breakfast: 'sunny-outline', lunch: 'partly-sunny-outline', dinner: 'moon-outline', snack: 'fast-food-outline', dessert: 'ice-cream-outline', drink: 'cafe-outline', side: 'restaurant-outline' };
 /** "Shakshuka (2)" -> "Shakshuka": the number only tells apart two versions of a recipe in the library. */
 export const showTitle = (t: string) => t.replace(/\s\(\d+\)$/, '');
 
