@@ -18,6 +18,8 @@ import { colors, scheme } from './src/theme';
 import { ReminderProvider } from './src/store/reminders';
 import ReminderOverlay from './src/screens/ReminderOverlay';
 import PermissionGate from './src/screens/PermissionGate';
+import { installCrashLog } from './src/lib/crashLog';
+installCrashLog();
 import { navRef } from './src/navigation/ref';
 import { useUpdateReady } from './src/lib/appUpdates';
 import { Pressable, Text as RNText, View as RNView } from 'react-native';

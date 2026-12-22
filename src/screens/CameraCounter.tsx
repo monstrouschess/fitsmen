@@ -13,6 +13,8 @@ import CoachAvatar from '../components/CoachAvatar';
 import { speak, stopSpeaking } from '../lib/speak';
 import { repCue, positionCue, type VoiceSettings } from '../lib/voice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import ErrorBoundary from '../components/ErrorBoundary';
+import { cameraSession, readLastError, clearLastError, saveError, setArea, type LastError } from '../lib/crashLog';
 
 // Crash guard. A native crash (camera or pose model) closes the app before any code can catch it. So a flag is saved
 // while the camera starts and cleared once poses arrive or the screen closes. If the flag is still there on the next
@@ -91,7 +93,26 @@ type Props = { exercise: ExId; name: string; set: number; sets: number; target: 
   /** Record attempt: no set target, a Save button as soon as one rep counts, and the best score to beat. */
   record?: { toBeat: number | null } };
 
-export default function CameraCounter(p: Props) {
+/** The camera screen, guarded: a JavaScript error inside it shows a message (and is saved) instead of closing the app. */
+export default function CameraCounterSafe(p: Props) {
+  return (
+    <ErrorBoundary where="camera" fallback={(message) => (
+      <Modal visible animationType="fade" onRequestClose={p.onExit}>
+        <View style={{ flex: 1, backgroundColor: colors.bg, padding: 24, justifyContent: 'center' }}>
+          <Text style={type.display}>The camera hit a problem</Text>
+          <Text style={[type.body, { marginTop: 10 }]}>It was stopped so the app keeps running. Please send a screenshot of this screen.</Text>
+          <Text selectable style={[type.small, { marginTop: 12, fontFamily: 'monospace' }]}>{message}</Text>
+          <View style={{ marginTop: 20, gap: 8 }}>
+            {!p.record && <PrimaryButton label="Count by hand" onPress={p.onManual} />}
+            <Button label="Close" onPress={p.onExit} />
+          </View>
+        </View>
+      </Modal>
+    )}><CameraCounter {...p} /></ErrorBoundary>
+  );
+}
+
+function CameraCounter(p: Props) {
   const { hasPermission, requestPermission } = useCameraPermission();
   const [cam, dispatch] = useReducer(camReduce, camStart);
   const [facing, setFacing] = useState<'front' | 'back'>('front');
@@ -111,6 +132,11 @@ export default function CameraCounter(p: Props) {
   const on = cameraOn(cam);
   useEffect(() => { if (on) AsyncStorage.setItem(CRASH_FLAG, String(Date.now())).catch(() => {}); else AsyncStorage.removeItem(CRASH_FLAG).catch(() => {}); }, [on]);
   useEffect(() => () => { AsyncStorage.removeItem(CRASH_FLAG).catch(() => {}); }, []);
+  // Crash notes: the camera session flag (cleared on a normal close) and the last saved error, shown before starting.
+  useEffect(() => { cameraSession(on); setArea(on ? 'camera' : 'app'); }, [on]);
+  useEffect(() => () => { cameraSession(false); setArea('app'); }, []);
+  const [lastErr, setLastErr] = useState<LastError | null>(null);
+  useEffect(() => { readLastError().then(setLastErr); }, []);
 
   const [cue, setCue] = useState('');
   const [talking, setTalking] = useState(false);
@@ -123,7 +149,8 @@ export default function CameraCounter(p: Props) {
   // The coach talks only if the user switched voice on; the speech bubble always shows.
   const say = (text: string) => { setCue(text); if (voice?.enabled) { setTalking(true); if (!speak(text, voice, p.personality ?? 0, () => setTalking(false))) setTalking(false); } };
   useEffect(() => () => { stopSpeaking(); }, []);
-  const onFrame = useCallback((lm: Landmark[] | null, w: number, h: number) => {
+  const onFrame = useCallback((lm: Landmark[] | null, w: number, h: number) => { try { onFrameUnsafe(lm, w, h); } catch (e) { saveError(e, 'camera frame'); } }, [p.onCount, voice?.enabled]);
+  const onFrameUnsafe = (lm: Landmark[] | null, w: number, h: number) => {
     const r = step(counter.current, { t: Date.now(), lm, w, h });
     if (Date.now() - lastDrawAt.current > 80) { lastDrawAt.current = Date.now(); setDraw({ lm, w, h }); }
     if (r.counter.status !== statusSince.current.status) statusSince.current = { status: r.counter.status, at: Date.now() };
@@ -132,7 +159,7 @@ export default function CameraCounter(p: Props) {
     // Position tips only when a problem lasts (2.5 s), and at most every 12 s: a brief flicker is not worth nagging about.
     else if ((r.counter.status === 'no_body' || r.counter.status === 'low_confidence' || r.counter.status === 'reposition') && Date.now() - statusSince.current.at > 2500 && Date.now() - lastCueAt.current > 12000) { say(positionCue(r.counter.status, p.personality ?? 0)); lastCueAt.current = Date.now(); }
     if (r.counter.status !== prev.status || r.counter.message !== prev.message || r.counter.reps !== prev.reps) setView(r.counter);
-  }, [p.onCount, voice?.enabled]);
+  };
 
   // Stable handlers for the camera (see PoseCamera): they always call the latest versions through a ref.
   const latest = useRef({ onFrame, say }); latest.current = { onFrame, say };
@@ -172,6 +199,13 @@ export default function CameraCounter(p: Props) {
               <Card style={{ marginTop: 10 }}><Text style={type.title}>Your privacy</Text>
                 <Text style={[type.caption, { marginTop: 6 }]}>FITSMEN needs the camera to see your body movement. The video is analysed on your phone and is never saved or uploaded. The camera turns off when you pause, leave this screen or switch apps.</Text></Card>
               <Card style={{ marginTop: 10 }}><Text style={type.caption}>{rec ? 'Records are counted by the camera only, so everyone is compared fairly. Counting can miss reps in poor light or from a bad angle. Stop if you feel any pain.' : 'Counting is an estimate and can miss or miscount reps, especially in poor light or from a bad angle. Stop if you feel any pain, and you never have to reach the target. You can switch to manual counting at any time.'}</Text></Card>
+              {lastErr && <Card style={{ marginTop: 10, borderColor: colors.warning ?? '#F59E0B' }}>
+                <Text style={type.label}>Last time the camera crashed</Text>
+                <Text style={[type.small, { marginTop: 4 }]}>{new Date(lastErr.at).toLocaleString()} · update {lastErr.update} · {lastErr.where}</Text>
+                <Text selectable style={[type.small, { marginTop: 6, fontFamily: 'monospace' }]}>{lastErr.message}</Text>
+                <Text style={[type.small, { marginTop: 6 }]}>Please send a screenshot of this so it can be fixed.</Text>
+                <Button label="Clear this note" size="sm" variant="ghost" onPress={() => { clearLastError(); setLastErr(null); }} style={{ alignSelf: 'flex-start', marginTop: 6 }} />
+              </Card>}
               {cam.state === 'denied' && <Card style={{ marginTop: 10, borderColor: colors.warning + '88' }}><Text style={type.body}>Camera permission was not given, so the camera can't be used.</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>{cam.canAskAgain ? <Button size="sm" label="Ask again" onPress={start} /> : <Button size="sm" label="Open phone settings" onPress={() => Linking.openSettings()} />}</View></Card>}
               <View style={{ marginTop: space.lg, gap: 10 }}>

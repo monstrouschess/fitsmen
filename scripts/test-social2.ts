@@ -177,6 +177,13 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('the counter passes stable handlers to the camera', cc2.includes('<PoseCamera facing={facing} onFrame={onFrameStable} onError={onPoseError} onSilent={onSilentStable} />') && /const onFrameStable = useCallback\([^]*?, \[\]\);/.test(cc2));
   ok('the setup screen keeps the app mounted underneath (nothing running is torn down)', /if \(!blocking\) return <View style=\{\{ flex: 1 \}\}>\{children\}<\/View>;/.test(readFileSync('src/screens/PermissionGate.tsx', 'utf8')));
 
+  // Crash guard and notes
+  const cc3 = readFileSync('src/screens/CameraCounter.tsx', 'utf8'), cl = readFileSync('src/lib/crashLog.ts', 'utf8');
+  ok('the camera screen is wrapped so a JavaScript error shows a message instead of closing the app', cc3.includes('export default function CameraCounterSafe') && cc3.includes('<ErrorBoundary where="camera"') && cc3.includes('The camera hit a problem'));
+  ok('a bad camera frame is skipped and noted, never fatal', cc3.includes("try { onFrameUnsafe(lm, w, h); } catch (e) { saveError(e, 'camera frame'); }"));
+  ok('the last crash is saved with the update id and shown before the camera starts', cl.includes('setGlobalHandler') && cl.includes("kind: 'camera_closed'") && cc3.includes('Last time the camera crashed') && app.includes('installCrashLog()'));
+  ok('no test harness left in the camera screen', !cc3.includes('a push-up every 2 s'));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
 })();
