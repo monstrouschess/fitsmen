@@ -40,16 +40,19 @@ export const SILENCE_MS = 1200;
 export const GIVE_UP_MS = 20000;
 export const SILENT_CUE = 'I still can’t see you. If you are in view, tap Manual to count by hand.';
 
-/** Only mounted while the camera session is active, so unmounting this component switches the camera and pose model off. */
-function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 'back'; onFrame: (lm: Landmark[] | null, w: number, h: number) => void; onError: (m: string) => void; onSilent: () => void }) {
+/** Only mounted while the camera session is active, so unmounting this component switches the camera and pose model off.
+ *  The handlers given to the pose library never change: the library rebuilds its camera frame processor whenever they
+ *  do, and rebuilding it many times a second while frames are in flight crashed the app (form lines redraw ~12 times a
+ *  second once a body is in view). Memoised too, so the counter's redraws do not re-render the camera at all. */
+const PoseCamera = React.memo(PoseCameraInner);
+function PoseCameraInner({ facing, onFrame, onError, onSilent }: { facing: 'front' | 'back'; onFrame: (lm: Landmark[] | null, w: number, h: number) => void; onError: (m: string) => void; onSilent: () => void }) {
   const device = useCameraDevice(facing);
   // CPU, not GPU: the GPU path crashes the whole app on some phones (a native crash cannot be caught). CPU is fast enough at 15 fps.
   const [delegate, setDelegate] = useState(Delegate.CPU);
   const last = useRef({ at: Date.now(), any: false, w: 0, h: 0 });
   const box = useRef({ w: 0, h: 0 });   // the camera view on screen
-  const cb = useRef({ onFrame, onSilent }); cb.current = { onFrame, onSilent };   // the interval always calls the latest handlers
-  const solution = usePoseDetection({
-    onResults: (r: PoseDetectionResultBundle, vc: ViewCoordinator) => {
+  const cb = useRef({ onFrame, onSilent, onError }); cb.current = { onFrame, onSilent, onError };   // always the latest handlers
+  const onResults = useCallback((r: PoseDetectionResultBundle, vc: ViewCoordinator) => {
       if (!last.current.any) AsyncStorage.removeItem(CRASH_FLAG).catch(() => {});
       // The camera's frames can be turned 90 degrees from what you see. Convert every point to the screen (the library's
       // own helper also handles the mirrored front camera and the cropped preview), so "level" and "upright" are real.
@@ -59,11 +62,12 @@ function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 
       catch { lm = raw; }   // never let a conversion problem close the app: fall back to the raw points
       const fw = lm === raw ? r.inputImageWidth : w, fh = lm === raw ? r.inputImageHeight : h;
       last.current = { at: Date.now(), any: true, w: fw, h: fh };
-      onFrame(lm, fw, fh);
-    },
-    onError: (e) => { onError(String((e as any)?.message ?? 'Pose detection failed.')); },
-  }, RunningMode.LIVE_STREAM, MODEL, { numPoses: 1, delegate, fpsMode: 15, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3 });   // lower bars: works in dimmer rooms
-  useEffect(() => { if (!device) onError(facing === 'front' ? 'No front camera was found. Try the back camera, or count by hand.' : 'No back camera was found. Try the front camera, or count by hand.'); }, [device, facing]);
+      cb.current.onFrame(lm, fw, fh);
+    }, []);
+  const onDetectError = useCallback((e: unknown) => { cb.current.onError(String((e as any)?.message ?? 'Pose detection failed.')); }, []);
+  const handlers = React.useMemo(() => ({ onResults, onError: onDetectError }), [onResults, onDetectError]);
+  const solution = usePoseDetection(handlers, RunningMode.LIVE_STREAM, MODEL, { numPoses: 1, delegate, fpsMode: 15, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3 });   // lower bars: works in dimmer rooms
+  useEffect(() => { if (!device) cb.current.onError(facing === 'front' ? 'No front camera was found. Try the back camera, or count by hand.' : 'No back camera was found. Try the front camera, or count by hand.'); }, [device, facing]);
   // Watchdog: silence becomes "can't see you"; a pose model that never answers gets one CPU retry, then a clear message.
   useEffect(() => {
     if (!device) return;
@@ -130,6 +134,12 @@ export default function CameraCounter(p: Props) {
     if (r.counter.status !== prev.status || r.counter.message !== prev.message || r.counter.reps !== prev.reps) setView(r.counter);
   }, [p.onCount, voice?.enabled]);
 
+  // Stable handlers for the camera (see PoseCamera): they always call the latest versions through a ref.
+  const latest = useRef({ onFrame, say }); latest.current = { onFrame, say };
+  const onFrameStable = useCallback((lm: Landmark[] | null, w: number, h: number) => latest.current.onFrame(lm, w, h), []);
+  const onPoseError = useCallback((m: string) => { setError(m); dispatch({ t: 'pause' }); }, []);
+  const onSilentStable = useCallback(() => latest.current.say(SILENT_CUE), []);
+
   // No camera in the background: pause the moment the app leaves the foreground.
   useEffect(() => { const s = AppState.addEventListener('change', (st) => { if (st !== 'active') dispatch({ t: 'background' }); }); return () => s.remove(); }, []);
   // A paused or restarted camera starts from a clean "get into position" state, but keeps the reps already counted.
@@ -148,7 +158,7 @@ export default function CameraCounter(p: Props) {
   return (
     <Modal visible animationType="slide" onRequestClose={p.onExit}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        {cameraOn(cam) && <PoseCamera facing={facing} onFrame={onFrame} onError={(m) => { setError(m); dispatch({ t: 'pause' }); }} onSilent={() => say(SILENT_CUE)} />}
+        {cameraOn(cam) && <PoseCamera facing={facing} onFrame={onFrameStable} onError={onPoseError} onSilent={onSilentStable} />}
         {cameraOn(cam) && draw.lm && draw.w > 0 && <FormOverlay ex={p.exercise} lm={draw.lm} w={draw.w} h={draw.h} />}
         <SafeAreaView style={{ flex: 1 }}>
           {(cam.state === 'explain' || cam.state === 'asking' || cam.state === 'denied') && (

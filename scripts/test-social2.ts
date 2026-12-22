@@ -171,6 +171,12 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   const fsT = readFileSync('src/screens/FoodScreen.tsx', 'utf8');
   ok('each meal on Today has its own add button that opens Add to that meal', fsT.includes('onPress={() => onAdd(g.slot)}') && fsT.includes("setView({ v: 'addFood', slot })") && readFileSync('src/screens/AddFood.tsx', 'utf8').includes("useState<MealSlot>(startSlot ??"));
 
+  // Camera crash: the pose library rebuilds its frame processor whenever its handlers change
+  const cc2 = readFileSync('src/screens/CameraCounter.tsx', 'utf8');
+  ok('the pose camera gets handlers that never change (no frame processor rebuilds while frames run)', /const onResults = useCallback\([\s\S]*?\}, \[\]\);/.test(cc2) && cc2.includes('usePoseDetection(handlers,') && cc2.includes('const PoseCamera = React.memo(PoseCameraInner)'));
+  ok('the counter passes stable handlers to the camera', cc2.includes('<PoseCamera facing={facing} onFrame={onFrameStable} onError={onPoseError} onSilent={onSilentStable} />') && /const onFrameStable = useCallback\([^]*?, \[\]\);/.test(cc2));
+  ok('the setup screen keeps the app mounted underneath (nothing running is torn down)', /if \(!blocking\) return <View style=\{\{ flex: 1 \}\}>\{children\}<\/View>;/.test(readFileSync('src/screens/PermissionGate.tsx', 'utf8')));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
 })();

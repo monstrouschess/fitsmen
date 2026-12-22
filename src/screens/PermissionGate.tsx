@@ -19,7 +19,8 @@ function read(autoOk: boolean): SetupStep[] | null {
   return requiredSetup({ usageAccess: st.usageAccess, overlay: st.overlay, ...rel }, autoOk);
 }
 
-/** Shows `children` only when setup is complete; otherwise the setup screen, with no way past it. */
+/** The app stays mounted underneath (so nothing running, like the camera, is torn down if a check flickers);
+ *  the setup screen covers it completely until setup is complete, with no way past it. */
 export default function PermissionGate({ children }: { children: React.ReactNode }) {
   const [autoOk, setAutoOk] = useState<boolean | null>(null);
   const [steps, setSteps] = useState<SetupStep[] | null>(null);
@@ -40,8 +41,8 @@ export default function PermissionGate({ children }: { children: React.ReactNode
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);   // Back does not get past it
     return () => sub.remove();
   }, [blocking]);
-  if (autoOk === null) return null;
-  if (!blocking) return <>{children}</>;
+  // Same tree whether or not the setup screen shows, so the app underneath is never rebuilt.
+  if (!blocking) return <View style={{ flex: 1 }}>{children}</View>;
 
   const open = async (id: SetupId) => {
     setOpened(id);
@@ -58,7 +59,9 @@ export default function PermissionGate({ children }: { children: React.ReactNode
   const done = steps!.length - missing.length;
 
   return (
-    <View style={s.screen}>
+    <View style={{ flex: 1 }}>
+    {children}
+    <View style={[StyleSheet.absoluteFill, s.screen]}>
       <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={s.page}>
           <Text style={s.kicker}>{done} of {steps!.length} done</Text>
@@ -85,6 +88,7 @@ export default function PermissionGate({ children }: { children: React.ReactNode
           <Text style={s.foot}>Calls and emergency calls always work, even when apps are locked.</Text>
         </ScrollView>
       </SafeAreaView>
+    </View>
     </View>
   );
 }
