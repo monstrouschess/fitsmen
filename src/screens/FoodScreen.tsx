@@ -15,7 +15,7 @@ import { HALAL_TITLE, HALAL_SUB, HALAL_DISCLAIMER, halalCheck, type HalalResult,
 import { readIngredients } from '../lib/foodDb';
 import { foodDbInfo } from '../lib/focusLock';
 import { parseHeightCm, parseWeightKg, ageFrom, calorieRange, dayTotals, intakeLine, proteinTarget, FOCUS_TITLE, FOCUS_LINE, mealKcal } from '../lib/calories';
-import { addFoods, slotNow, portion, SLOT_LABEL, type Meal, type MealFood } from '../lib/meals';
+import { addFoods, slotNow, portion, SLOT_LABEL, daySlots, removeFood, type Meal, type MealFood, type MealSlot } from '../lib/meals';
 import { Learn, TopicView, Lookup, PlateView, Recipes, RecipeView, Meals, MealEditor } from './Nutrition';
 import { LibRecipeView } from './RecipeLibrary';
 import AddFood from './AddFood';
@@ -23,9 +23,10 @@ import { TOPICS } from '../data/nutrition';
 import type { Recipe } from '../lib/plateApi';
 
 type Tab = 'today' | 'scan' | 'recipes' | 'learn';
-type V = { v: 'main' } | { v: 'addFood' } | { v: 'topic'; id: string } | { v: 'food'; food: Food; from?: 'offline' | 'online' } | { v: 'label' } | { v: 'meal'; meal: Meal | null; addMany?: MealFood[] }
+type V = { v: 'main' } | { v: 'addFood'; slot?: MealSlot } | { v: 'topic'; id: string } | { v: 'food'; food: Food; from?: 'offline' | 'online' } | { v: 'label' } | { v: 'meal'; meal: Meal | null; addMany?: MealFood[] }
   | { v: 'plate'; source: 'camera' | 'library' } | { v: 'recipe'; recipe: Recipe } | { v: 'lib'; id: number } | { v: 'days' };
 const pad = (n: number) => String(n).padStart(2, '0');
+const SLOT_ICON: Record<MealSlot, string> = { breakfast: 'sunny-outline', lunch: 'partly-sunny-outline', dinner: 'moon-outline', snack: 'fast-food-outline', dessert: 'ice-cream-outline', other: 'restaurant-outline' };
 const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
 export default function FoodScreen() {
@@ -44,7 +45,7 @@ export default function FoodScreen() {
   else if (view.v === 'food') body = <FoodView f={view.food} from={view.from} onBack={back} onLabel={() => setView({ v: 'label' })} onAdded={() => { setTab('today'); back(); }} />;
   else if (view.v === 'label') body = <LabelCheck onBack={back} />;
   else if (view.v === 'meal') body = <MealEditor meal={view.meal} addMany={view.addMany} onDone={() => { setTab('today'); back(); }} />;
-  else if (view.v === 'addFood') body = <AddFood onBack={back} onAdded={doneAdding} />;
+  else if (view.v === 'addFood') body = <AddFood onBack={back} onAdded={doneAdding} slot={view.slot} />;
   else if (view.v === 'plate') body = <PlateView source={view.source} onBack={back} onRecipe={(recipe) => setView({ v: 'recipe', recipe })} onSave={(foods) => {
     // One tap: the plate goes into today's meal for this time of day and counts toward the range straight away.
     const slot = slotNow(new Date().getHours()); const total = foods.reduce((a, f) => a + (f.kcal ?? 0), 0);
@@ -59,7 +60,7 @@ export default function FoodScreen() {
       <Header />
       <View style={{ paddingHorizontal: 20, paddingBottom: space.md }}><Segmented options={[['today', 'Today'], ['scan', 'Scan'], ['recipes', 'Recipes'], ['learn', 'Learn']]} value={tab} onChange={setTab} /></View>
       {tab === 'today' && added ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}><Notice text={added} tone="success" icon="checkmark-circle" /></View> : null}
-      {tab === 'today' && <Today onScan={openScan} onLabel={() => setView({ v: 'label' })} onPlate={(source) => setView({ v: 'plate', source })} onAdd={() => { setAdded(''); setView({ v: 'addFood' }); }} onEdit={(meal) => setView({ v: 'meal', meal })} onDays={() => setView({ v: 'days' })} />}
+      {tab === 'today' && <Today onScan={openScan} onLabel={() => setView({ v: 'label' })} onPlate={(source) => setView({ v: 'plate', source })} onAdd={(slot?: MealSlot) => { setAdded(''); setView({ v: 'addFood', slot }); }} onEdit={(meal) => setView({ v: 'meal', meal })} onDays={() => setView({ v: 'days' })} />}
       {tab === 'scan' && <Lookup autoScan={scanNow} onOpen={(food, from) => setView({ v: 'food', food, from })} onLabel={() => setView({ v: 'label' })} />}
       {tab === 'recipes' && <Recipes onOpen={(recipe) => setView({ v: 'recipe', recipe })} onOpenLib={(id) => setView({ v: 'lib', id })} />}
       {tab === 'learn' && <Learn onOpen={(id) => setView({ v: 'topic', id })} />}
@@ -82,8 +83,8 @@ function Header() {
 }
 
 /* ---------------- Today ---------------- */
-function Today({ onScan, onLabel, onPlate, onAdd, onEdit, onDays }: { onScan: () => void; onLabel: () => void; onPlate: (s: 'camera' | 'library') => void; onAdd: () => void; onEdit: (m: Meal) => void; onDays: () => void }) {
-  const { data, set } = useStore();
+function Today({ onScan, onLabel, onPlate, onAdd, onEdit, onDays }: { onScan: () => void; onLabel: () => void; onPlate: (s: 'camera' | 'library') => void; onAdd: (slot?: MealSlot) => void; onEdit: (m: Meal) => void; onDays: () => void }) {
+  const { data, set, mealAction } = useStore();
   const today = ymd(Date.now());
   const age = ageFrom(data.birthDate, today) ?? (Number(data.age) || null);
   const hCm = parseHeightCm(data.heightCm), wKg = parseWeightKg(data.weightKg);
@@ -112,15 +113,34 @@ function Today({ onScan, onLabel, onPlate, onAdd, onEdit, onDays }: { onScan: ()
         <Tile icon="barcode-outline" title="Scan barcode" sub="Works offline" onPress={onScan} tint="#5B3DF5" />
         <Tile icon="scan-outline" title="Check ingredients" sub="Halal from a photo" onPress={onLabel} tint="#0E9F6E" />
         <Tile icon="camera-outline" title="Photo of plate" sub="AI counts it" onPress={() => onPlate('camera')} tint="#E0891B" />
-        <Tile icon="add" title="Add what you ate" sub="Type it in" onPress={onAdd} tint="#3B82F6" />
+        <Tile icon="add" title="Add what you ate" sub="Type it in" onPress={() => onAdd()} tint="#3B82F6" />
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: space.lg, marginBottom: 8 }}>
         <Text style={[type.title, { flex: 1 }]}>Today's meals</Text>
         <Pressable onPress={onDays} hitSlop={8} accessibilityRole="button"><Text style={[type.label, { color: colors.purpleBright }]}>All days</Text></Pressable>
       </View>
-      {meals.length ? <Group>{meals.map((m) => <Row key={m.id} title={SLOT_LABEL[m.slot]} subtitle={m.foods.map((f) => f.name).join(', ') || m.note} value={mealKcal(m) ? `${mealKcal(m)} kcal` : undefined} onPress={() => onEdit(m)} />)}</Group>
-        : <Text style={type.caption}>Nothing yet today. Scan a barcode, snap your plate or type it in.</Text>}
+      {daySlots(data.meals ?? [], today).map((g) => (
+        <View key={g.slot} style={s.slotCard}>
+          <View style={s.slotHead}>
+            <Ionicons name={SLOT_ICON[g.slot] as any} size={18} color={colors.purple} />
+            <Text style={[type.title, { flex: 1, fontSize: 17 }]}>{SLOT_LABEL[g.slot]}</Text>
+            {g.kcal > 0 && <Text style={s.slotKcal}>{g.kcal} kcal</Text>}
+            <Pressable onPress={() => onAdd(g.slot)} style={s.slotAdd} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Add to ${SLOT_LABEL[g.slot]}`}><Ionicons name="add" size={18} color="#FFFFFF" /></Pressable>
+          </View>
+          {g.foods.length === 0 && !g.notes.length ? <Text style={[type.small, { marginTop: 6 }]}>Nothing yet</Text> : g.foods.map((f) => (
+            <View key={`${f.mealId}-${f.index}`} style={s.foodLine}>
+              <Pressable style={{ flex: 1 }} onPress={() => { const m = meals.find((x) => x.id === f.mealId); if (m) onEdit(m); }} accessibilityRole="button" accessibilityLabel={`Edit ${f.food.name}`}>
+                <Text style={type.body} numberOfLines={1}>{f.food.name}</Text>
+                {f.food.amount ? <Text style={type.small}>{f.food.amount}</Text> : null}
+              </Pressable>
+              <Text style={[type.body, { color: colors.textDim }]}>{f.food.kcal !== undefined ? `${f.food.kcal} kcal` : '—'}</Text>
+              <Pressable onPress={() => mealAction((l) => removeFood(l, f.mealId, f.index, Date.now()))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${f.food.name}`}><Ionicons name="close" size={18} color={colors.textFaint} /></Pressable>
+            </View>
+          ))}
+          {g.notes.map((n, i) => <Text key={i} style={[type.small, { marginTop: 4 }]}>{n}</Text>)}
+        </View>
+      ))}
       <Text style={[type.small, { marginTop: space.lg }]}>The range is an estimate from your age, body, height, weight and training. It never goes below what your body needs. Growing teens get extra. If you have a medical condition, a doctor or dietitian knows best.</Text>
     </ScrollView>
   );
@@ -302,6 +322,11 @@ function LabelCheck({ onBack }: { onBack: () => void }) {
 }
 
 const s = StyleSheet.create({
+  slotCard: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 10 },
+  slotHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  slotKcal: { fontFamily: font.semibold, fontSize: 14, color: colors.text },
+  slotAdd: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.purple, alignItems: 'center', justifyContent: 'center', marginLeft: 4 },
+  foodLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, marginTop: 6 },
   page: { paddingHorizontal: 20, paddingTop: space.sm, paddingBottom: 120 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.md },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginTop: space.md },

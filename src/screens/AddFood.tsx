@@ -10,15 +10,15 @@ import { addFoods, slotNow, SLOT_LABEL, type MealSlot } from '../lib/meals';
 import { amountStep, amountText, estimateLocal, findFood, suggestFoods, UNITS, type Unit } from '../lib/foodEstimate';
 import { estimateFood, PlateError } from '../lib/plateApi';
 
-const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+const SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert'];
 const ymd = (ts: number) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export default function AddFood({ onBack, onAdded }: { onBack: () => void; onAdded: (msg: string) => void }) {
+export default function AddFood({ onBack, onAdded, slot: startSlot }: { onBack: () => void; onAdded: (msg: string) => void; slot?: MealSlot }) {
   const { mealAction, session } = useStore();
   const [name, setName] = useState('');
   const [amount, setAmount] = useState(1);
   const [unit, setUnit] = useState<Unit>('piece');
-  const [slot, setSlot] = useState<MealSlot>(slotNow(new Date().getHours()));
+  const [slot, setSlot] = useState<MealSlot>(startSlot ?? slotNow(new Date().getHours()));
   const [ai, setAi] = useState<{ key: string; kcal: number; protein?: number } | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const [ownKcal, setOwnKcal] = useState('');
@@ -51,7 +51,7 @@ export default function AddFood({ onBack, onAdded }: { onBack: () => void; onAdd
 
   return (
     <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-      <SubHeader onBack={onBack} backLabel="Food" title="Add what you ate" />
+      <SubHeader onBack={onBack} backLabel="Food" title={`Add to ${SLOT_LABEL[slot].toLowerCase()}`} />
 
       <Text style={s.label}>What did you eat?</Text>
       <TextInput value={name} onChangeText={(v) => { setName(v); setErr(''); }} placeholder="Banana, rice, chicken curry…" placeholderTextColor={colors.textFaint}

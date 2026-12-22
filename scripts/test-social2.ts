@@ -4,6 +4,8 @@
  */
 import { readFileSync } from 'fs';
 import { makeDb } from './friendsDb';
+import { addFoods, daySlots, removeFood, SLOT_LABEL } from '../src/lib/meals';
+import { dayTotals } from '../src/lib/calories';
 import { requiredSetup } from '../src/lib/lockLogic';
 import { findFood, estimateLocal, amountText, suggestFoods, COMMON_FOODS } from '../src/lib/foodEstimate';
 import { parseEstimate } from '../supabase/functions/coach/food';
@@ -143,7 +145,7 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('the food list is halal (no pork or alcohol)', !COMMON_FOODS.some((f) => /pork|bacon|ham\b|wine|beer/i.test([f.name, ...(f.alias ?? [])].join(' '))));
   ok('the coach estimate reply is read safely', parseEstimate('{"kcal": 410, "protein_g": 22, "grams": 300, "food": "nihari"}')?.kcal === 410 && parseEstimate('{"kcal": 0}') === null && parseEstimate('nonsense') === null && parseEstimate('{"kcal": 99999}') === null);
   const fs2 = readFileSync('src/screens/FoodScreen.tsx', 'utf8'), nut = readFileSync('src/screens/Nutrition.tsx', 'utf8'), af = readFileSync('src/screens/AddFood.tsx', 'utf8');
-  ok('Add what you ate opens the new screen and adds to today', fs2.includes("onAdd={() => { setAdded(''); setView({ v: 'addFood' }); }}") && af.includes('addFoods(l, ymd(Date.now()), slot') && af.includes('Add to today'));
+  ok('Add what you ate opens the new screen and adds to today', fs2.includes("onAdd={(slot?: MealSlot) => { setAdded(''); setView({ v: 'addFood', slot }); }}") && af.includes('addFoods(l, ymd(Date.now()), slot') && af.includes('Add to today'));
   ok('a scanned plate is added in one tap, with the button right under the calories', fs2.includes('Added your plate to') && nut.indexOf('label="Add to today"') < nut.indexOf('title="Balance"'));
   ok('the coach server can estimate a typed food', readFileSync('supabase/functions/coach/handler.ts', 'utf8').includes("body.action === 'estimate'"));
 
@@ -155,6 +157,19 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('the setup screen has no skip and Back does not get past it', !/skip|not now|later/i.test(pg.replace(/You can't skip this/g, '').replace(/\/\/.*$/gm, '')) && pg.includes("addEventListener('hardwareBackPress', () => true)"));
   ok('the setup screen checks again when you come back from settings', pg.includes("if (s === 'active') check()"));
   ok('the whole app sits behind the setup screen, alarms keep syncing', /<BedtimeSync \/><PermissionGate><ReminderProvider>/.test(app));
+
+  // Meals by type: breakfast, lunch, dinner, snack, dessert, several foods each
+  let ml: any[] = [];
+  const addT = (slot: any, food: any) => { const r = addFoods(ml, '2026-12-22', slot, [food], Date.now()); if (r.ok) ml = r.meals; return r.ok; };
+  ok('a banana goes into breakfast, then eggs join it', addT('breakfast', { name: 'Banana', amount: '1 piece', kcal: 105, source: 'typed' }) && addT('breakfast', { name: 'Egg', amount: '2 pieces', kcal: 155, source: 'typed' }) && ml.length === 1);
+  ok('dessert is its own meal', addT('dessert', { name: 'Ice cream', kcal: 145 }) && SLOT_LABEL.dessert === 'Dessert');
+  const g = daySlots(ml as any, '2026-12-22');
+  ok('Today lists breakfast, lunch, dinner, snack and dessert in order, with foods and totals', g.map((x) => x.slot).join() === 'breakfast,lunch,dinner,snack,dessert' && g[0].foods.length === 2 && g[0].kcal === 260 && g[4].kcal === 145);
+  ok('the day total counts every meal', dayTotals(ml as any, '2026-12-22').kcal === 405);
+  const rm = removeFood(ml as any, g[0].foods[0].mealId, 0, Date.now());
+  ok('one food can be removed; the meal goes when empty', rm.ok && daySlots(rm.meals, '2026-12-22')[0].kcal === 155 && (() => { const r2 = removeFood(rm.ok ? rm.meals : [], g[0].foods[0].mealId, 0, Date.now()); return r2.ok && !r2.meals.some((m) => m.slot === 'breakfast'); })());
+  const fsT = readFileSync('src/screens/FoodScreen.tsx', 'utf8');
+  ok('each meal on Today has its own add button that opens Add to that meal', fsT.includes('onPress={() => onAdd(g.slot)}') && fsT.includes("setView({ v: 'addFood', slot })") && readFileSync('src/screens/AddFood.tsx', 'utf8').includes("useState<MealSlot>(startSlot ??"));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);

@@ -1,10 +1,10 @@
 // Meals: what you ate, with calories and protein when known (from a barcode, a plate photo or typed). Totals feed the
 // daily range on the Food tab; there are no scores and no "bad" foods. Stored on the phone and synced
 // with the rest of the profile (deletions are remembered so another phone cannot bring a deleted meal back).
-export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'other';
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'dessert' | 'other';
 export type MealFood = { name: string; code?: string; amount?: string; kcal?: number; protein?: number; source?: 'barcode' | 'plate' | 'label' | 'typed' };
 export type Meal = { id: string; date: string; slot: MealSlot; foods: MealFood[]; note: string; createdAt: number; updatedAt: number };
-export const SLOT_LABEL: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', other: 'Other' };
+export const SLOT_LABEL: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', dessert: 'Dessert', other: 'Other' };
 export const MAX_FOODS = 20, MAX_NOTE = 1000, MAX_NAME = 80;
 export type MealErr = 'empty' | 'bad_date' | 'bad_slot' | 'too_many' | 'too_long' | 'not_found';
 export type MealOut = { ok: true; meals: Meal[]; id: string } | { ok: false; error: MealErr };
@@ -36,7 +36,25 @@ export function saveMeal(list: Meal[], d: MealDraft, now: number, idGen: () => s
   return { ok: true, id, meals: [...list, { id, date: d.date, slot: d.slot, foods, note, createdAt: now, updatedAt: now }] };
 }
 export const deleteMeal = (list: Meal[], id: string): MealOut => (list.some((m) => m.id === id) ? { ok: true, id, meals: list.filter((m) => m.id !== id) } : { ok: false, error: 'not_found' });
-const ORDER: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack', 'other'];
+export const ORDER: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert', 'other'];
+/** The meals shown on Today, in order. */
+export const DAY_SLOTS: MealSlot[] = ['breakfast', 'lunch', 'dinner', 'snack', 'dessert'];
+export type FoodLine = { mealId: string; index: number; food: MealFood };
+/** Today's foods grouped by meal (several meals of one kind are joined), with kcal and protein per meal. */
+export function daySlots(list: Meal[], date: string): { slot: MealSlot; foods: FoodLine[]; kcal: number; protein: number; notes: string[] }[] {
+  return ORDER.map((slot) => {
+    const ms = list.filter((m) => m.date === date && m.slot === slot).sort((a, b) => a.createdAt - b.createdAt);
+    const foods = ms.flatMap((m) => m.foods.map((food, index) => ({ mealId: m.id, index, food })));
+    return { slot, foods, kcal: foods.reduce((a, f) => a + (f.food.kcal ?? 0), 0), protein: foods.reduce((a, f) => a + (f.food.protein ?? 0), 0), notes: ms.map((m) => m.note).filter(Boolean) };
+  }).filter((g) => DAY_SLOTS.includes(g.slot) || g.foods.length || g.notes.length);
+}
+/** Removes one food from a meal; the meal goes when it has nothing left. */
+export function removeFood(list: Meal[], mealId: string, index: number, now: number): MealOut {
+  const m = list.find((x) => x.id === mealId); if (!m || !m.foods[index]) return { ok: false, error: 'not_found' };
+  const foods = m.foods.filter((_, i) => i !== index);
+  if (!foods.length && !m.note.trim()) return deleteMeal(list, mealId);
+  return saveMeal(list, { id: m.id, date: m.date, slot: m.slot, foods, note: m.note }, now);
+}
 /** Days newest first, meals in a natural order within each day. */
 export function mealsByDay(list: Meal[]): { date: string; meals: Meal[] }[] {
   const m = new Map<string, Meal[]>();
