@@ -4,6 +4,7 @@
  */
 import { readFileSync } from 'fs';
 import { makeDb } from './friendsDb';
+import { requiredSetup } from '../src/lib/lockLogic';
 import { findFood, estimateLocal, amountText, suggestFoods, COMMON_FOODS } from '../src/lib/foodEstimate';
 import { parseEstimate } from '../supabase/functions/coach/food';
 import { weekActivity } from '../src/lib/progress';
@@ -145,6 +146,15 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('Add what you ate opens the new screen and adds to today', fs2.includes("onAdd={() => { setAdded(''); setView({ v: 'addFood' }); }}") && af.includes('addFoods(l, ymd(Date.now()), slot') && af.includes('Add to today'));
   ok('a scanned plate is added in one tap, with the button right under the calories', fs2.includes('Added your plate to') && nut.indexOf('label="Add to today"') < nut.indexOf('title="Balance"'));
   ok('the coach server can estimate a typed food', readFileSync('supabase/functions/coach/handler.ts', 'utf8').includes("body.action === 'estimate'"));
+
+  // Required setup: no skipping
+  const all = { usageAccess: true, overlay: true, notifications: true, exactAlarms: true, battery: true, maker: 'google', autoStartPage: false };
+  ok('setup is complete only when every permission is on', requiredSetup(all, false).every((s) => s.done) && requiredSetup({ ...all, overlay: false }, false).some((s) => s.id === 'overlay' && !s.done) && requiredSetup(all, false).length === 5);
+  ok('OPPO and similar phones also need Auto launch, confirmed by the person', requiredSetup({ ...all, maker: 'oppo' }, false).some((s) => s.id === 'autostart' && !s.done) && requiredSetup({ ...all, maker: 'oppo' }, true).every((s) => s.done));
+  const pg = readFileSync('src/screens/PermissionGate.tsx', 'utf8');
+  ok('the setup screen has no skip and Back does not get past it', !/skip|not now|later/i.test(pg.replace(/You can't skip this/g, '').replace(/\/\/.*$/gm, '')) && pg.includes("addEventListener('hardwareBackPress', () => true)"));
+  ok('the setup screen checks again when you come back from settings', pg.includes("if (s === 'active') check()"));
+  ok('the whole app sits behind the setup screen, alarms keep syncing', /<BedtimeSync \/><PermissionGate><ReminderProvider>/.test(app));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);

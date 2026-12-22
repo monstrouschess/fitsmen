@@ -17,6 +17,7 @@ import { StoreProvider, useStore } from './src/store';
 import { colors, scheme } from './src/theme';
 import { ReminderProvider } from './src/store/reminders';
 import ReminderOverlay from './src/screens/ReminderOverlay';
+import PermissionGate from './src/screens/PermissionGate';
 import { navRef } from './src/navigation/ref';
 import { useUpdateReady } from './src/lib/appUpdates';
 import { Pressable, Text as RNText, View as RNView } from 'react-native';
@@ -75,7 +76,8 @@ function Gate() {
   if (!data.onboarded) return <Onboarding />;
   if (!data.bedtime) return <Onboarding only={['bedtime', 'wake', 'apps']} />;   // required for everyone, including people who finished setup earlier
   if (!data.birthDate || !data.sex) return <Onboarding only={['age', 'sex']} />;   // once, for people who set up before birthdate and body were asked
-  return <ReminderProvider><InviteLinks /><BedtimeSync /><BeatenWatch /><FriendAlerts /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /><UpdateBar /></ReminderProvider>;
+  // The locks' permissions are required: nothing past here until they are all on (BedtimeSync keeps the alarms set meanwhile).
+  return <><BedtimeSync /><PermissionGate><ReminderProvider><InviteLinks /><BeatenWatch /><FriendAlerts /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /><UpdateBar /></ReminderProvider></PermissionGate></>;
 }
 export default function App() {
   return <SafeAreaProvider><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /><StoreProvider><Gate /></StoreProvider></SafeAreaProvider>;

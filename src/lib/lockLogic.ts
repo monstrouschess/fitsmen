@@ -149,3 +149,21 @@ export function reliabilitySteps(r: Rel): RelStep[] {
   }
   return steps;
 }
+
+/* ---------------- Required setup (no skipping) ---------------- */
+export type SetupId = 'usage' | 'overlay' | 'notifications' | 'alarms' | 'battery' | 'autostart';
+export type SetupStep = { id: SetupId; title: string; detail: string; icon: string; done: boolean };
+/** Everything the locks and reminders need. FITSMEN does not open until every step is done (owner: strict app).
+ *  Autostart cannot be checked by Android, so it counts as done once the person confirms they switched it on. */
+export function requiredSetup(p: { usageAccess: boolean; overlay: boolean } & Rel, autostartConfirmed: boolean): SetupStep[] {
+  const rel = reliabilitySteps(p);
+  const auto = rel.find((s) => s.id === 'autostart');
+  return [
+    { id: 'usage', title: 'Usage access', detail: 'Lets FITSMEN see which app is open, so it can lock it. Nothing is recorded or sent.', icon: 'stats-chart-outline', done: p.usageAccess },
+    { id: 'overlay', title: 'Display over other apps', detail: 'For the lock screen and the full-screen "It\'s workout time".', icon: 'layers-outline', done: p.overlay },
+    { id: 'notifications', title: 'Notifications', detail: 'Workout reminders and lock warnings.', icon: 'notifications-outline', done: p.notifications },
+    { id: 'alarms', title: 'Alarms and reminders', detail: 'Makes the workout lock and bedtime lock start on time.', icon: 'alarm-outline', done: p.exactAlarms },
+    { id: 'battery', title: 'No battery limits', detail: 'Stops Android putting FITSMEN to sleep, which would stop the locks.', icon: 'battery-charging-outline', done: p.battery },
+    ...(auto ? [{ id: 'autostart' as const, title: auto.title, detail: auto.detail, icon: auto.icon, done: autostartConfirmed }] : []),
+  ];
+}
