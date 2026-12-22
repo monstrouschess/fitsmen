@@ -70,9 +70,17 @@ const reps = (ex: ExId, n: number, peak = PEAK[ex], ms = 1800) => [...hold(REST[
   ok('before the start position is steady the status is not "ready"', run('squat', hold(172, 200)).c.status === 'reposition' && run('squat', hold(172, 1500)).c.status === 'ready');
   // Confidence and visibility
   ok('no person in frame -> "no_body", no counts', (() => { const r = run('pushup', hold(170, 2000), { nullFrom: 0, nullTo: 1e9 }); return r.c.status === 'no_body' && r.c.reps === 0; })());
-  ok('low visibility (0.3) -> "low_confidence", no counts, even with perfect motion', (() => { const r = run('pushup', reps('pushup', 5), { vis: 0.3 }); return r.c.reps === 0 && r.c.status === 'low_confidence'; })());
+  ok('very low visibility (0.2) -> "low_confidence", no counts, even with perfect motion', (() => { const r = run('pushup', reps('pushup', 5), { vis: 0.2 }); return r.c.reps === 0 && r.c.status === 'low_confidence'; })());
+  ok('a dim room (visibility 0.35) still counts', run('pushup', reps('pushup', 5), { vis: 0.35 }).c.reps === 5 && run('squat', reps('squat', 5), { vis: 0.35 }).c.reps === 5);
   ok('visibility dips between 0.55 and 0.9 still count', run('squat', reps('squat', 5), { vis: (i) => 0.55 + 0.35 * Math.abs(Math.sin(i)) }).c.reps === 5);
-  ok('body partly out of frame -> asks to step back, no counts', (() => { const lm = pose('pushup', 170, 1280, 720); lm[27].x = 1.2; lm[28].x = 1.2; let c = createCounter('pushup', 9); for (let i = 0; i < 20; i++) c = step(c, { t: i * DT, lm, w: 1280, h: 720 }).counter; return c.reps === 0 && c.message.includes('Step back'); })());
+  ok('hands out of frame -> asks to step back, no counts', (() => { const lm = pose('pushup', 170, 1280, 720); lm[15].x = 1.2; lm[16].x = 1.2; let c = createCounter('pushup', 9); for (let i = 0; i < 20; i++) c = step(c, { t: i * DT, lm, w: 1280, h: 720 }).counter; return c.reps === 0 && c.message.includes('Step back'); })());
+  ok('feet cut off (not visible) -> push-ups still count', (() => { let c = createCounter('pushup', 9); const seq = reps('pushup', 4); seq.forEach((v, i) => { const lm = pose('pushup', v, 1280, 720); for (const k of [25, 26, 27, 28]) lm[k] = { ...lm[k], visibility: 0.05 }; c = step(c, { t: i * DT, lm, w: 1280, h: 720 }).counter; }); return c.reps === 4; })());
+  ok('feet cut off -> squats still count from the thigh', (() => {
+    // A real squat: shin roughly upright, the thigh swings from upright (standing) towards level (bottom). Feet hidden.
+    const real = (v: number): Landmark[] => { const t = ((180 - v) * Math.PI) / 180, K = [400, 450], H = [K[0] - 150 * Math.sin(t), K[1] - 150 * Math.cos(t)];
+      const px: Record<number, number[]> = { 11: [H[0], H[1] - 200], 12: [H[0], H[1] - 200], 23: H, 24: H, 25: K, 26: K };
+      return Array.from({ length: 33 }, (_, i) => ({ x: (px[i]?.[0] ?? 640) / 1280, y: (px[i]?.[1] ?? 360) / 720, visibility: px[i] ? 0.9 : 0.05 })); };
+    let c = createCounter('squat', 9); reps('squat', 4).forEach((v, i) => { c = step(c, { t: i * DT, lm: real(v), w: 1280, h: 720 }).counter; }); return c.reps === 4; })());
   // Body lost mid-rep
   const mid = (gapFrames: number) => { const v = reps('pushup', 1); const at = 900 / DT + 12; const a = [...hold(170, 900), ...rep(170, 80), ...hold(170, 500)];
     const seq = [...a.slice(0, Math.round(at)), ...Array(gapFrames).fill(130), ...a.slice(Math.round(at)), ...rep(170, 80), ...hold(170, 500)];

@@ -17,7 +17,9 @@ export function cameraKind(id: string, name?: string): ExId | null {
   return null;
 }
 
-const VIS = 0.5;            // a landmark must be at least this visible to be used
+// Visibility a joint needs to be used. Low on purpose (2026-12-22): in a dim room MediaPipe reports lower visibility
+// for joints it still places well, and the old 0.5 made it keep asking people to reposition.
+const VIS = 0.3;
 const ARM_FRAMES = 5;       // frames in the start position before counting is armed
 const GAP_CANCEL_MS = 1500; // body lost for this long mid-rep: that rep is abandoned, never counted
 const ALPHA = 0.5;          // smoothing of the measured angle
@@ -36,8 +38,14 @@ const NEED: Record<ExId, [keyof typeof IDX, keyof typeof IDX][]> = {
   pushup: [['lShoulder', 'rShoulder'], ['lElbow', 'rElbow'], ['lWrist', 'rWrist'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle'], ['lKnee', 'rKnee']],
   squat: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lKnee', 'rKnee'], ['lAnkle', 'rAnkle']],
   situp: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lKnee', 'rKnee']],
-  plank: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle']],
+  plank: [['lShoulder', 'rShoulder'], ['lHip', 'rHip'], ['lAnkle', 'rAnkle'], ['lKnee', 'rKnee']],
 };
+/** How many of NEED's joints (from the start) must be visible; the rest may be out of the picture.
+ *  Push-ups: shoulder, elbow, wrist, hip (feet and knees may be cut off). Squats: hip and knee (head and feet may be
+ *  cut off). Sit-ups: shoulder and hip. Plank: shoulder and hip (then knee or ankle for the line). */
+const REQUIRED: Record<ExId, number> = { pushup: 4, squat: 0, situp: 2, plank: 2 };
+const SQUAT_REQ = [1, 2];   // squats list the shoulder first but only need hip and knee
+const required = (ex: ExId) => (ex === 'squat' ? SQUAT_REQ : Array.from({ length: REQUIRED[ex] }, (_, i) => i));
 type P = { x: number; y: number; v: number; ox: number; oy: number };
 const deg = (r: number) => (r * 180) / Math.PI;
 export const angle = (a: P, b: P, c: P) => {
@@ -51,59 +59,69 @@ type Meas = { visible: boolean; none?: boolean; problem?: string; value?: number
 export const PUSHUP_MIN_LINE = 150;
 /** A rep whose body line dipped below this at any point is not counted (a little lower than the start check, for noise). */
 export const PUSHUP_COUNT_LINE = 145;
-/** Reads one frame. Uses the body side the camera sees best. Angles are computed in pixels so frame shape does not distort them. */
+/** Reads one frame. Uses the body side the camera sees best. Angles are computed in pixels so frame shape does not distort them.
+ *  Landmarks should already be in screen orientation (see CameraCounter: the camera's raw frames may be turned 90 degrees). */
 export function measure(ex: ExId, lm: Landmark[] | null, w: number, h: number): Meas {
   if (!lm || lm.length < 29) return { visible: false, none: true };
-  const sides = (['l', 'r'] as const).map((s) => NEED[ex].map(([l, r]) => {
-    const q = lm[IDX[(s === 'l' ? l : r)]];
+  const req = required(ex);
+  const sides = (['l', 'r'] as const).map((side) => NEED[ex].map(([l, r]) => {
+    const q = lm[IDX[(side === 'l' ? l : r)]];
     return { x: q.x * w, y: q.y * h, v: q.visibility ?? 0, ox: q.x, oy: q.y } as P;
   }));
-  const score = sides.map((pts) => pts.reduce((a, p) => a + p.v, 0) / pts.length);
-  const pts = score[0] >= score[1] ? sides[0] : sides[1];
-  const both = sides.every((sd) => sd.every((p) => p.v >= VIS));
-  const meanVis = Math.max(...score);
-  if (meanVis < 0.15) return { visible: false, none: true };
-  if (pts.some((p) => p.v < VIS)) return { visible: false };
-  if (pts.some((p) => p.ox < -0.03 || p.ox > 1.03 || p.oy < -0.03 || p.oy > 1.03)) return { visible: true, problem: 'Step back so your whole body is in the frame.' };
-  const sh = pts[0], hip = pts[ex === 'pushup' ? 3 : 1]; // shoulder and hip, whichever order this exercise lists them
-  if (Math.hypot(sh.x - hip.x, sh.y - hip.y) < 0.07 * Math.min(w, h)) return { visible: true, problem: 'Move a little closer to the camera.' };
+  const reqScore = sides.map((pts) => req.reduce((a, i) => a + pts[i].v, 0) / req.length);
+  const pts = reqScore[0] >= reqScore[1] ? sides[0] : sides[1];
+  const seen = (i: number) => pts[i].v >= VIS;
+  const both = sides.every((sd) => req.every((i) => sd[i].v >= VIS));
+  if (Math.max(...reqScore) < 0.12) return { visible: false, none: true };
+  if (req.some((i) => !seen(i))) return { visible: false };
+  // Only the joints this exercise needs must be on screen, with some slack: a cut-off head or feet is fine.
+  if (req.some((i) => pts[i].ox < -0.08 || pts[i].ox > 1.08 || pts[i].oy < -0.08 || pts[i].oy > 1.08)) return { visible: true, problem: 'Step back a little so the camera sees you.' };
+  const shI = ex === 'squat' ? 0 : 0, hipI = ex === 'pushup' ? 3 : 1;
+  if (seen(shI) && Math.hypot(pts[shI].x - pts[hipI].x, pts[shI].y - pts[hipI].y) < 0.05 * Math.min(w, h)) return { visible: true, problem: 'Move a little closer to the camera.' };
   // When both sides are clearly visible, average them: it halves the jitter of a single joint.
   const avg = (fn: (p: P[]) => number) => (both ? (fn(sides[0]) + fn(sides[1])) / 2 : fn(pts));
   if (ex === 'pushup') {
     const [s, , , hp, an, kn] = pts;
-    const slope = deg(Math.atan2(Math.abs(an.y - s.y), Math.abs(an.x - s.x)));
-    // Body line: shoulder-hip-heel and hip-knee-heel. Both must be close to straight.
-    const hipLine = avg((q) => angle(q[0], q[3], q[4]));
-    const legLine = avg((q) => angle(q[3], q[5], q[4]));
+    // The far end of the body line: heel if visible, else knee. With neither, the line can't be judged and is not checked.
+    const end = seen(4) ? an : seen(5) ? kn : null;
+    const slope = deg(Math.atan2(Math.abs((end ?? hp).y - s.y), Math.abs((end ?? hp).x - s.x)));
+    const hipLine = end ? angle(s, hp, end) : 180;
+    const legLine = seen(4) && seen(5) ? angle(hp, kn, an) : 180;
     const line = Math.min(hipLine, legLine);
     // Which way the hips are off: below the shoulder-heel line (sagging) or above it (piking). Image y grows downwards.
-    const lineY = s.y + ((an.y - s.y) * (hp.x - s.x)) / ((an.x - s.x) || 1e-6);
+    const e = end ?? hp;
+    const lineY = s.y + ((e.y - s.y) * (hp.x - s.x)) / ((e.x - s.x) || 1e-6);
     const lineProblem = legLine < PUSHUP_MIN_LINE && legLine <= hipLine ? 'Straighten your legs: knees off the floor.'
       : hp.y > lineY ? 'Lift your hips: keep a straight line from shoulders to heels.' : 'Lower your hips: keep a straight line from shoulders to heels.';
-    const flat = slope <= 40;
+    const flat = slope <= 45;
     const ok = flat && line >= PUSHUP_MIN_LINE;
     return { visible: true, value: avg((q) => angle(q[0], q[1], q[2])), line, lineProblem, restOk: ok, restProblem: !flat ? 'Get into push-up position, side-on to the camera.' : ok ? undefined : lineProblem };
   }
   if (ex === 'squat') {
-    const [s, hp] = pts;
-    const lean = deg(Math.atan2(Math.abs(hp.x - s.x), Math.abs(hp.y - s.y)));
-    const ok = lean <= 35;
+    const [s, hp, kn] = pts;
+    // Upper body lean is only checked when the shoulder is in view (a cut-off head is fine).
+    const lean = seen(0) ? deg(Math.atan2(Math.abs(hp.x - s.x), Math.abs(hp.y - s.y))) : 0;
+    const ok = lean <= 40;
     // Facing the camera, the knee bends towards the lens and its 2D angle is meaningless. Detect that view by the
     // shoulder width compared with the torso, and measure how far the hips drop towards the ankles instead.
     const [ls, rs] = [sides[0][0], sides[1][0]];
     const torso = Math.hypot(s.x - hp.x, s.y - hp.y);
-    const frontal = both && Math.abs(ls.x - rs.x) > 0.55 * torso;
+    const frontal = both && seen(0) && seen(3) && sides.every((sd) => sd[0].v >= VIS && sd[3].v >= VIS) && Math.abs(ls.x - rs.x) > 0.55 * torso;
     if (frontal) {
       const hipAnkle = (Math.abs(sides[0][3].y - sides[0][1].y) + Math.abs(sides[1][3].y - sides[1][1].y)) / 2;
       return { visible: true, hipAnkle, restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
     }
-    return { visible: true, value: avg((q) => angle(q[1], q[2], q[3])), restOk: ok, restProblem: ok ? undefined : 'Stand tall with your whole body in view.' };
+    // Feet cut off: estimate the knee angle from the thigh alone (thigh upright = straight leg, thigh level = 90 degrees).
+    const value = seen(3) ? avg((q) => angle(q[1], q[2], q[3])) : 180 - deg(Math.atan2(Math.abs(kn.x - hp.x), Math.abs(kn.y - hp.y)));
+    return { visible: true, value, restOk: ok, restProblem: ok ? undefined : 'Stand tall, side-on to the camera.' };
   }
   if (ex === 'plank') {
     // Plank: shoulders, hips and ankles in one line, with the body roughly level with the floor.
-    const [s, hp, an] = pts;
-    const slope = deg(Math.atan2(Math.abs(an.y - s.y), Math.abs(an.x - s.x)));
-    const line = avg((q) => angle(q[0], q[1], q[2]));
+    const [s, hp, an, kn] = pts;
+    const end = seen(2) ? an : seen(3) ? kn : null;   // ankle, or knee when the feet are cut off
+    if (!end) return { visible: false };
+    const slope = deg(Math.atan2(Math.abs(end.y - s.y), Math.abs(end.x - s.x)));
+    const line = angle(s, hp, end);
     const ok = slope <= PLANK_MAX_SLOPE && line >= PLANK_MIN_LINE;
     return { visible: true, value: line, restOk: ok, restProblem: slope > PLANK_MAX_SLOPE ? 'Get into plank position, side-on to the camera.' : 'Straighten your body: hips in line with shoulders and ankles.' };
   }
@@ -248,4 +266,42 @@ export function formScore(c: Counter): { score: number; tip: string } | null {
   const score = Math.round(s.reduce((a, b) => a + b, 0) / s.length);
   const tip = (c.broken ?? 0) > 0 && c.ex === 'pushup' ? 'Keep your body in one straight line, shoulders to heels.' : (c.fast ?? 0) > s.length / 3 ? 'Slow down: about one second down, one second up.' : (c.shallow ?? 0) > s.length / 3 ? TIP[c.ex] : score >= 85 ? 'Clean reps. Keep that form.' : TIP[c.ex];
   return { score, tip };
+}
+
+/* ---------------- Form lines drawn over the camera ---------------- */
+export type Tone = 'good' | 'bad' | 'plain';
+export type FormLine = { a: [number, number]; b: [number, number]; tone: Tone; guide?: boolean };
+export type FormDraw = { lines: FormLine[]; joints: { p: [number, number]; tone: Tone }[] };
+/**
+ * Lines that show your form, on the body side the camera sees best (coordinates 0..1 across the screen):
+ * push-ups and plank: the body line (green when shoulders, hips and heels are straight, red when sagging or piking)
+ * with a dashed guide from shoulder to heel, and the arm (green at full depth); squats: thigh and shin (green at depth)
+ * and the back (red when leaning too far); sit-ups: the torso (green when you are up). Joints that are not visible are left out.
+ */
+export function formLines(ex: ExId, lm: Landmark[] | null, w: number, h: number): FormDraw {
+  const out: FormDraw = { lines: [], joints: [] };
+  if (!lm || lm.length < 29) return out;
+  const m = measure(ex, lm, w, h);
+  if (!m.visible) return out;
+  const side = (i: number) => lm[i] && (lm[i].visibility ?? 0) >= 0 ? lm[i] : null;
+  const pick = (l: number, r: number) => ((lm[l].visibility ?? 0) >= (lm[r].visibility ?? 0) ? l : r);
+  const P = (i: number): [number, number] | null => { const q = side(i); return q && (q.visibility ?? 0) >= VIS ? [q.x, q.y] : null; };
+  const L = { sh: pick(11, 12), el: pick(13, 14), wr: pick(15, 16), hip: pick(23, 24), kn: pick(25, 26), an: pick(27, 28) };
+  const seg = (a: number, b: number, tone: Tone, guide = false) => { const pa = P(a), pb = P(b); if (pa && pb) out.lines.push({ a: pa, b: pb, tone, guide }); };
+  const cfg = CFG[ex];
+  if (ex === 'pushup' || ex === 'plank') {
+    const straight = ex === 'pushup' ? (m.line ?? 180) >= PUSHUP_MIN_LINE : (m.value ?? 0) >= PLANK_MIN_LINE;
+    const body: Tone = straight ? 'good' : 'bad';
+    const end = P(L.an) ? L.an : L.kn;
+    seg(L.sh, end, 'plain', true);                     // the straight line you should match
+    seg(L.sh, L.hip, body); seg(L.hip, L.kn, body); seg(L.kn, L.an, body);
+    if (ex === 'pushup') { const deep: Tone = (m.value ?? 180) <= cfg.peak ? 'good' : 'plain'; seg(L.sh, L.el, deep); seg(L.el, L.wr, deep); }
+  } else if (ex === 'squat') {
+    const deep: Tone = (m.value ?? 180) <= cfg.peak ? 'good' : 'plain';
+    seg(L.sh, L.hip, m.restOk === false && (m.value ?? 180) > cfg.peak ? 'bad' : 'plain'); seg(L.hip, L.kn, deep); seg(L.kn, L.an, deep);
+  } else {
+    seg(L.sh, L.hip, (m.value ?? 0) >= cfg.peak ? 'good' : 'plain'); seg(L.hip, L.kn, 'plain');
+  }
+  for (const i of [L.sh, L.el, L.wr, L.hip, L.kn, L.an]) { const p = P(i); if (p && out.lines.some((l) => !l.guide && ((l.a[0] === p[0] && l.a[1] === p[1]) || (l.b[0] === p[0] && l.b[1] === p[1])))) out.joints.push({ p, tone: 'plain' }); }
+  return out;
 }

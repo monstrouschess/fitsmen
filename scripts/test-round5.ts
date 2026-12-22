@@ -1,7 +1,7 @@
 // Round 5: auto-updates, no early unlock at bedtime, reminders that arrive, the halal recipe library, push-up accuracy,
 // camera crash guard and tap guards.
 import { readFileSync, readdirSync, existsSync } from 'fs';
-import { cameraKind, PUSHUP_MIN_LINE, PUSHUP_COUNT_LINE } from '../src/lib/repCounter';
+import { cameraKind, PUSHUP_MIN_LINE, PUSHUP_COUNT_LINE, formLines, type Landmark } from '../src/lib/repCounter';
 import { tapLocked } from '../src/lib/tapGuard';
 import { reliabilitySteps } from '../src/lib/lockLogic';
 import { upcEtoA, barcodeVariants } from '../src/lib/food';
@@ -129,6 +129,19 @@ ok('coach: busy AI is retried 3 times, then lighter models', /GEMINI_FALLBACK_MO
 ok('the worklets Babel plugin is on, so the camera frame processor compiles instead of closing the app', /react-native-worklets-core\/plugin/.test(src('babel.config.js')) && ['@babel/plugin-proposal-optional-chaining', '@babel/plugin-proposal-nullish-coalescing-operator', '@babel/plugin-transform-template-literals'].every((d) => d in JSON.parse(src('package.json')).devDependencies));
 ok('the frame processor in the pose library is really transformed into a worklet', (() => { const b = require('@babel/core'); const f = 'node_modules/react-native-mediapipe-posedetection/src/index.tsx'; return /__workletHash/.test(b.transformSync(src(f), { filename: f, cwd: process.cwd() }).code); })());
 ok('updates are exported with a clean cache', /expo export --platform android --clear/.test(src('tools/ota/publish.mjs')));
+// ---------- Camera framing and form lines (owner: kept saying reposition; wants form lines) ----------
+const body = (pts: Record<number, [number, number]>, vis = 0.9): Landmark[] => Array.from({ length: 33 }, (_, i) => ({ x: (pts[i]?.[0] ?? 0.5), y: (pts[i]?.[1] ?? 0.5), visibility: pts[i] ? vis : 0.02 }));
+const both = (o: Record<number, [number, number]>) => { const r: Record<number, [number, number]> = {}; for (const [k, v] of Object.entries(o)) { r[+k] = v; r[+k + 1] = v; } return r; };
+const goodPush = body(both({ 11: [0.2, 0.5], 13: [0.2, 0.62], 15: [0.2, 0.74], 23: [0.5, 0.52], 25: [0.65, 0.53], 27: [0.8, 0.54] }));
+const saggy = body(both({ 11: [0.2, 0.5], 13: [0.2, 0.62], 15: [0.2, 0.74], 23: [0.5, 0.7], 25: [0.65, 0.6], 27: [0.8, 0.54] }));
+const g = formLines('pushup', goodPush, 1080, 2000), b = formLines('pushup', saggy, 1080, 2000);
+ok('push-up lines: green body line when straight, red when the hips sag, plus a dashed guide', g.lines.some((l) => l.tone === 'good') && !g.lines.some((l) => l.tone === 'bad') && b.lines.some((l) => l.tone === 'bad') && g.lines.some((l) => l.guide));
+ok('lines skip joints that are not visible (feet cut off)', (() => { const cut = body(both({ 11: [0.2, 0.5], 13: [0.2, 0.62], 15: [0.2, 0.74], 23: [0.5, 0.52] })); const d = formLines('pushup', cut, 1080, 2000); return d.lines.length > 0 && d.lines.every((l) => l.a.every(Number.isFinite) && l.b.every(Number.isFinite)); })());
+ok('no person: nothing is drawn', formLines('squat', null, 1080, 2000).lines.length === 0);
+const camSrc = src('src/screens/CameraCounter.tsx');
+ok('the camera converts points to the screen before judging form (frames can be turned 90 degrees)', /vc\.convertPoint\(fd/.test(camSrc) && /vc\.getFrameDims\(r\)/.test(camSrc));
+ok('the pose model accepts dimmer rooms and the form lines are drawn', /minPoseDetectionConfidence: 0\.3/.test(camSrc) && /<FormOverlay/.test(camSrc));
+ok('position tips wait for a problem that lasts, then at most every 12 s', /statusSince\.current\.at > 2500/.test(camSrc) && /lastCueAt\.current > 12000/.test(camSrc));
 // ---------- Update patch ----------
 ok('the update patch is applied after every install (GitHub Pages cannot send the protocol header)', existsSync('patches/expo-updates+29.0.20.patch') && /null, 0, 1 -> \{/.test(src('node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt')) && /"postinstall": "patch-package"/.test(src('package.json')));
 

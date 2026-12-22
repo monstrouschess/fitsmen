@@ -3,11 +3,12 @@ import { AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
-import { Delegate, MediapipeCamera, RunningMode, usePoseDetection, type PoseDetectionResultBundle } from 'react-native-mediapipe-posedetection';
+import { Delegate, MediapipeCamera, RunningMode, usePoseDetection, type PoseDetectionResultBundle, type ViewCoordinator } from 'react-native-mediapipe-posedetection';
+import Svg, { Circle, Line } from 'react-native-svg';
 import { Card, Chip, Pill, PrimaryButton, Button } from '../components/ui';
 import { colors, font, radius, space, type } from '../theme';
 import { camReduce, camStart, cameraOn } from '../lib/cameraFlow';
-import { createCounter, step, formScore, type Counter, type ExId, type Landmark } from '../lib/repCounter';
+import { createCounter, step, formScore, formLines, type Counter, type ExId, type Landmark, type Tone } from '../lib/repCounter';
 import CoachAvatar from '../components/CoachAvatar';
 import { speak, stopSpeaking } from '../lib/speak';
 import { repCue, positionCue, type VoiceSettings } from '../lib/voice';
@@ -45,11 +46,23 @@ function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 
   // CPU, not GPU: the GPU path crashes the whole app on some phones (a native crash cannot be caught). CPU is fast enough at 15 fps.
   const [delegate, setDelegate] = useState(Delegate.CPU);
   const last = useRef({ at: Date.now(), any: false, w: 0, h: 0 });
+  const box = useRef({ w: 0, h: 0 });   // the camera view on screen
   const cb = useRef({ onFrame, onSilent }); cb.current = { onFrame, onSilent };   // the interval always calls the latest handlers
   const solution = usePoseDetection({
-    onResults: (r: PoseDetectionResultBundle) => { if (!last.current.any) AsyncStorage.removeItem(CRASH_FLAG).catch(() => {}); last.current = { at: Date.now(), any: true, w: r.inputImageWidth, h: r.inputImageHeight }; onFrame(r.results[0]?.landmarks[0] ?? null, r.inputImageWidth, r.inputImageHeight); },
+    onResults: (r: PoseDetectionResultBundle, vc: ViewCoordinator) => {
+      if (!last.current.any) AsyncStorage.removeItem(CRASH_FLAG).catch(() => {});
+      // The camera's frames can be turned 90 degrees from what you see. Convert every point to the screen (the library's
+      // own helper also handles the mirrored front camera and the cropped preview), so "level" and "upright" are real.
+      const raw = r.results[0]?.landmarks[0] ?? null, { w, h } = box.current;
+      let lm: Landmark[] | null = raw;
+      try { if (raw && vc && w > 0 && h > 0) { const fd = vc.getFrameDims(r); lm = raw.map((q) => { const v = vc.convertPoint(fd, { x: q.x, y: q.y }); return { x: v.x / w, y: v.y / h, visibility: q.visibility }; }); } }
+      catch { lm = raw; }   // never let a conversion problem close the app: fall back to the raw points
+      const fw = lm === raw ? r.inputImageWidth : w, fh = lm === raw ? r.inputImageHeight : h;
+      last.current = { at: Date.now(), any: true, w: fw, h: fh };
+      onFrame(lm, fw, fh);
+    },
     onError: (e) => { onError(String((e as any)?.message ?? 'Pose detection failed.')); },
-  }, RunningMode.LIVE_STREAM, MODEL, { numPoses: 1, delegate, fpsMode: 15, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+  }, RunningMode.LIVE_STREAM, MODEL, { numPoses: 1, delegate, fpsMode: 15, minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3, minTrackingConfidence: 0.3 });   // lower bars: works in dimmer rooms
   useEffect(() => { if (!device) onError(facing === 'front' ? 'No front camera was found. Try the back camera, or count by hand.' : 'No back camera was found. Try the front camera, or count by hand.'); }, [device, facing]);
   // Watchdog: silence becomes "can't see you"; a pose model that never answers gets one CPU retry, then a clear message.
   useEffect(() => {
@@ -64,7 +77,9 @@ function PoseCamera({ facing, onFrame, onError, onSilent }: { facing: 'front' | 
     return () => clearInterval(id);
   }, [device, delegate]);
   if (!device) return null;   // the library would show a bare "Loading..." here
-  return <MediapipeCamera style={StyleSheet.absoluteFillObject} solution={solution} activeCamera={facing} resizeMode="cover" />;
+  return <View style={StyleSheet.absoluteFillObject} onLayout={(e) => { box.current = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }; }}>
+    <MediapipeCamera style={StyleSheet.absoluteFillObject} solution={solution} activeCamera={facing} resizeMode="cover" />
+  </View>;
 }
 
 type Props = { exercise: ExId; name: string; set: number; sets: number; target: number; startReps: number; voice?: VoiceSettings; personality?: number;
@@ -96,15 +111,22 @@ export default function CameraCounter(p: Props) {
   const [cue, setCue] = useState('');
   const [talking, setTalking] = useState(false);
   const lastCueAt = useRef(0);
+  const statusSince = useRef({ status: '', at: 0 });
+  // Form lines: the latest frame, redrawn about 12 times a second.
+  const [draw, setDraw] = useState<{ lm: Landmark[] | null; w: number; h: number }>({ lm: null, w: 0, h: 0 });
+  const lastDrawAt = useRef(0);
   const voice: VoiceSettings | undefined = p.voice;
   // The coach talks only if the user switched voice on; the speech bubble always shows.
   const say = (text: string) => { setCue(text); if (voice?.enabled) { setTalking(true); if (!speak(text, voice, p.personality ?? 0, () => setTalking(false))) setTalking(false); } };
   useEffect(() => () => { stopSpeaking(); }, []);
   const onFrame = useCallback((lm: Landmark[] | null, w: number, h: number) => {
     const r = step(counter.current, { t: Date.now(), lm, w, h });
+    if (Date.now() - lastDrawAt.current > 80) { lastDrawAt.current = Date.now(); setDraw({ lm, w, h }); }
+    if (r.counter.status !== statusSince.current.status) statusSince.current = { status: r.counter.status, at: Date.now() };
     const prev = counter.current; counter.current = r.counter;
     if (r.counted) { p.onCount(r.counter.reps); if (p.exercise !== 'plank' || r.counter.reps % 10 === 0) { say(p.exercise === 'plank' ? `${r.counter.reps} seconds. Keep it straight.` : repCue(r.counter.reps, p.target, p.personality ?? 0)); lastCueAt.current = Date.now(); } }
-    else if (r.counter.status !== prev.status && (r.counter.status === 'no_body' || r.counter.status === 'low_confidence' || r.counter.status === 'reposition') && Date.now() - lastCueAt.current > 6000) { say(positionCue(r.counter.status, p.personality ?? 0)); lastCueAt.current = Date.now(); }
+    // Position tips only when a problem lasts (2.5 s), and at most every 12 s: a brief flicker is not worth nagging about.
+    else if ((r.counter.status === 'no_body' || r.counter.status === 'low_confidence' || r.counter.status === 'reposition') && Date.now() - statusSince.current.at > 2500 && Date.now() - lastCueAt.current > 12000) { say(positionCue(r.counter.status, p.personality ?? 0)); lastCueAt.current = Date.now(); }
     if (r.counter.status !== prev.status || r.counter.message !== prev.message || r.counter.reps !== prev.reps) setView(r.counter);
   }, [p.onCount, voice?.enabled]);
 
@@ -127,6 +149,7 @@ export default function CameraCounter(p: Props) {
     <Modal visible animationType="slide" onRequestClose={p.onExit}>
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         {cameraOn(cam) && <PoseCamera facing={facing} onFrame={onFrame} onError={(m) => { setError(m); dispatch({ t: 'pause' }); }} onSilent={() => say(SILENT_CUE)} />}
+        {cameraOn(cam) && draw.lm && draw.w > 0 && <FormOverlay ex={p.exercise} lm={draw.lm} w={draw.w} h={draw.h} />}
         <SafeAreaView style={{ flex: 1 }}>
           {(cam.state === 'explain' || cam.state === 'asking' || cam.state === 'denied') && (
             <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: 40 }}>
@@ -194,3 +217,20 @@ const s = StyleSheet.create({
   panel: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: radius.lg, padding: space.md, borderWidth: 1, borderColor: colors.borderStrong },
   big: { fontFamily: font.display, fontSize: 60, lineHeight: 66, letterSpacing: -1.5, color: colors.text, fontVariant: ['tabular-nums'] },
 });
+
+const TONE: Record<Tone, string> = { good: '#3DDC84', bad: '#FF4D4F', plain: '#FFFFFF' };
+/** The form lines over the camera: green when your form is right, red when it is off, a dashed guide to match. */
+function FormOverlay({ ex, lm, w, h }: { ex: ExId; lm: Landmark[]; w: number; h: number }) {
+  let d: ReturnType<typeof formLines>;
+  try { d = formLines(ex, lm, w, h); } catch { return null; }   // drawing must never take the camera down
+  if (!d.lines.length) return null;
+  return (
+    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={w} height={h}>
+      {d.lines.map((l, i) => (
+        <Line key={i} x1={l.a[0] * w} y1={l.a[1] * h} x2={l.b[0] * w} y2={l.b[1] * h} stroke={TONE[l.tone]} strokeOpacity={l.guide ? 0.7 : 0.95}
+          strokeWidth={l.guide ? 3 : 7} strokeDasharray={l.guide ? '10 10' : undefined} strokeLinecap="round" />
+      ))}
+      {d.joints.map((j, i) => <Circle key={'j' + i} cx={j.p[0] * w} cy={j.p[1] * h} r={9} fill="#FFFFFF" stroke="#5B3DF5" strokeWidth={3} />)}
+    </Svg>
+  );
+}
