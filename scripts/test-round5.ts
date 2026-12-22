@@ -125,6 +125,10 @@ ok('realistic teen ranges: 16 y, 178 cm, 60 kg, 6 x 60 min about 2,600-2,900; a 
 ok('the card says the top number is an upper limit, not a target', /the second is an upper limit, not a target/.test(src('src/screens/FoodScreen.tsx')));
 ok('the coach sees the range and explains it (never below the minimum, never a diet for teens)', /foodRange: foodRangeContext\(d\)/.test(src('src/lib/coachLogic.ts')) && /APP DATA foodRange/.test(src('supabase/functions/coach/handler.ts')) && /never suggest eating below the minimum/.test(src('supabase/functions/coach/handler.ts')));
 ok('coach: busy AI is retried 3 times, then lighter models', /GEMINI_FALLBACK_MODELS = \['gemini-flash-latest', 'gemini-flash-lite-latest'\]/.test(src('supabase/functions/coach/handler.ts')));
+// ---------- Camera crash (found 2026-12-22 on an ARM emulator: 'Compiling JS failed: invalid empty parentheses') ----------
+ok('the worklets Babel plugin is on, so the camera frame processor compiles instead of closing the app', /react-native-worklets-core\/plugin/.test(src('babel.config.js')) && ['@babel/plugin-proposal-optional-chaining', '@babel/plugin-proposal-nullish-coalescing-operator', '@babel/plugin-transform-template-literals'].every((d) => d in JSON.parse(src('package.json')).devDependencies));
+ok('the frame processor in the pose library is really transformed into a worklet', (() => { const b = require('@babel/core'); const f = 'node_modules/react-native-mediapipe-posedetection/src/index.tsx'; return /__workletHash/.test(b.transformSync(src(f), { filename: f, cwd: process.cwd() }).code); })());
+ok('updates are exported with a clean cache', /expo export --platform android --clear/.test(src('tools/ota/publish.mjs')));
 // ---------- Update patch ----------
 ok('the update patch is applied after every install (GitHub Pages cannot send the protocol header)', existsSync('patches/expo-updates+29.0.20.patch') && /null, 0, 1 -> \{/.test(src('node_modules/expo-updates/android/src/main/java/expo/modules/updates/manifest/UpdateFactory.kt')) && /"postinstall": "patch-package"/.test(src('package.json')));
 

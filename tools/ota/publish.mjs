@@ -20,7 +20,7 @@ const sh = (cmd, cwd = root) => execSync(cmd, { cwd, stdio: ['ignore', 'pipe', '
 
 // 1. Export the app's code and assets exactly as the build embeds them.
 fs.rmSync(exportDir, { recursive: true, force: true });
-sh(`npx expo export --platform android --output-dir "${exportDir}"`);
+sh(`npx expo export --platform android --clear --output-dir "${exportDir}"`);   // --clear: never ship a stale cached transform
 const meta = JSON.parse(fs.readFileSync(path.join(exportDir, 'metadata.json'), 'utf8')).fileMetadata.android;
 const expoClient = JSON.parse(sh('npx expo config --type public --json'));
 
