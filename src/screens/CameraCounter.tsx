@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useAwake } from '../lib/awake';
 import { AppState, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -113,6 +114,7 @@ export default function CameraCounterSafe(p: Props) {
 }
 
 function CameraCounter(p: Props) {
+  useAwake(true);   // the phone is propped up: never dim while counting
   const { hasPermission, requestPermission } = useCameraPermission();
   const [cam, dispatch] = useReducer(camReduce, camStart);
   const [facing, setFacing] = useState<'front' | 'back'>('front');

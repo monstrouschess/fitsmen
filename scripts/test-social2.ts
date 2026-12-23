@@ -268,6 +268,12 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('sit-ups filmed from the feet: 5 full sit-ups count', situps(80).reps === 5);
   ok('sit-ups filmed from the feet: small crunches do not count', situps(30).reps === 0);
 
+  // Screen stays on while training hands-free
+  const aw = (f: string) => readFileSync(f, 'utf8');
+  ok('the screen stays on through the warm-up, sets and rests', aw('src/screens/TrainScreen.tsx').includes('useAwake(inWorkout || warm)'));
+  ok('the screen stays on while the camera counts, and in breathing, mobility and cook mode', aw('src/screens/CameraCounter.tsx').includes('useAwake(true)') && aw('src/screens/Breathing.tsx').includes('useAwake(visible)') && aw('src/components/Mobility.tsx').includes('useAwake(visible)') && aw('src/screens/RecipeLibrary.tsx').includes('useAwake(true)'));
+  ok('keep-awake is released when the screen closes, and pinned to the version built into the app', aw('src/lib/awake.ts').includes('deactivateKeepAwake(tag)') && JSON.parse(aw('package.json')).dependencies['expo-keep-awake'] === '15.0.8');
+
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
 })();

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useAwake } from '../lib/awake';
 import { ShareCard } from '../components/ShareCard';
 import { ScrollView, View, Text, StyleSheet, Pressable, Modal, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -115,6 +116,7 @@ export default function TrainScreen() {
   // The bottom button changes in place (+1 rep -> Skip rest -> +1 rep): ignore taps for a moment after each change.
   const bottom = useTapGuard(`${phase}-${ei}-${set}`, 1200);
   const inWorkout = phase === 'work' || phase === 'rest';
+  useAwake(inWorkout || warm);   // screen stays on through the warm-up, sets and rests
   useEffect(() => { setWorkoutFocus(inWorkout); }, [inWorkout]);
   useEffect(() => () => setWorkoutFocus(false), []);   // never leave the tab bar hidden
   // Android Back during a workout asks first instead of dropping the session.

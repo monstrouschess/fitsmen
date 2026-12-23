@@ -3,6 +3,7 @@
 // you have, your equipment, allergies and diet, cuisine and time) that ends in matching recipes. Every recipe shows its
 // time, equipment and ingredients, links to its source page, and has a step-by-step cooking mode with timers.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useAwake } from '../lib/awake';
 import { ActivityIndicator, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -341,6 +342,7 @@ export function LibRecipeView({ id, onBack }: { id: number; onBack: () => void }
 
 /* ---------------- Cook mode: one step at a time, with timers ---------------- */
 function CookMode({ title, r, onClose }: { title: string; r: FullRecipe; onClose: () => void }) {
+  useAwake(true);   // hands are busy cooking
   const steps = r.p.filter((x) => !x.startsWith('# '));
   const ingredients = r.i.filter((x) => !x.startsWith('# '));
   const [at, setAt] = useState(-1);   // -1 = get everything ready, steps.length = done

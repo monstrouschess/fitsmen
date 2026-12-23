@@ -1,4 +1,5 @@
 import React, { useEffect, useReducer, useRef } from 'react';
+import { useAwake } from '../lib/awake';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +10,7 @@ import { DURATIONS, PATTERNS, initial, patternOf, phaseAt, reduce, remainingMs, 
 const mmss = (ms: number) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export default function Breathing({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  useAwake(visible);
   const [s, dispatch] = useReducer(reduce, initial());
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   // The ticker only exists while a session is running. Pausing, stopping, finishing or closing always clears it.

@@ -1,5 +1,6 @@
 // Rest-day mobility: a gentle 8-minute guided stretch. Optional, no XP, no pressure; stop anything that hurts.
 import React, { useEffect, useRef, useState } from 'react';
+import { useAwake } from '../lib/awake';
 import { Modal, Text, View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, PrimaryButton } from './ui';
@@ -34,6 +35,7 @@ const MOBILITY_TEXT: GuideText = { doneTitle: 'Nice and loose', doneText: "That'
 export const WARMUP_TEXT: GuideText = { doneTitle: 'Warmed up', doneText: 'Your muscles and joints are ready. Time for the workout.', doneLabel: 'Start workout', skipLabel: 'Skip warm-up' };
 
 export function Mobility({ visible, onClose, onDone, moves = MOBILITY, text = MOBILITY_TEXT }: { visible: boolean; onClose: () => void; onDone?: () => void; moves?: readonly Move[]; text?: GuideText }) {
+  useAwake(visible);
   const MOBILITY = moves;
   const done = onDone ?? onClose;
   const [i, setI] = useState(0);
