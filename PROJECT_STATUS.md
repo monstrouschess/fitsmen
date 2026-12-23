@@ -188,3 +188,10 @@ Last updated 2026-12-22 (round 5 at the end of this file). First written 2026-12
   - Sit-ups: side-on, or filmed from the feet (torso rise compared with shoulder width).
   - Tested with simulated bodies in both views (scripts/test-social2.ts). Not yet checked with a real person.
 - Screen stays on (owner request): during the warm-up, sets and rests, while the camera counts (workouts and records), and in breathing, mobility and cook mode (src/lib/awake.ts, expo-keep-awake pinned to 15.0.8, the version already built into the 0.5.2 APK, so it works by auto-update). Everywhere else the phone sleeps as normal. Checked on the emulator: Android's keep-screen-on flag is off on Home, on in the warm-up and workout, off again after leaving.
+
+## Friends chat (Dec 2026, owner request)
+- One-to-one text chat between accepted friends (up to 500 characters). Opens from the chat button in the Friends header (all chats, newest on top), the chat button on a friend's row, or Message on their profile. Shows times, day headings, "seen", unread counts (also on the Friends tab), older messages on scrolling up, and "Not sent. Tap the message to try again."
+- Hold your own message to delete it for both; hold a friend's message to report it (the server copies the real text into the report). Unfriending or blocking closes and hides the chat for both. At most 20 messages a minute.
+- New messages: an open chat checks every 3 seconds; the rest of the app every 10 seconds while it is open, with one phone notification per friend (tapping it opens the chat). Nothing arrives while the app is fully closed (needs Firebase push, not set up).
+- Privacy: only the two people can read a chat in the app (row rules). Messages are stored on the server and are not end-to-end encrypted; the chat screen and `docs/site/privacy.txt` say so. Never sent to the coach.
+- Server: migration `0011_chat.sql` and friends function actions sendMessage, readMessages, deleteMessage, reportMessage. Tests: `scripts/test-chat.ts` (43 checks, real Postgres in-process and the real handler). Clicked through in the web preview with made-up friends. Not yet tried between two real accounts.
