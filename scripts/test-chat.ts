@@ -122,6 +122,7 @@ const uuid = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0
   ok('unread messages show on the Friends tab, and tapping an alert opens the chat', src('src/navigation/Tabs.tsx').includes('tabBarBadge: newChats') && app.includes('<ChatWatch />') && app.includes('wantChat(d.friendId)'));
   ok('the chat stops checking and gets alerts again once it is off screen', /clearInterval\(t\); sub\.remove\(\); setOpenChat\(null\)/.test(chat));
   ok('the chat says honestly that it is not end-to-end encrypted, and so does the privacy page', chat.includes('not end-to-end encrypted') && src('docs/site/privacy.txt').includes('not end-to-end encrypted'));
+  ok('the message box moves above the Android keyboard, in friends chat and coach chat', [chat, src('src/screens/CoachScreen.tsx')].every((x) => x.includes('<KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">')));
   ok('chat never reaches the coach', !/chatApi|chatLogic|messages'\)/.test(src('src/lib/coachApi.ts') + src('src/lib/coachLogic.ts') + src('supabase/functions/coach/handler.ts')));
 
   console.log(`\n${pass} passed, ${fail} failed`);

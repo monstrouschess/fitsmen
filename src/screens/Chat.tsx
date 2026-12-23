@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Button, Chip, Empty, Group, Notice, SubHeader, useHardwareBack } from '../components/ui';
@@ -127,7 +127,7 @@ export function ChatView({ me, f, onBack, onProfile }: { me: string; f: Friend; 
   const lastMine = list.find((m) => m.mine && m.id != null);
   const now = Date.now();
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <View style={s.head}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={{ padding: 4 }}><Ionicons name="chevron-back" size={24} color={colors.text} /></Pressable>
         <Pressable onPress={onProfile} accessibilityRole="button" accessibilityLabel={`${f.username}. Open profile, block or report`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>

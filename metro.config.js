@@ -8,7 +8,7 @@ const webStubs = { 'expo-notifications': path.join(__dirname, 'tools/web-preview
 const upstream = config.resolver.resolveRequest;
 // FITSMEN_PREVIEW_FRIENDS=1 swaps in a fake session and demo friends so account-only screens can be looked at.
 const friendsDemo = process.env.FITSMEN_PREVIEW_FRIENDS === '1';
-const demoSwaps = { [path.join('src', 'lib', 'supabase.ts')]: path.join(__dirname, 'tools/web-preview/supabase.ts'), [path.join('src', 'lib', 'friendsApi.ts')]: path.join(__dirname, 'tools/web-preview/friendsApi.ts') };
+const demoSwaps = { [path.join('src', 'lib', 'supabase.ts')]: path.join(__dirname, 'tools/web-preview/supabase.ts'), [path.join('src', 'lib', 'friendsApi.ts')]: path.join(__dirname, 'tools/web-preview/friendsApi.ts'), [path.join('src', 'lib', 'chatApi.ts')]: path.join(__dirname, 'tools/web-preview/chatApi.ts') };
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (platform === 'web' && webStubs[moduleName]) return { type: 'sourceFile', filePath: webStubs[moduleName] };
   const res = upstream ? upstream(context, moduleName, platform) : context.resolveRequest(context, moduleName, platform);

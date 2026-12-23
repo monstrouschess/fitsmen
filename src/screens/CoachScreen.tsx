@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, ScrollView, StyleSheet, Pressable, Animated, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, TextInput, ScrollView, StyleSheet, Pressable, Animated, KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -90,7 +90,7 @@ export default function CoachScreen() {
   useHardwareBack(() => setShowHistory(false), showHistory);
   return (
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={s.header}>
           {!showHistory && <CoachAvatar size={46} personality={data.coach} speaking={busy || speakingId !== null} />}
           <View style={{ flex: 1 }}>
