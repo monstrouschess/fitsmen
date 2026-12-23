@@ -68,6 +68,15 @@ export const ACTIONS: Record<string, Action> = {
   } },
   setNudges: { fn: 'fs_set_nudges', args: (b) => ({ p_allow: need(bool(b.allow)) }) },
   readNotifications: { fn: 'fs_notifications_read', args: () => ({}) },
+  // Private chat between two friends: plain text, up to 500 characters. clientId makes a retry safe.
+  sendMessage: { fn: 'fs_message_send', args: (b) => {
+    const text = need(str(b.text, 500)).replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim();
+    if (!text) throw BAD;
+    return { p_friend: need(id(b.friendId)), p_body: text, p_client: need(id(b.clientId)) };
+  } },
+  readMessages: { fn: 'fs_messages_read', args: (b) => ({ p_friend: need(id(b.friendId)), p_upto: need(int(b.upTo, 1, Number.MAX_SAFE_INTEGER)) }) },
+  deleteMessage: { fn: 'fs_message_delete', args: (b) => ({ p_message: need(int(b.messageId, 1, Number.MAX_SAFE_INTEGER)) }) },
+  reportMessage: { fn: 'fs_message_report', args: (b) => ({ p_message: need(int(b.messageId, 1, Number.MAX_SAFE_INTEGER)), p_category: need(str(b.category, 30)) }) },
   // Cheer a friend's feed post (or take the cheer back). Only friends; never your own post.
   cheer: { fn: 'fs_cheer', args: (b) => {
     if (!['fire', 'strong', 'clap'].includes(b.kind)) throw BAD;

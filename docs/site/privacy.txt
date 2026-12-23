@@ -1,5 +1,5 @@
 FITSMEN privacy policy
-Last updated: 20 December 2026
+Last updated: 23 December 2026
 
 FITSMEN is a free fitness app for Android, shared among a small group of friends. It has no ads, no subscriptions, no in-app purchases and no tracking or analytics.
 
@@ -10,6 +10,7 @@ WITH AN ACCOUNT
 - Sign-in: your email address, or your Google name and email if you use "Continue with Google". Google sign-in only asks for your name and email address.
 - Backup: your profile, programme, workouts, achievements, daily habits, journal and meals are copied to the app's database (Supabase) so they survive a new phone. Only you can read your copy.
 - Friends: friends always see your username and avatar, and your rank unless you switch it off. Your weekly XP, workout count and best sets are shown only if you choose to share them, plus your progress in challenges you join. Friends never see your journal, meals or profile details.
+- Chat: messages you send to a friend are stored in the app's database so both of you can read them. In the app only you two can see them. They are not end-to-end encrypted, so whoever runs the server could technically read them. You can delete your own messages for both people. If someone reports a message, a copy of it is kept with the report. Messages are never sent to the AI coach.
 
 THE AI COACH, PLATE SCAN AND RECIPE IDEAS
 - When you use them, your message (or meal photo) and your saved training profile (age, goals, equipment, limitations, programme) go through the app's server to Google's Gemini AI to write a reply.

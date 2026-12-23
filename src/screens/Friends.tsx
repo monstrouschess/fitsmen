@@ -15,11 +15,13 @@ import { weekMarks, canNudge, NOTIF_ICON, type DayMark } from '../lib/friendsLog
 import { DEFAULT_PRIVACY, KIND, challengeLine, errorText, inviteLink, parseInvite, statsPayload, suggestUsername, validateUsername, weekNumbers, weekXp, duelBonuses, feedLines, seasonOf, prevSeason, seasonName, seasonDaysLeft, seasonBoard, seasonAward, type ChallengeKind, type Privacy, bossFor, raidState, raidLine, CHEERS, cheerCounts, type CheerRow as CheerRowT } from '../lib/friendsLogic';
 import { placeBoard, boardLine, tierFor, type Board, type Placed } from '../lib/ranks';
 import { useInvite } from '../lib/inviteLink';
+import { ChatList, ChatView, CountBadge } from './Chat';
+import { useUnreadChats, useWantedChat, wantChat } from '../lib/chatWatch';
 import { levelInfo, rankNumber, xpTotal } from '../lib/progress';
 import { fmtValue } from '../lib/records';
 
 type Tab = 'records' | 'board' | 'friends' | 'requests' | 'challenges' | 'feed';
-type View_ = { v: 'main' } | { v: 'add' } | { v: 'privacy' } | { v: 'notifications' } | { v: 'friend'; id: string } | { v: 'compare'; id: string } | { v: 'report'; id: string; name: string } | { v: 'newChallenge' };
+type View_ = { v: 'main' } | { v: 'add' } | { v: 'privacy' } | { v: 'notifications' } | { v: 'chats' } | { v: 'chat'; id: string; from: 'chats' | 'friend' | 'main' } | { v: 'friend'; id: string } | { v: 'compare'; id: string } | { v: 'report'; id: string; name: string } | { v: 'newChallenge' };
 const REPORT_CATEGORIES: [string, string][] = [['harassment', 'Bullying or harassment'], ['inappropriate_name', 'Inappropriate name or avatar'], ['spam', 'Spam'], ['other', 'Something else']];
 const BLOCKED_NAMES = 'fitsmen:friends:blocked-names';
 
@@ -66,6 +68,9 @@ export default function FriendsScreen() {
   }, [uid]);
   // Fresh numbers every time the tab is opened.
   useFocusEffect(useCallback(() => { if (uid) refresh(true); }, [uid]));
+  // A tapped message notification opens that chat (once the friends list is here).
+  const wanted = useWantedChat();
+  useEffect(() => { if (wanted && state?.me) { setNote(''); setView(state.friends.some((f) => f.id === wanted) ? { v: 'chat', id: wanted, from: 'chats' } : { v: 'chats' }); wantChat(null); } }, [wanted, state]);
   useEffect(() => { if (invite) { setView({ v: 'add' }); setNote(''); } }, [invite]);
 
   /** Runs one server action with a busy lock; shows its error inline; reloads on success. */
@@ -79,10 +84,13 @@ export default function FriendsScreen() {
 
   const back = () => { setNote(''); setView({ v: 'main' }); if (invite) clearInvite(); };
   // Android Back inside a sub-view goes up one level instead of leaving the tab.
-  useHardwareBack(() => (view.v === 'compare' || view.v === 'report' ? setView({ v: 'friend', id: view.id }) : back()), view.v !== 'main');
+  // An open chat handles Back itself.
+  useHardwareBack(() => (view.v === 'compare' || view.v === 'report' ? setView({ v: 'friend', id: view.id }) : back()), view.v !== 'main' && view.v !== 'chat');
   const friend = (id: string) => state?.friends.find((f) => f.id === id) ?? null;
   const unread = (state?.notifications ?? []).filter((n) => !n.read).length;
   const me = state?.me ?? null;
+  const chats = useUnreadChats();
+  const newChats = (state?.friends ?? []).reduce((n, f) => n + (chats[f.id] ?? 0), 0);
 
   // ---------------- gates: no backend, local mode ----------------
   let body: React.ReactNode;
@@ -95,12 +103,15 @@ export default function FriendsScreen() {
     if (view.v === 'add') body = <AddFriend me={me} invite={invite ?? null} busy={busy} note={note} onBack={back}
       onSend={(text) => { const code = parseInvite(text); return act(() => call('sendRequest', code ? { invite: code } : { username: text.trim().toLowerCase() }), 'Request sent. They will see it in their requests.'); }} />;
     else if (view.v === 'notifications') body = <NotificationsView state={state} onBack={back} />;
+    else if (view.v === 'chats') body = <ChatList me={me.id} friends={state.friends} onBack={back} onAdd={() => setView({ v: 'add' })} onOpen={(id) => setView({ v: 'chat', id, from: 'chats' })} />;
+    else if (view.v === 'chat' && friend(view.id)) { const from = view.from, id = view.id;
+      body = <ChatView key={id} me={me.id} f={friend(id)!} onProfile={() => { setNote(''); setView({ v: 'friend', id }); }} onBack={() => (from === 'main' ? back() : setView(from === 'friend' ? { v: 'friend', id } : { v: 'chats' }))} />; }
     else if (view.v === 'privacy') body = <PrivacyView me={me} busy={busy} note={note} onBack={back} blocked={state.blocked} names={blockedNames}
       onSave={(p) => act(() => call('setProfile', { username: me.username, avatar: me.avatar, border: me.border, ...p }).then(() => call('publishStats', statsPayload(data, Date.now()))), 'Saved. Friends now see only what you chose.')}
       onUnblock={(id) => act(() => call('unblock', { userId: id }), 'Unblocked. They are not your friend again unless one of you sends a new request.')} />;
     else if (view.v === 'friend' && friend(view.id)) {
       const f = friend(view.id)!;
-      body = <FriendView f={f} busy={busy} note={note} onBack={back} onCompare={() => setView({ v: 'compare', id: f.id })} onReport={() => setView({ v: 'report', id: f.id, name: f.username })}
+      body = <FriendView f={f} busy={busy} note={note} onBack={back} unread={chats[f.id] ?? 0} onChat={() => setView({ v: 'chat', id: f.id, from: 'friend' })} onCompare={() => setView({ v: 'compare', id: f.id })} onReport={() => setView({ v: 'report', id: f.id, name: f.username })}
         onRemove={() => act(() => call('remove', { userId: f.id }), `${f.username} is no longer on your friends list.`, back)}
         onBlock={() => act(async () => { await call('block', { userId: f.id }); const n = { ...blockedNames, [f.id]: f.username }; setBlockedNames(n); await AsyncStorage.setItem(BLOCKED_NAMES, JSON.stringify(n)); }, `${f.username} is blocked. They cannot see you or contact you.`, back)} />;
     }
@@ -154,7 +165,10 @@ export default function FriendsScreen() {
                 <Text style={type.caption} numberOfLines={1}>{f.level ? `${tierFor(f.level).tier}, ${f.rank}` : 'Rank not shared'}</Text>
               </View>
               {f.level ? <RankBadge level={f.level} size={38} /> : null}
-              <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+              <View>
+                <IconButton icon="chatbubble-outline" size={40} label={`Message ${f.username}${chats[f.id] ? `, ${chats[f.id]} new` : ''}`} onPress={() => setView({ v: 'chat', id: f.id, from: 'main' })} />
+                <View style={{ position: 'absolute', top: -4, right: -4 }} pointerEvents="none"><CountBadge n={chats[f.id] ?? 0} /></View>
+              </View>
             </Pressable>))}
           </Group>
         ))}
@@ -181,6 +195,10 @@ export default function FriendsScreen() {
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
       {view.v === 'main' && <View style={s.header}>
         <Text style={[type.display, { flex: 1 }]}>Friends</Text>
+        {me && <View>
+          <IconButton icon="chatbubbles-outline" label={`Chats${newChats ? `, ${newChats} new` : ''}`} onPress={() => setView({ v: 'chats' })} />
+          {newChats > 0 && <View style={s.badge} pointerEvents="none"><Text style={s.badgeText}>{newChats > 9 ? '9+' : newChats}</Text></View>}
+        </View>}
         {me && <View>
           <IconButton icon="notifications-outline" label={`Notifications${unread ? `, ${unread} new` : ''}`} onPress={() => { setView({ v: 'notifications' }); if (unread) readNotifications().then(() => refresh()); }} />
           {unread > 0 && <View style={s.badge} pointerEvents="none"><Text style={s.badgeText}>{unread > 9 ? '9+' : unread}</Text></View>}
@@ -373,7 +391,7 @@ function AddFriend({ me, invite, busy, note, onBack, onSend }: { me: any; invite
   );
 }
 
-function FriendView({ f, busy, note, onBack, onCompare, onRemove, onBlock, onReport }: { f: Friend; busy: boolean; note: string; onBack: () => void; onCompare: () => void; onRemove: () => void; onBlock: () => void; onReport: () => void }) {
+function FriendView({ f, busy, note, unread, onChat, onBack, onCompare, onRemove, onBlock, onReport }: { f: Friend; busy: boolean; note: string; unread: number; onChat: () => void; onBack: () => void; onCompare: () => void; onRemove: () => void; onBlock: () => void; onReport: () => void }) {
   const [confirm, setConfirm] = useState<'remove' | 'block' | null>(null);
   const st = f.stats;
   return (
@@ -386,6 +404,7 @@ function FriendView({ f, busy, note, onBack, onCompare, onRemove, onBlock, onRep
           {f.level ? <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}><Pill label={`Rank ${rankNumber(f.level)}`} /><Text style={[type.label, { color: colors.purpleBright }]}>{f.rank}</Text></View> : <Text style={type.caption}>Level not shared</Text>}
         </View>
       </View>
+      <View style={{ marginTop: space.lg }}><PrimaryButton label={unread ? `Message (${unread} new)` : 'Message'} icon="chatbubble-outline" onPress={onChat} /></View>
       <Group style={{ marginTop: space.lg }}>
         <Row icon="flash-outline" title="Total XP" value={st?.xp != null ? String(st.xp) : 'Not shared'} />
         <Row icon="barbell-outline" title="Workouts this week" value={st?.workouts != null ? String(st.workouts) : 'Not shared'} />

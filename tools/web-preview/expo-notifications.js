@@ -15,6 +15,7 @@ module.exports = {
   cancelScheduledNotificationAsync: async () => {},
   getAllScheduledNotificationsAsync: async () => [],
   setNotificationChannelAsync: async () => null,
+  dismissNotificationAsync: async () => {},
   dismissAllNotificationsAsync: async () => {},
   AndroidImportance: { DEFAULT: 3, HIGH: 4, MAX: 5 },
   SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date', TIME_INTERVAL: 'timeInterval' },

@@ -60,6 +60,9 @@ export const ERROR_TEXT: Record<string, string> = {
   duel_open: 'You already have a duel with them on this. Wait for it to finish.',
   unknown_action: 'This version of the app does not match the server. Update the app.',
   try_again: 'Please try again.',
+  chat_closed: 'You can only message people on your friends list.',
+  slow_down: 'You are sending messages very fast. Wait a minute and try again.',
+  message_gone: 'That message is not there any more.',
 };
 export const errorText = (kind: string) => ERROR_TEXT[kind] ?? ERROR_TEXT.server;
 

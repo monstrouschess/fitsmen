@@ -2,11 +2,13 @@ import React from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { checkBeaten } from './src/lib/beatenWatch';
 import { startFriendAlerts } from './src/lib/friendAlerts';
+import { startChatWatch, wantChat } from './src/lib/chatWatch';
 import { scheduleWindDown, cancelWindDown } from './src/lib/notify';
 import { StatusBar } from 'expo-status-bar';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Tabs from './src/navigation/Tabs';
 import AuthScreen from './src/screens/AuthScreen';
 import Onboarding from './src/screens/Onboarding';
@@ -65,6 +67,25 @@ function BeatenWatch() {
 }
 /** Friend requests, accepts, nudges, cheers, duels and raids as phone notifications while the app is open. */
 function FriendAlerts() { const { session } = useStore(); const uid = session?.user.id; React.useEffect(() => (uid ? startFriendAlerts(uid) : undefined), [uid]); return null; }
+/** Messages from friends: unread badges, phone notifications while the app is open, and opening the chat when one is tapped. */
+function ChatWatch() {
+  const { session } = useStore(); const uid = session?.user.id;
+  React.useEffect(() => (uid ? startChatWatch(uid) : undefined), [uid]);
+  const last = Notifications.useLastNotificationResponse();
+  React.useEffect(() => {
+    const d = last?.notification.request.content.data as any;
+    if (!uid || !last || d?.type !== 'chat' || typeof d.friendId !== 'string') return;
+    const KEY = 'fitsmen:lastChatTap', key = `${last.notification.request.identifier}@${last.notification.date}`;
+    // The phone hands back the same tap on every start: act on each one once.
+    AsyncStorage.getItem(KEY).then((h) => {
+      if (h === key) return;
+      AsyncStorage.setItem(KEY, key).catch(() => undefined);
+      wantChat(d.friendId);
+      let tries = 0; const go = () => { if (navRef.isReady()) navRef.navigate('Friends'); else if (tries++ < 20) setTimeout(go, 250); }; go();
+    }).catch(() => undefined);
+  }, [last, uid]);
+  return null;
+}
 function InviteLinks() { React.useEffect(() => startInviteLinks(), []); return null; }
 
 function Gate() {
@@ -79,7 +100,7 @@ function Gate() {
   if (!data.bedtime) return <Onboarding only={['bedtime', 'wake', 'apps']} />;   // required for everyone, including people who finished setup earlier
   if (!data.birthDate || !data.sex) return <Onboarding only={['age', 'sex']} />;   // once, for people who set up before birthdate and body were asked
   // The locks' permissions are required: nothing past here until they are all on (BedtimeSync keeps the alarms set meanwhile).
-  return <><BedtimeSync /><PermissionGate><ReminderProvider><InviteLinks /><BeatenWatch /><FriendAlerts /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /><UpdateBar /></ReminderProvider></PermissionGate></>;
+  return <><BedtimeSync /><PermissionGate><ReminderProvider><InviteLinks /><BeatenWatch /><FriendAlerts /><ChatWatch /><NavigationContainer theme={theme} ref={navRef}><Tabs /></NavigationContainer><ReminderOverlay /><UpdateBar /></ReminderProvider></PermissionGate></>;
 }
 export default function App() {
   return <SafeAreaProvider><StatusBar style={scheme === 'dark' ? 'light' : 'dark'} /><StoreProvider><Gate /></StoreProvider></SafeAreaProvider>;

@@ -12,6 +12,7 @@ import ProfileScreen from '../screens/ProfileScreen';
 import FriendsScreen from '../screens/Friends';
 import FoodScreen from '../screens/FoodScreen';
 import { useWorkoutFocus } from '../lib/workoutFocus';
+import { useUnreadChats } from '../lib/chatWatch';
 
 const Tab = createBottomTabNavigator();
 const icons: Record<string, [string, string]> = {
@@ -23,6 +24,7 @@ const icons: Record<string, [string, string]> = {
 export default function Tabs() {
   const insets = useSafeAreaInsets();
   const focus = useWorkoutFocus();
+  const newChats = Object.values(useUnreadChats()).reduce((a, n) => a + n, 0);
   return (
     <Tab.Navigator backBehavior="history" screenOptions={({ route }) => ({
       headerShown: false,
@@ -46,7 +48,7 @@ export default function Tabs() {
       <Tab.Screen name="Train" component={TrainScreen} />
       <Tab.Screen name="Coach" component={CoachScreen} />
       <Tab.Screen name="Food" component={FoodScreen} />
-      <Tab.Screen name="Friends" component={FriendsScreen} />
+      <Tab.Screen name="Friends" component={FriendsScreen} options={{ tabBarBadge: newChats ? (newChats > 9 ? '9+' : newChats) : undefined, tabBarBadgeStyle: { backgroundColor: colors.purpleFill, color: '#FFFFFF', fontFamily: font.semibold, fontSize: 11 } }} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
       {/* Profile opens from the avatar at the top right, not from the bar. */}
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' } }} />
