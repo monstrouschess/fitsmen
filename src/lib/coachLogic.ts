@@ -2,15 +2,16 @@ import { exercises as lib } from '../data/exercises';
 import { DAYS, rankIntensity, restDays } from './plan';
 import { coachHistory } from './progress';
 import { addDays, dayProgress, daysText, emptyDaily, ymd } from './daily';
-import { isCustomId, itemName } from './programmeItems';
+import { isCustomId, itemAmount, itemName } from './programmeItems';
+import { fixItem } from './holds';
 import type { Data, DayPlan } from '../store';
 import { ageFrom, calorieRange, parseHeightCm, parseWeightKg } from './calories';
 
 export type Proposal = { summary: string; reason: string; days: (DayPlan | null)[]; status: 'pending' | 'applied' | 'declined' };
 export const STARTERS = ['Explain my programme', "What can I swap in today's workout?", 'Why do rest days matter?', 'Give me a balanced meal-prep idea', 'How do I stay consistent?'];
 
-export const describeDay = (d: DayPlan | null | undefined) => (d ? d.items.map((i) => `${itemName(i)} ${i.sets}×${i.reps ?? i.seconds + 's'}`).join(', ') : 'Rest day');
-const ownCustom = (d: Data) => { const m = new Map<string, { id: string; name: string; timed: boolean; equipment: string }>(); for (const day of d.programme?.days ?? []) for (const i of day?.items ?? []) if (isCustomId(i.id)) m.set(i.id, { id: i.id, name: itemName(i), timed: i.seconds !== undefined, equipment: 'none' }); return [...m.values()]; };
+export const describeDay = (d: DayPlan | null | undefined) => (d ? d.items.map((i) => `${itemName(i)} ${itemAmount(i)}`).join(', ') : 'Rest day');
+const ownCustom = (d: Data) => { const m = new Map<string, { id: string; name: string; timed: boolean; equipment: string }>(); for (const day of d.programme?.days ?? []) for (const i of day?.items ?? []) if (isCustomId(i.id)) m.set(i.id, { id: i.id, name: itemName(i), timed: fixItem(i).seconds !== undefined, equipment: 'none' }); return [...m.values()]; };
 
 /** Only what is actually saved. Completed workouts and PRs are explicitly marked as not recorded. */
 export function buildContext(d: Data) {
@@ -23,7 +24,7 @@ export function buildContext(d: Data) {
       rank: (() => { const r = rankIntensity(d); return { name: r.name, number: r.rank, of: 20, planIntensity: r.pct ? `about ${r.pct}% more reps and longer holds than a fresh start at this experience` : 'standard for this experience' }; })() },
     schedule: DAYS.map((n, i) => ({ day: n, type: rest.includes(i) ? 'rest' : 'workout', reminder: d.reminders[i] })),
     restDayIndexes: rest,
-    programme: d.programme ? { source: d.programme.source, days: d.programme.days.map((p, i) => (p ? { day: DAYS[i], title: p.title, exercises: p.items.map((it) => ({ id: it.id, name: itemName(it), sets: it.sets, reps: it.reps, seconds: it.seconds })) } : null)) } : 'no approved programme yet',
+    programme: d.programme ? { source: d.programme.source, days: d.programme.days.map((p, i) => (p ? { day: DAYS[i], title: p.title, exercises: p.items.map(fixItem).map((it) => ({ id: it.id, name: itemName(it), sets: it.sets, reps: it.reps, seconds: it.seconds, ...(it.each ? { each: it.each } : {}) })) } : null)) } : 'no approved programme yet',
     history: coachHistory(d),
     habitsAndRoutines: habitsContext(d),
     foodRange: foodRangeContext(d),
@@ -63,7 +64,7 @@ function habitsContext(d: Data) {
 
 /** A proposal only carries ids, sets and reps. Put back the user's own exercise names and rest times so nothing from their plan is lost. */
 export function hydrateDays(days: (DayPlan | null)[], d: Data): (DayPlan | null)[] {
-  const known = new Map<string, { name?: string; rest?: number }>();
-  for (const day of d.programme?.days ?? []) for (const i of day?.items ?? []) if (!known.has(i.id)) known.set(i.id, { name: i.name, rest: i.rest });
-  return days.map((day) => (day ? { ...day, items: day.items.map((it) => { const k = known.get(it.id); return { ...it, ...(it.name === undefined && k?.name ? { name: k.name } : {}), ...(it.rest === undefined && k?.rest !== undefined ? { rest: k.rest } : {}) }; }) } : day));
+  const known = new Map<string, { name?: string; rest?: number; each?: 'leg' | 'side' | 'arm' }>();
+  for (const day of d.programme?.days ?? []) for (const i of day?.items ?? []) if (!known.has(i.id)) known.set(i.id, { name: i.name, rest: i.rest, each: i.each });
+  return days.map((day) => (day ? { ...day, items: day.items.map((it) => { const k = known.get(it.id); return { ...it, ...(it.name === undefined && k?.name ? { name: k.name } : {}), ...(it.rest === undefined && k?.rest !== undefined ? { rest: k.rest } : {}), ...(it.each === undefined && k?.each ? { each: k.each } : {}) }; }) } : day));
 }

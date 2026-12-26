@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><title>demo3d</title><body style="margin:0;background:#111"><canvas id="c"></canvas>
+<script type="module">
+import { build } from './body.js'; import { DEMOS } from './poses.js';
+const q = new URLSearchParams(location.search), SIZE = +(q.get('size') || 640), AA = +(q.get('aa') || 2), MAX = 88;
+const cv = document.getElementById('c'); cv.width = cv.height = SIZE * AA; const gl = cv.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+const vs = `#version 300 es
+in vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
+const fs = `#version 300 es
+precision highp float; out vec4 o; uniform vec2 R; uniform vec3 ro, ta; uniform int n; uniform vec4 A[${MAX}], B[${MAX}], K[${MAX}]; uniform vec4 bound;
+float rc(vec3 p, vec3 a, vec3 b, float r1, float r2){ vec3 ba=b-a; float l2=dot(ba,ba); if(l2<1e-7) return length(p-a)-max(r1,r2); float rr=r1-r2; float a2=l2-rr*rr; float il2=1./l2; vec3 pa=p-a; float y=dot(pa,ba); float z=y-l2; vec3 q=pa*l2-ba*y; float x2=dot(q,q); float y2=y*y*l2; float z2=z*z*l2; float k=sign(rr)*rr*rr*x2; if(sign(z)*a2*z2>k) return sqrt(x2+z2)*il2-r2; if(sign(y)*a2*y2<k) return sqrt(x2+y2)*il2-r1; return (sqrt(x2*a2*il2)+y*rr)*il2-r1; }
+float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
+float body(vec3 p){ float all=1e3, g=1e3; int cur=-1; for(int i=0;i<n;i++){ int gi=int(K[i].x); if(gi!=cur){ all = cur<0?1e3 : (cur>=6? min(all,g) : smin(all,g,.022)); g=1e3; cur=gi; } float d=rc(p,A[i].xyz,B[i].xyz,A[i].w,B[i].w); g = gi==7? min(g,d) : smin(g,d, gi==0? .05 : (gi==5? .03 : .024)); } return cur>=6? min(all,g) : smin(all,g,.022); }
+float map(vec3 p){ float b=length(p-bound.xyz)-bound.w; if(b>.25) return b; return body(p); }
+vec3 nrm(vec3 p){ vec2 e=vec2(.0012,-.0012); return normalize(e.xyy*body(p+e.xyy)+e.yyx*body(p+e.yyx)+e.yxy*body(p+e.yxy)+e.xxx*body(p+e.xxx)); }
+float shadow(vec3 p, vec3 l){ float r=1., t=.02; for(int i=0;i<34;i++){ float d=map(p+l*t); r=min(r,9.*d/t); t+=clamp(d,.012,.16); if(r<.004||t>2.6) break; } r=clamp(r,0.,1.); return r*r*(3.-2.*r); }
+float ao(vec3 p, vec3 nn){ float s=0., w=1.; for(int i=1;i<=5;i++){ float h=.028*float(i); s+=w*max(0.,h-min(map(p+nn*h),(p+nn*h).y)); w*=.72; } return clamp(1.-4.2*s,0.,1.); }
+vec3 alb(int m){ if(m==0) return vec3(.50,.27,.165); if(m==1) return vec3(.055,.055,.075); if(m==2) return vec3(.80,.80,.86); if(m==3) return vec3(.035,.026,.024); if(m==4) return vec3(.52,.53,.58); if(m==5) return vec3(.135,.14,.185); if(m==6) return vec3(.30,.17,.85); return vec3(.06,.06,.075); }
+vec3 bg(vec2 uv){ float r=length(uv-vec2(0.,.12)); return mix(vec3(.075,.052,.155), vec3(.012,.010,.022), smoothstep(0.,1.15,r)); }
+void main(){ vec2 uv=(gl_FragCoord.xy*2.-R)/R.y; vec3 f=normalize(ta-ro), r=normalize(cross(f,vec3(0,1,0))), u=cross(r,f); vec3 rd=normalize(f*3.1+uv.x*r+uv.y*u);
+  vec3 col=bg(uv); vec3 L=normalize(vec3(.42,.86,.55)); float t=0.; bool hit=false; float tf= rd.y<0.? -ro.y/rd.y : 1e9; vec3 oc=ro-bound.xyz; float bq=dot(oc,rd), cq=dot(oc,oc)-(bound.w+.02)*(bound.w+.02), hq=bq*bq-cq;
+  if(hq>0.){ t=max(0.,-bq-sqrt(hq)); float te=min(-bq+sqrt(hq),tf); for(int i=0;i<110;i++){ float d=body(ro+rd*t); if(d<.0007){ hit=true; break; } t+=d*.93; if(t>te) break; } }
+  if(hit){ vec3 p=ro+rd*t, nn=nrm(p); vec3 c=vec3(0.); float ws=0., heat=0., sp=0.; for(int i=0;i<n;i++){ float d=rc(p,A[i].xyz,B[i].xyz,A[i].w,B[i].w); int m=int(K[i].y); float w=exp(-max(d,0.)*(m==3||m==6||m==2?900.:330.)); c+=w*alb(m); ws+=w; sp+=w*(m==4?1.:m==0?.28:m==2?.35:.12); }
+    for(int i=0;i<n;i++){ if(K[i].z<=0.) continue; float d=rc(p,A[i].xyz,B[i].xyz,A[i].w,B[i].w); heat=max(heat,K[i].z*exp(-max(d+.003,0.)*95.)); }
+    c/=ws; sp/=ws; float sh=shadow(p+nn*.004,L), oc2=ao(p,nn); float df=max(dot(nn,L),0.)*sh; vec3 fill=normalize(vec3(-.65,.25,.6)); float fr=pow(1.-max(dot(nn,-rd),0.),3.2); vec3 h=normalize(L-rd);
+    c=mix(c, vec3(.34,.10,1.), .82*heat);
+    vec3 lit=c*(df*vec3(2.5,2.32,2.12)+max(dot(nn,fill),0.)*vec3(.40,.36,.62)*oc2+(.5+.5*nn.y)*vec3(.40,.38,.52)*oc2+max(-nn.y,0.)*vec3(.13,.09,.2)*oc2);
+    lit+=sp*pow(max(dot(nn,h),0.),34.)*df*1.1; lit+=fr*vec3(.52,.36,1.)*.85*oc2*smoothstep(-.4,.7,dot(nn,normalize(vec3(-.5,.55,-.75))));
+    lit+=heat*vec3(.36,.07,1.15)*(.5+.6*fr); col=lit; }
+  else if(tf<60.){ vec3 p=ro+rd*tf; float rr=length(p.xz-vec2(ta.x,0.)); float disc=smoothstep(1.42,1.40,rr); vec3 fc=mix(vec3(.018,.014,.032),vec3(.062,.052,.10),disc); fc+=vec3(.36,.22,.95)*.55*smoothstep(.014,.0,abs(rr-1.41)); fc+=vec3(.05,.04,.085)*smoothstep(.006,.0,abs(rr-.95))*disc; float sh=shadow(p+vec3(0,.003,0),L), a=ao(p,vec3(0,1,0)); fc*=mix(.22,1.55,sh)*mix(.35,1.,a); fc+=disc*vec3(.05,.035,.1)*exp(-rr*rr*1.4); col=mix(fc,col,smoothstep(1.35,3.6,rr)); }
+  col*=.5; col=col*(2.51*col+.03)/(col*(2.43*col+.59)+.14); col=pow(clamp(col,0.,1.),vec3(1./2.2)); col*=1.-.16*dot(uv,uv)*.5; col+= (fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.; o=vec4(col,1.); }`;
+const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+const post = (path, body) => fetch(path, { method: 'POST', body });
+try {
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr)); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const lp = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 2, gl.FLOAT, false, 0, 0);
+  const U = (k) => gl.getUniformLocation(pr, k); const small = document.createElement('canvas'); small.width = small.height = SIZE; const cx = small.getContext('2d'); cx.imageSmoothingQuality = 'high';
+  const draw = (id, u) => {
+    const d = DEMOS[id]; const prims = build(d.pose(u)).sort((a, b) => a[0] - b[0]); if (prims.length > MAX) throw new Error(id + ' has ' + prims.length + ' parts'); const A = [], B = [], K = [];
+    let lo = [9, 9, 9], hi = [-9, -9, -9]; for (const [g, a, ra, b, rb, m, h] of prims) { A.push(...a, ra); B.push(...b, rb); K.push(g, m, h, 0); for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], a[i] - ra, b[i] - rb); hi[i] = Math.max(hi[i], a[i] + ra, b[i] + rb); } }
+    if ([...A, ...B].some((x) => !Number.isFinite(x))) throw new Error(id + ': bad number at ' + u);
+    const c = lo.map((x, i) => (x + hi[i]) / 2); const rad = Math.hypot(...hi.map((x, i) => (x - lo[i]) / 2)); const cm = d.cam; const yaw = ((cm.yaw + (cm.sway ?? 14) * Math.sin(2 * Math.PI * u)) * Math.PI) / 180, pt = (cm.pitch * Math.PI) / 180, D = cm.dist * 1.14;
+    const ro = [cm.target[0] + Math.sin(yaw) * Math.cos(pt) * D, cm.target[1] + Math.sin(pt) * D, cm.target[2] + Math.cos(yaw) * Math.cos(pt) * D];
+    gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(U('R'), cv.width, cv.height); gl.uniform3fv(U('ro'), ro); gl.uniform3fv(U('ta'), cm.target); gl.uniform1i(U('n'), prims.length); gl.uniform4fv(U('A'), A); gl.uniform4fv(U('B'), B); gl.uniform4fv(U('K'), K); gl.uniform4f(U('bound'), ...c, rad + 0.02);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); cx.drawImage(cv, 0, 0, SIZE, SIZE);
+  };
+  const blob = (t = 'image/jpeg', ql = 0.95) => new Promise((r) => small.toBlob(r, t, ql));
+  const ids = (q.get('ids') || Object.keys(DEMOS).join()).split(','); const fps = +(q.get('fps') || 30); const t0 = performance.now();
+  if (q.get('mode') === 'sheet') { const us = (q.get('us') || '0,0.12,0.25,0.38').split(',').map(Number); for (const id of ids) for (let i = 0; i < us.length; i++) { draw(id, us[i]); await post(`/frame?id=${id}&i=${i}`, await blob()); } }
+  else for (const id of ids) { const n = Math.round(DEMOS[id].secs * fps); for (let i = 0; i < n; i++) { draw(id, i / n); await post(`/frame?id=${id}&i=${i}&n=${n}`, await blob()); } await post(`/end?id=${id}`, ''); }
+  await post('/done?ms=' + Math.round(performance.now() - t0) + '&gpu=' + encodeURIComponent(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)), '');
+} catch (e) { await post('/error', String(e?.stack ?? e)); }
+</script>

@@ -37,7 +37,7 @@ export const toItem = (e: Exercise): Item => ({ id: e.id, sets: e.sets, reps: e.
 /** Rule-based draft. This is NOT AI: it follows fixed rules using the onboarding answers. */
 export function generate(d: Data): Programme {
   const rest = restDays(d.days, d.restDays);
-  const pool = lib.filter((e) => !e.recovery && (!e.equip || d.equipment.includes(e.equip)));
+  const pool = lib.filter((e) => !e.recovery && !e.more && (!e.equip || d.equipment.includes(e.equip)));
   const n = Math.min(6, Math.max(3, Math.round(d.duration / 9)));
   const extra = d.experience === 'advanced' ? 1 : 0;
   const pct = d.workouts ? rankIntensity(d).pct : 0;

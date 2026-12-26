@@ -5,7 +5,7 @@ import { colors, type } from '../theme';
 import { Data, Programme, DayPlan } from '../store';
 import { DAYS, generate, rankIntensity, restDays, toItem } from '../lib/plan';
 import { exercises as lib } from '../data/exercises';
-import { itemName } from '../lib/programmeItems';
+import { itemAmount, itemName } from '../lib/programmeItems';
 import ImportPlan from './ImportPlan';
 import { ActivityIndicator } from 'react-native';
 import { useStore } from '../store';
@@ -13,13 +13,11 @@ import { supabase } from '../lib/supabase';
 import { askCoach } from '../lib/coachApi';
 import { aiProgramme, AiDraft } from '../lib/aiProgramme';
 
-const label = (id: string, it: { sets: number; reps?: number; seconds?: number }) => `${it.sets} × ${it.reps ? `${it.reps} reps` : `${it.seconds}s`}`;
-
 function Preview({ p }: { p: Programme }) {
   return <View>{DAYS.map((d, i) => { const day = p.days[i]; return (
     <Card key={d} style={{ marginBottom: 8, opacity: day ? 1 : 0.6 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={type.title}>{d}</Text>{day ? <Pill label={day.title} /> : <Pill label="Rest day" />}</View>
-      {day?.items.map((it) => <Text key={it.id} style={[type.caption, { marginTop: 4 }]}>{itemName(it)} · {label(it.id, it)}</Text>)}
+      {day?.items.map((it) => <Text key={it.id} style={[type.caption, { marginTop: 4 }]}>{itemName(it)}, {itemAmount(it)}</Text>)}
     </Card>); })}</View>;
 }
 
@@ -103,7 +101,7 @@ export default function ProgrammeBuilder({ data, onActivate, replacing = false }
                 {([['sets', 1], [it.reps ? 'reps' : 'seconds', it.reps ? 1 : 5]] as ['sets' | 'reps' | 'seconds', number][]).map(([k, s]) => (
                   <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <Pressable onPress={() => step(k, -s)} accessibilityLabel={`Fewer ${k}`}><Text style={{ color: colors.purple, fontSize: 24 }}>−</Text></Pressable>
-                    <Text style={type.body}>{it[k]} {k}</Text>
+                    <Text style={type.body}>{it[k]} {k}{k !== 'sets' && e.sides ? ` each ${e.sides}` : ''}</Text>
                     <Pressable onPress={() => step(k, s)} accessibilityLabel={`More ${k}`}><Text style={{ color: colors.purple, fontSize: 24 }}>+</Text></Pressable>
                   </View>))}
               </View>)}

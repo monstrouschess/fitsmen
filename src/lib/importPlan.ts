@@ -1,8 +1,9 @@
 // Reads a pasted or recognised workout plan into an editable draft. Pure logic (no React Native).
 // It is a best-effort reader: it never invents data it did not find, marks guesses as "low confidence", lists lines it
 // could not read, and nothing becomes the active programme until the user reviews, edits and approves the draft.
-import { LIBRARY } from '../data/library';
-import { norm } from './library';
+import { matchLibrary, norm } from './library';
+import { isHold, splitSides, type Sides } from './holds';
+export { matchLibrary };
 import { DAY_LABELS } from './daily';
 import type { Programme } from '../store';
 
@@ -16,16 +17,6 @@ const isUnit = (u?: string) => !!u && new RegExp('^(?:' + SEC + '|' + MIN + ')$'
 const tidy = (s: string) => s.replace(/[×✕✖]/g, 'x').replace(/[–—−]/g, '-').replace(/ /g, ' ').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
 const stripBullet = (s: string) => s.replace(/^[\s\-*•·▪●○◦>]+/, '').replace(/^\d{1,2}[.)]\s+/, '').trim();
 
-/* ---- library matching ---- */
-const singular = (s: string) => (s.length > 4 && s.endsWith('s') ? s.slice(0, -1) : s);
-function lev(a: string, b: string) { const m = a.length, n = b.length; const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
-export function matchLibrary(name: string): { id: string; name: string; exact: boolean } | null {
-  const n = norm(name); if (!n) return null;
-  for (const e of LIBRARY) if ([e.name, ...e.aliases].some((x) => norm(x) === n || singular(norm(x)) === singular(n))) return { id: e.id, name: e.name, exact: true };
-  if (n.length >= 6) for (const e of LIBRARY) if ([e.name, ...e.aliases].some((x) => norm(x).length >= 6 && lev(norm(x), n) <= 1)) return { id: e.id, name: e.name, exact: false };
-  return null;
-}
-
 /* ---- one exercise line ---- */
 export function parseExerciseLine(input: string): (ParsedExercise & { hasNumbers: boolean }) | null {
   let s = ' ' + tidy(input) + ' '; const notes: string[] = []; let sets: number | undefined, reps: number | undefined, seconds: number | undefined, rest: number | undefined; let guessed = false;
@@ -34,7 +25,7 @@ export function parseExerciseLine(input: string): (ParsedExercise & { hasNumbers
   const r2 = s.match(new RegExp('\\(?\\b(\\d+(?:\\.\\d+)?)\\s*(' + SEC + '|' + MIN + ')\\s*(?:rest|recovery)\\b\\)?', 'i'));
   const rm = r1 ?? r2; if (rm) { rest = toSeconds(parseFloat(rm[1]), rm[2] ?? 's'); s = s.replace(rm[0], ' '); }
   // sets x reps (or time): "3x12", "3 x 10-12", "3 sets of 12", "3x30s", "2 x 1 min"
-  const sx = s.match(new RegExp('(\\d+)\\s*(?:x|sets?\\s*(?:of|x|:)?|rounds?\\s*(?:of|x)?)\\s*(\\d+)(?:\\s*-\\s*(\\d+))?\\s*(' + SEC + '|' + MIN + ')?(?![a-z])(?:\\s*reps?)?', 'i'));
+  const sx = s.match(new RegExp('(\\d+)(?:\\s*-\\s*\\d+)?\\s*(?:x|sets?\\s*(?:of|x|:)?|rounds?\\s*(?:of|x)?)\\s*(\\d+)(?:\\s*-\\s*(\\d+))?\\s*(' + SEC + '|' + MIN + ')?(?![a-z])(?:\\s*reps?)?', 'i'));
   if (sx) {
     sets = parseInt(sx[1], 10); const first = parseInt(sx[2], 10);
     if (isUnit(sx[4])) seconds = toSeconds(first, sx[4]); else reps = first;
@@ -43,7 +34,7 @@ export function parseExerciseLine(input: string): (ParsedExercise & { hasNumbers
   } else {
     const st = s.match(/(\d+)\s*sets?\b/i); if (st) { sets = parseInt(st[1], 10); s = s.replace(st[0], ' '); }
     const rp = s.match(/(\d+)\s*(?:-\s*(\d+)\s*)?reps?\b/i); if (rp) { reps = parseInt(rp[1], 10); if (rp[2]) notes.push(`Range ${rp[1]}-${rp[2]} found, used ${rp[1]}.`); s = s.replace(rp[0], ' '); }
-    const tm = !rp && s.match(new RegExp('(\\d+(?:\\.\\d+)?)\\s*(' + SEC + '|' + MIN + ')(?![a-z])', 'i')); if (tm) { seconds = toSeconds(parseFloat(tm[1]), tm[2]); s = s.replace(tm[0], ' '); }
+    const tm = !rp && s.match(new RegExp('(\\d+(?:\\.\\d+)?)(?:\\s*-\\s*(\\d+))?\\s*(' + SEC + '|' + MIN + ')(?![a-z])', 'i')); if (tm) { seconds = toSeconds(parseFloat(tm[1]), tm[3]); if (tm[2]) notes.push(`Range ${tm[1]}-${tm[2]} found, used ${tm[1]}.`); s = s.replace(tm[0], ' '); }
     const xr = !rp && !tm && s.match(/\bx\s*(\d+)\b/i); if (xr) { reps = parseInt(xr[1], 10); s = s.replace(xr[0], ' '); }
     if (sets === undefined && reps === undefined && seconds === undefined) {
       const bare = s.match(/(?:^|\s)(\d{1,3})\s*$/); if (bare && /[a-z]/i.test(s.replace(bare[0], ''))) { reps = parseInt(bare[1], 10); s = s.replace(bare[0], ' '); notes.push('Only a number was found, taken as reps.'); }
@@ -68,16 +59,20 @@ const weekdayOf = (w: string) => ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun
 const restWord = /^(?:rest(?:\s*day)?|off(?:\s*day)?|day off|recovery(?:\s*day)?|rest and recovery)\b[\s.!]*$/i;
 const defaultRestLine = new RegExp('^(?:rest(?:\\s*(?:between|periods?|time))?(?:\\s*sets?)?|recovery)\\s*[:=\\-]?\\s*(\\d+(?:\\.\\d+)?)\\s*(' + SEC + '|' + MIN + ')?\\b', 'i');
 
+/** "IMPORTANT WORKOUT TIPS", "Notes:", "Remember: ...": everything after it, up to the next day, is advice. */
+const NOTES = /^(?:(?:important|general|workout|training|extra)\s+)*(?:tips?|notes?|reminders?|remember|guidelines)\b(?!.*\d\s*(?:x|sets?|reps?)\b)/i;
 export function parsePlanText(text: string): ParsedPlan {
   const lines = tidy(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const plan: ParsedPlan = { name: '', sections: [], unread: [], warnings: [] };
-  const st: { cur: ParsedSection | null } = { cur: null }; let globalRest: number | undefined;
-  const open = (weekday: number | null, title: string, rest = false) => { st.cur = { weekday, title, rest, exercises: [] }; plan.sections.push(st.cur); return st.cur; };
+  const st: { cur: ParsedSection | null } = { cur: null }; let notes = false; let globalRest: number | undefined;   // notes: inside a "Workout tips" part, which holds no exercises
+  const open = (weekday: number | null, title: string, rest = false) => { notes = false; st.cur = { weekday, title, rest, exercises: [] }; plan.sections.push(st.cur); return st.cur; };
   const addEx = (e: ParsedExercise) => { (st.cur ?? open(null, '')).exercises.push({ ...e }); };
   const nextIsExercise = (i: number) => { for (let j = i + 1; j < lines.length; j++) { const l = stripBullet(lines[j]); if (!l) continue; const p = parseExerciseLine(l); return !!p && p.hasNumbers && !dayHead.test(l); } return false; };
 
   for (let i = 0; i < lines.length; i++) {
     const raw = lines[i]; const line = stripBullet(raw); if (!line) continue;
+    if (NOTES.test(line)) { notes = true; plan.unread.push(raw); continue; }
+    if (notes && !dayHead.test(line) && !dayNumHead.test(line)) { plan.unread.push(raw); continue; }
     if (restWord.test(line)) { if (st.cur && st.cur.exercises.length === 0) { st.cur.rest = true; } else if (!st.cur) { open(null, '', true); } else plan.unread.push(raw); continue; }
     const dr = line.match(defaultRestLine);
     if (dr && !/day/i.test(line)) { const v = toSeconds(parseFloat(dr[1]), dr[2] ?? 's'); if (st.cur) st.cur.defaultRest = v; else globalRest = v; continue; }
@@ -97,6 +92,7 @@ export function parsePlanText(text: string): ParsedPlan {
     const dn = line.match(dayNumHead);
     if (dn) { const after = (dn[2] ?? '').trim(); const isRest = restWord.test(after); const ex = after ? parseExerciseLine(after) : null; const sec = open(null, isRest ? '' : ex?.hasNumbers ? '' : after || `Day ${dn[1].toUpperCase()}`, isRest); if (globalRest !== undefined) sec.defaultRest = globalRest; if (ex?.hasNumbers) addEx(ex); continue; }
     const ex = parseExerciseLine(line);
+    if (st.cur?.rest && !(ex && ex.hasNumbers)) { plan.unread.push(raw); continue; }   // "Relax and enjoy the day" under a rest day is not an exercise
     if (ex && ex.hasNumbers) { if (!st.cur) { const s = open(null, plan.name && plan.sections.length === 0 ? '' : ''); if (globalRest !== undefined) s.defaultRest = globalRest; } addEx(ex); continue; }
     const words = line.split(/\s+/).length;
     const lib = matchLibrary(line);
@@ -120,16 +116,29 @@ export function parsePlanText(text: string): ParsedPlan {
 }
 
 /* ---- editable draft ---- */
-export type DraftItem = { uid: string; name: string; libraryId?: string; sets: number; reps?: number; seconds?: number; rest?: number; note?: string };
+export type DraftItem = { uid: string; name: string; libraryId?: string; sets: number; reps?: number; seconds?: number; rest?: number; each?: Sides; note?: string };
 export type DraftDay = { rest: boolean; title: string; items: DraftItem[] };
 export type Draft = { name: string; days: DraftDay[]; unread: string[]; warnings: string[] };
 let uidn = 0; export const newUid = () => `i${Date.now().toString(36)}${(uidn++).toString(36)}`;
 const emptyDay = (): DraftDay => ({ rest: true, title: '', items: [] });
-const toItem = (e: ParsedExercise, defaultRest?: number): DraftItem => { const m = matchLibrary(e.name); return { uid: newUid(), name: m?.exact ? m.name : e.name, libraryId: m?.id, sets: e.sets ?? 3, reps: e.reps, seconds: e.seconds, rest: e.rest ?? defaultRest, note: [...e.notes, ...(m && !m.exact ? [`Matched to ${m.name}, please check.`] : [])].join(' ') || undefined }; };
+const toItem = (e: ParsedExercise, defaultRest?: number): DraftItem => {
+  const { name, sides } = splitSides(e.name); const m = matchLibrary(name); const timed = e.reps !== undefined && isHold(m?.id ?? 'custom:x', name);
+  return { uid: newUid(), name: m?.exact ? m.name : name, libraryId: m?.id, sets: e.sets ?? 3, reps: timed ? undefined : e.reps, seconds: timed ? e.reps : e.seconds, rest: e.rest ?? defaultRest, each: sides,
+    note: [...e.notes, ...(timed ? [`This is a hold, so ${e.reps} was read as seconds.`] : []), ...(m && !m.exact ? [`Matched to ${m.name}, please check.`] : [])].join(' ') || undefined };
+};
 
+/** Two different lines can mean the same library move ("Knees to chest stretch" and "Knees to chest hold"). The second one
+ *  keeps the user's own name, so a day never has the same exercise id twice. */
+function ownNames(src: ParsedExercise[], items: DraftItem[]): DraftItem[] {
+  const seen = new Set<string>();
+  return items.map((it, i) => {
+    if (!it.libraryId) return it; if (!seen.has(it.libraryId)) { seen.add(it.libraryId); return it; }
+    const own = splitSides(src[i].name).name; return norm(own) === norm(src[items.findIndex((x) => x.libraryId === it.libraryId)].name) ? it : { ...it, name: own, libraryId: undefined };
+  });
+}
 export function toDraft(p: ParsedPlan): Draft {
   const days: DraftDay[] = Array.from({ length: 7 }, emptyDay); const taken = new Set<number>(); const warnings = [...p.warnings];
-  const place = (s: ParsedSection, wd: number) => { taken.add(wd); days[wd] = { rest: s.exercises.length === 0, title: s.exercises.length === 0 ? '' : s.title, items: s.exercises.map((e) => toItem(e, s.defaultRest)) }; };
+  const place = (s: ParsedSection, wd: number) => { taken.add(wd); days[wd] = { rest: s.exercises.length === 0, title: s.exercises.length === 0 ? '' : s.title, items: ownNames(s.exercises, s.exercises.map((e) => toItem(e, s.defaultRest))) }; };
   for (const s of p.sections) if (s.weekday !== null && !taken.has(s.weekday)) place(s, s.weekday);
   const dup = p.sections.filter((s) => s.weekday !== null && (taken.has(s.weekday!) && days[s.weekday!].items.length !== s.exercises.length));
   if (dup.length) warnings.push('Two sections used the same weekday. Only the first was placed, so check the days.');
@@ -137,7 +146,7 @@ export function toDraft(p: ParsedPlan): Draft {
   const free = [0, 1, 2, 3, 4, 5, 6].filter((i) => !taken.has(i));
   if (unnamed.length === 1 && p.sections.every((s) => s.weekday === null)) { /* a single session with no days: let the user choose */ place(unnamed[0], free[0] ?? 0); warnings.push('No days were found, so this session was put on Monday. Use "Copy to other days" below to choose your training days.'); }
   else { unnamed.forEach((s, k) => { const wd = free[k]; if (wd !== undefined) place(s, wd); else warnings.push(`"${s.title || 'A session'}" had no free day and was left out. Add it to a day yourself.`); }); if (unnamed.length) warnings.push('Some sessions had no weekday, so they were placed on free days in order. Check them.'); }
-  return { name: p.name || 'My plan', days, unread: p.unread, warnings };
+  return { name: p.name.slice(0, 40).trim() || 'My plan', days, unread: p.unread, warnings };
 }
 export const parseToDraft = (text: string) => toDraft(parsePlanText(text));
 export const emptyDraft = (): Draft => ({ name: 'My plan', days: Array.from({ length: 7 }, emptyDay), unread: [], warnings: [] });
@@ -151,6 +160,8 @@ export function updateItem(d: Draft, i: number, uid: string, patch: Partial<Omit
   return mapDay(d, i, (x) => ({ ...x, items: x.items.map((it) => {
     if (it.uid !== uid) return it; const next = { ...it, ...patch };
     if ('name' in patch) { const m = matchLibrary(patch.name ?? ''); next.libraryId = m?.id; if (m?.exact) next.name = patch.name!; }
+    // A hold is always timed: naming it Plank turns the usual 10 reps into 30 seconds, any other number is kept as seconds.
+    if (isHold(next.libraryId ?? 'custom:x', next.name) && next.reps !== undefined) return { ...next, seconds: 'reps' in patch || it.reps !== 10 ? next.reps : 30, reps: undefined };
     if ('reps' in patch && patch.reps !== undefined) next.seconds = undefined; if ('seconds' in patch && patch.seconds !== undefined) next.reps = undefined;
     return next; }) }));
 }
@@ -194,7 +205,7 @@ export function validateDraft(d: Draft): DraftError[] {
 const slug = (s: string) => norm(s).slice(0, 30) || 'exercise';
 export function draftToProgramme(d: Draft): Programme {
   return { source: 'imported', days: d.days.map((x, i) => (x.rest ? null : { title: x.title.trim() || `${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i]} session`,
-    items: x.items.map((it) => ({ id: it.libraryId ?? `custom:${slug(it.name)}`, sets: it.sets, reps: it.reps, seconds: it.seconds, ...(it.libraryId ? {} : { name: it.name.trim() }), ...(it.rest !== undefined ? { rest: it.rest } : {}) })) })) };
+    items: x.items.map((it) => ({ id: it.libraryId ?? `custom:${slug(it.name)}`, sets: it.sets, reps: it.reps, seconds: it.seconds, ...(it.libraryId ? {} : { name: it.name.trim() }), ...(it.rest !== undefined ? { rest: it.rest } : {}), ...(it.each ? { each: it.each } : {}) })) })) };
 }
 /** Gentle, non-blocking notes about an imported schedule. */
 export function scheduleNotes(d: Draft): string[] {

@@ -1,6 +1,13 @@
 import { LIBRARY } from './library';
+import { MORE, type Sides } from './moreExercises';
 export type Exercise = { id: string; name: string; sets: number; reps?: number; seconds?: number; rest: number;
-  how: string; focus: string; tips: string; mistakes: string; camera: boolean; equip?: string; recovery?: boolean };
+  how: string; focus: string; tips: string; mistakes: string; camera: boolean; equip?: string; recovery?: boolean;
+  /** Only for plans people bring themselves: the quick draft and the starter session do not use it. */
+  more?: boolean;
+  /** Done once per leg, side or arm. */
+  sides?: Sides;
+  /** The library guide to open, when it is not the id itself. close = the nearest one, not an exact match. */
+  guide?: string; close?: boolean };
 // Camera counting is NOT implemented yet: `camera` marks which exercises it is planned for.
 export const exercises: Exercise[] = [
   { id: 'pushup', name: 'Push-ups', sets: 3, reps: 12, rest: 45, camera: true,
@@ -32,6 +39,8 @@ exercises.push(
   mk('stretch', 'Full-body stretch', 2, undefined, 60, 'Move gently through hamstring, hip, chest and shoulder stretches. No pain.', 'Mobility and recovery.', undefined, true),
   mk('breathe', 'Breathing reset', 1, undefined, 90, 'Breathe in for 4 seconds, out for 6. Relax your shoulders.', 'Calm and recovery.', undefined, true),
 );
+
+for (const { id, name, plan, equipment, category } of MORE) exercises.push({ ...mk(id, name, plan.sets, plan.reps, plan.seconds, '', '', equipment[0], category === 'recovery'), rest: plan.rest, sides: plan.sides, more: true });
 
 // Single source of truth: the explanation text comes from the exercise library.
 for (const e of exercises) {

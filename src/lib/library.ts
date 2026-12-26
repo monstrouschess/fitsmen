@@ -39,3 +39,21 @@ export function libReduce(s: LibNav, e: LibEvent): LibNav {
     case 'clear': return { ...s, ...noFilters };
   }
 }
+
+/* ---- library matching ---- */
+const singular = (s: string) => (s.length > 4 && s.endsWith('s') ? s.slice(0, -1) : s);
+function lev(a: string, b: string) { const m = a.length, n = b.length; const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; }
+export function matchLibrary(name: string): { id: string; name: string; exact: boolean } | null {
+  const n = norm(name); if (!n) return null;
+  for (const e of LIBRARY) if ([e.name, ...e.aliases].some((x) => norm(x) === n || singular(norm(x)) === singular(n))) return { id: e.id, name: e.name, exact: true };
+  if (n.length >= 6) for (const e of LIBRARY) if ([e.name, ...e.aliases].some((x) => norm(x).length >= 6 && lev(norm(x), n) <= 1)) return { id: e.id, name: e.name, exact: false };
+  return null;
+}
+
+
+/** The guide for any exercise name: an exact library match, else the closest basic move (shown as "closest match"), else null. */
+const CLOSEST: [RegExp, string][] = [[/glute bridge|hip bridge|hip thrust/i, 'bridge'], [/pike|handstand/i, 'pikepushup'], [/push[\s-]?up|press[\s-]?up/i, 'pushup'], [/side plank/i, 'sideplank'], [/reverse plank/i, 'reverseplank'], [/plank/i, 'plank'], [/squat/i, 'squat'], [/reverse lunge|split squat/i, 'reverselunge'], [/lunge/i, 'lunge'], [/sit[\s-]?up|crunch/i, 'situp'], [/leg (raise|lift)/i, 'legraise'], [/pull[\s-]?up|chin[\s-]?up/i, 'pullup'], [/dumbbell.*press|bench press/i, 'dbpress']];
+export function guideFor(name: string): { id: string; close: boolean } | null {
+  const m = matchLibrary(name); if (m) return { id: m.id, close: false };
+  const c = CLOSEST.find(([re]) => re.test(name)); return c ? { id: c[1], close: true } : null;
+}

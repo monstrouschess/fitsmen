@@ -47,7 +47,7 @@ Last updated 2026-12-22 (round 5 at the end of this file). First written 2026-12
 | Workout player: sets, reps, holds, rest, skip, undo, partial save, history, XP, levels, achievements | `src/screens/TrainScreen.tsx`, `src/lib/progress.ts` |
 | Camera rep counting (MediaPipe pose, push-up/squat/sit-up) | engine tested with SYNTHETIC poses only. Thresholds untuned |
 | AI coach (server function, 4 personalities, proposals need approval), chat history | mock-AI tests only. Supabase function `coach` |
-| Exercise library + 11 original animated demo videos + detail screens | videos are generated stick-figure animations (`tools/make_demo_videos.py`) |
+| Exercise library (27 exercises) + original 3D demo videos + detail screens | 3D animations made by `tools/demo3d` |
 | Habits and routines, history calendar, modest once-only XP, daily cap | `src/lib/daily.ts`, `src/screens/HabitsHub.tsx` |
 | Reminders, snooze flow (countdown, recovery after restart) | |
 | **Distraction Lock** (native module `modules/fitsmen-focus-lock`, Kotlin: UsageStats + overlay + foreground service, block screen, emergency release, never locks the dialer, launcher or FITSMEN, 12-hour maximum) | `src/lib/focusLock.ts`, `src/lib/lockLogic.ts`, `src/screens/FocusSettings.tsx`. Works on the emulator (see above). Not tried on a physical phone; some phone makers kill background services |
@@ -202,4 +202,15 @@ Last updated 2026-12-22 (round 5 at the end of this file). First written 2026-12
 - Owner's find (OPPO A96): recent apps, 3 dots, Split screen: the locked app ran in one half with the block screen in the other. Cause: the lock only knew the last app opened, which was its own block screen.
 - Now (native, needs the 0.5.3 APK): `FrontApps.kt` tracks every app on screen from Usage Access; the block screen cannot be put in split screen (`resizeableActivity=false`) and leaves it if a phone maker forces it; if a locked app is still showing after 1.8 s, `LockCover.kt` covers the whole screen (both halves, floating windows) and goes to the home screen. If a floating window will not close, "Let me close it (5 seconds)" steps aside. Never during a phone call.
 - Also fixed: an app that had been open for more than 20 seconds when a lock started was not blocked until it was left and reopened.
-- Not covered: a video already playing in picture-in-picture when a lock starts; websites in a browser; cloned apps have not been tried.
+- On the owner's OPPO A96 (Android 13), first 0.5.3 build: opening a locked app is blocked, and split screen with a second app goes to the full block page. While choosing the second app, the locked app stayed visible but paused. Since then, paused but still visible for 4 s counts as open (this should also catch a pop-up video). That last part is built and passes on the emulator, not tried on the OPPO, not published.
+- Not covered: websites in a browser; cloned apps have not been tried.
+
+## 3D exercise videos, timed holds, each side (26 Dec 2026, owner request)
+- All stick-figure videos are replaced by 3D ones, and 16 exercises were added to the library (27 in total), so every move in the owner's home plan except one has its own guide, steps and 3D video. The muscles doing the work light up purple. "Glute bridge swings" shows Glute bridges, marked "Closest match".
+- The Train list shows a picture per exercise; the player shows the looping 3D preview next to the count, and during rest it shows what comes next. Tapping it opens the full guide. Your own exercises (from an imported plan) find their guide by name.
+- Holds are always seconds (`src/lib/holds.ts`): a plank saved or typed as "45 reps" runs as 45 seconds, also in plans that were already saved. The saved plan is not rewritten. The plan editor has clear Reps / Seconds buttons and an Each side button.
+- "Each leg / side / arm" now really does both: first one, 5 seconds to change over (a hold then starts by itself), then the other. Before, only one side ran.
+- Plan reading: ranges like 1–2 × 20–40 seconds, "Workout tips" parts, rest-day sentences, long plan titles and two lines meaning the same move are handled.
+- The quick draft and starter session still use the 11 basic moves. Tests: `scripts/test-plan.ts`.
+- Checked on the emulator: 45-rep plank shown and run as 45 seconds, a two-sided stretch and lunges (both legs count as one set), pictures, guide and player previews. The emulator's video player showed a rare black flash; none of the video files has a black frame. Not checked on a real phone yet.
+- Build note: Gradle kept an old update asset list (app.manifest), so new pictures and videos were missing from the APK. Delete `android/app/build/generated/assets/createReleaseUpdatesResources` before every release build.

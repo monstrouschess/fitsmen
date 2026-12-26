@@ -11,17 +11,18 @@ import { isCameraExercise } from '../lib/repCounter';
 
 const H = ({ t }: { t: string }) => <Text style={[type.title, { marginTop: space.lg, marginBottom: 8 }]}>{t}</Text>;
 
-export default function ExerciseDetail({ id, onBack, backLabel = 'Back' }: { id: string; onBack: () => void; backLabel?: string }) {
+export default function ExerciseDetail({ id, onBack, backLabel = 'Back', closeFor }: { id: string; onBack: () => void; backLabel?: string; closeFor?: string }) {
   const info = getExercise(id);
   if (!info) return (
     <Screen><SafeAreaView style={{ flex: 1, paddingHorizontal: 20, paddingTop: space.md }}><SubHeader onBack={onBack} backLabel={backLabel} /><Text style={[type.body, { marginTop: space.lg }]}>{id.startsWith('custom:') ? 'This is your own exercise, so there is no built-in guide or video. Count it by hand, or use the hold timer for timed ones.' : 'That exercise could not be found.'}</Text></SafeAreaView></Screen>
   );
   const def = exercises.find((e) => e.id === id);
-  const counted = def?.seconds !== undefined ? 'Timed hold, counted with the timer' : isCameraExercise(id) ? 'Counted by hand or with camera counting' : 'Counted by hand';
+  const counted = def?.seconds !== undefined ? def.sides ? `Timed hold, once per ${def.sides}` : 'Timed hold, counted with the timer' : isCameraExercise(id) ? 'Counted by hand or with camera counting' : 'Counted by hand';
   return (
     <Screen><SafeAreaView style={{ flex: 1 }} edges={['top']}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.xl }}>
         <SubHeader onBack={onBack} backLabel={backLabel} title={info.name} />
+        {closeFor && <Text style={[type.caption, { marginTop: 4 }]}>There is no exact guide for "{closeFor}" yet. This is the closest move.</Text>}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 10 }}>
           <Pill label={CATEGORY_LABEL[info.category]} /><Pill label={info.equipment.length ? info.equipment.join(', ') : 'No equipment'} tone="neutral" />
         </View>

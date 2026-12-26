@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Card, Chip, Field, Pill, PrimaryButton, Screen, Button, IconButton } from '../components/ui';
 import { colors, radius, space, type } from '../theme';
 import { Draft, DraftItem, addItem, copyDay, draftToProgramme, emptyDraft, moveItem, parseToDraft, removeItem, renameDay, scheduleNotes, setDayRest, updateItem, validateDraft } from '../lib/importPlan';
+import { isHold } from '../lib/holds';
 import { readDocument, recognizeImage } from '../lib/importSources';
 import type { Programme } from '../store';
 
@@ -74,13 +75,18 @@ export default function ImportPlan({ visible, onClose, onApprove, replacing }: {
                   {day.items.map((it: DraftItem, k) => (
                     <View key={it.uid} style={[s.item, bad.has(it.uid) && { borderColor: colors.warning }]}>
                       <TextInput value={it.name} onChangeText={(n) => D((d) => updateItem(d, i, it.uid, { name: n }))} placeholder="Exercise name" placeholderTextColor={colors.textFaint} maxLength={60} accessibilityLabel={`Exercise ${k + 1} name`} style={box} />
-                      {it.libraryId ? <Text style={[type.caption, { marginTop: 4 }]}>In the FITSMEN library: guide, video{['pushup', 'squat', 'situp'].includes(it.libraryId) ? ' and camera counting' : ''} available.</Text> : <Text style={[type.caption, { marginTop: 4 }]}>Your own exercise: manual counting or timer.</Text>}
+                      {it.libraryId ? <Text style={[type.caption, { marginTop: 4 }]}>In the FITSMEN library: guide and 3D video{['pushup', 'squat', 'situp'].includes(it.libraryId) ? ', plus camera counting' : ''}.</Text> : <Text style={[type.caption, { marginTop: 4 }]}>Your own exercise: manual counting or timer.</Text>}
                       {it.note ? <Text style={[type.caption, { color: colors.warning, marginTop: 4 }]}>{it.note}</Text> : null}
                       <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                         <Num label="Sets" value={it.sets} onChange={(n) => D((d) => updateItem(d, i, it.uid, { sets: n ?? 0 }))} />
                         <Num label={it.seconds !== undefined ? 'Seconds' : 'Reps'} value={it.seconds ?? it.reps} onChange={(n) => D((d) => updateItem(d, i, it.uid, it.seconds !== undefined ? { seconds: n } : { reps: n }))} />
                         <Num label="Rest (s)" value={it.rest} onChange={(n) => D((d) => updateItem(d, i, it.uid, { rest: n }))} />
-                        <Button size="sm" label={it.seconds !== undefined ? 'Hold time' : 'Reps'} onPress={() => D((d) => updateItem(d, i, it.uid, it.seconds !== undefined ? { reps: 10 } : { seconds: 30 }))} />
+                      </View>
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                        {isHold(it.libraryId ?? 'custom:x', it.name) ? <Text style={type.caption}>A hold, so it is timed in seconds.</Text> : <>
+                          <Chip label="Reps" on={it.seconds === undefined} onPress={() => D((d) => (it.seconds !== undefined ? updateItem(d, i, it.uid, { reps: 10 }) : d))} />
+                          <Chip label="Seconds" on={it.seconds !== undefined} onPress={() => D((d) => (it.seconds === undefined ? updateItem(d, i, it.uid, { seconds: 30 }) : d))} /></>}
+                        <Chip label={`Each ${it.each ?? 'side'}`} on={!!it.each} onPress={() => D((d) => updateItem(d, i, it.uid, { each: it.each ? undefined : 'side' }))} />
                       </View>
                       <View style={{ flexDirection: 'row', gap: 16, marginTop: 10 }}>
                         <Pressable onPress={() => D((d) => moveItem(d, i, it.uid, -1))} disabled={k === 0} accessibilityLabel={`Move ${it.name || 'exercise'} up`} hitSlop={8}><Ionicons name="arrow-up" size={22} color={k === 0 ? colors.border : colors.text} /></Pressable>

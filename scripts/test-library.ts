@@ -13,7 +13,7 @@ const root = path.join(__dirname, '..');
 const read = (p: string) => fs.readFileSync(path.join(root, p));
 
 // ---- lookup ----
-ok('11 exercises, unique ids', LIBRARY.length === 11 && new Set(LIBRARY.map((e) => e.id)).size === 11);
+ok('27 exercises, unique ids', LIBRARY.length === 27 && new Set(LIBRARY.map((e) => e.id)).size === 27);
 ok('getExercise finds every exercise by id', LIBRARY.every((e) => getExercise(e.id)?.name === e.name));
 ok('getExercise returns undefined for unknown ids', getExercise('nope') === undefined && getExercise('') === undefined);
 
@@ -45,28 +45,29 @@ const player = read('src/components/DemoVideo.tsx').toString();
 ok('video player: loops, muted, has loading, error + retry, pause/play, replay, placeholder (static check)', /loop = true/.test(player) && /muted = true/.test(player) && /status === 'error'/.test(player) && /Try again/.test(player) && /pause\(\)/.test(player) && /replay\(\)/.test(player) && /No video for this exercise yet/.test(player) && /ActivityIndicator/.test(player));
 
 // ---- search ----
-ok('search by name', names(searchExercises({ query: 'push' })) === 'Push-ups');
-ok('search ignores case, spaces and hyphens: "pushup", "Push Up", "PUSH-UPS", "push ups"', ['pushup', 'Push Up', 'PUSH-UPS', 'push ups'].every((q) => names(searchExercises({ query: q })) === 'Push-ups'));
+const PUSHES = 'Parallette push-ups, Pike push-ups, Push-ups';
+ok('search by name', names(searchExercises({ query: 'push' })) === PUSHES);
+ok('search ignores case, spaces and hyphens: "pushup", "Push Up", "PUSH-UPS", "push ups"', ['pushup', 'Push Up', 'PUSH-UPS', 'push ups'].every((q) => names(searchExercises({ query: q })) === PUSHES));
 ok('search checks nicknames ("crunches" finds Sit-ups, "press-ups" finds Push-ups)', names(searchExercises({ query: 'crunches' })) === 'Sit-ups' && names(searchExercises({ query: 'press-ups' })) === 'Push-ups');
-ok('partial words work ("press" finds Dumbbell press and Push-ups via nickname)', names(searchExercises({ query: 'press' })) === 'Dumbbell press, Push-ups');
+ok('partial words work ("press" finds Dumbbell press and Push-ups via nickname)', names(searchExercises({ query: 'press' })) === 'Dumbbell press, Pike push-ups, Push-ups');
 ok('no match returns an empty list', searchExercises({ query: 'zzzz' }).length === 0);
-ok('blank or whitespace search returns everything, sorted by name', searchExercises({ query: '   ' }).length === 11 && names(searchExercises({})).split(', ')[0] === 'Breathing reset');
-ok('punctuation-only query does not crash or hide everything', searchExercises({ query: '---' }).length === 11 && norm('Push-Ups!') === 'pushups');
+ok('blank or whitespace search returns everything, sorted by name', searchExercises({ query: '   ' }).length === 27 && names(searchExercises({})).split(', ')[0] === 'Bird dogs');
+ok('punctuation-only query does not crash or hide everything', searchExercises({ query: '---' }).length === 27 && norm('Push-Ups!') === 'pushups');
 
 // ---- categories ----
-ok('Upper body', names(searchExercises({ category: 'upper' })) === 'Dumbbell press, Pull-ups, Push-ups');
-ok('Lower body', names(searchExercises({ category: 'lower' })) === 'Glute bridges, Lunges, Squats');
-ok('Core', names(searchExercises({ category: 'core' })) === 'Plank, Sit-ups');
-ok('Full body', names(searchExercises({ category: 'full' })) === 'Jumping jacks');
-ok('Recovery', names(searchExercises({ category: 'recovery' })) === 'Breathing reset, Full-body stretch');
-ok('"all" returns all 11', searchExercises({ category: 'all' }).length === 11);
+ok('Upper body', names(searchExercises({ category: 'upper' })) === 'Dumbbell press, Parallette push-ups, Pike push-ups, Pull-ups, Push-ups, Reverse snow angels');
+ok('Lower body', names(searchExercises({ category: 'lower' })) === 'Glute bridges, Lunges, Reverse lunges, Squats');
+ok('Core', names(searchExercises({ category: 'core' })) === 'Bird dogs, Dead bugs, Leg raises, Neck curls, Plank, Reverse plank, Side plank, Sit-ups, Superman hold');
+ok('Full body', names(searchExercises({ category: 'full' })) === 'High knees, Jumping jacks, Mountain climbers');
+ok('Recovery', names(searchExercises({ category: 'recovery' })) === 'Breathing reset, Full-body stretch, Hip flexor stretch, Knee to chest, Knees-to-chest hold');
+ok('"all" returns all 27', searchExercises({ category: 'all' }).length === 27);
 
 // ---- equipment filters ----
-ok('Bodyweight = exercises that need nothing (8)', searchExercises({ equipment: [BODYWEIGHT] }).length === 8 && searchExercises({ equipment: [BODYWEIGHT] }).every((e) => e.equipment.length === 0));
+ok('Bodyweight = exercises that need nothing (23)', searchExercises({ equipment: [BODYWEIGHT] }).length === 23 && searchExercises({ equipment: [BODYWEIGHT] }).every((e) => e.equipment.length === 0));
 ok('Dumbbells / Pull-up bar / Exercise mat', names(searchExercises({ equipment: ['Dumbbells'] })) === 'Dumbbell press' && names(searchExercises({ equipment: ['Pull-up bar'] })) === 'Pull-ups' && names(searchExercises({ equipment: ['Exercise mat'] })) === 'Glute bridges');
-ok('several chips combine with OR', names(searchExercises({ equipment: ['Dumbbells', 'Pull-up bar'] })) === 'Dumbbell press, Pull-ups' && searchExercises({ equipment: [BODYWEIGHT, 'Dumbbells'] }).length === 9);
-ok('search + category + equipment combine with AND', names(searchExercises({ query: 'p', category: 'upper', equipment: [BODYWEIGHT] })) === 'Push-ups' && searchExercises({ category: 'core', equipment: ['Dumbbells'] }).length === 0);
-ok('filter chips list Bodyweight first, then real equipment only', EQUIPMENT_FILTERS.join() === 'Bodyweight,Dumbbells,Exercise mat,Pull-up bar');
+ok('several chips combine with OR', names(searchExercises({ equipment: ['Dumbbells', 'Pull-up bar'] })) === 'Dumbbell press, Pull-ups' && searchExercises({ equipment: [BODYWEIGHT, 'Dumbbells'] }).length === 24);
+ok('search + category + equipment combine with AND', names(searchExercises({ query: 'p', category: 'upper', equipment: [BODYWEIGHT] })) === 'Pike push-ups, Push-ups, Reverse snow angels' && searchExercises({ category: 'core', equipment: ['Dumbbells'] }).length === 0);
+ok('filter chips list Bodyweight first, then real equipment only', EQUIPMENT_FILTERS.join() === 'Bodyweight,Dumbbells,Exercise mat,Parallettes,Pull-up bar');
 ok('"My equipment" keeps bodyweight + owned items the library uses, drops the rest', myEquipmentFilter(['Dumbbells', 'Treadmill', 'Stationary bike']).join() === 'Bodyweight,Dumbbells' && myEquipmentFilter([]).join() === 'Bodyweight');
 
 // ---- library navigation ----
@@ -85,7 +86,7 @@ ok('can open every exercise from the list', LIBRARY.every((e) => go(libStart, { 
 
 // ---- Train integration (static source checks; the screen itself needs a phone) ----
 const train = read('src/screens/TrainScreen.tsx').toString();
-ok('help button opens the guide in a Modal over the workout (no navigation away, state untouched)', /setGuideId\(ex\.id\)/.test(train) && /const guideModal/.test(train) && /<Modal visible=\{guideId !== null\}/.test(train) && !/setHelp/.test(train));
+ok('help button opens the guide in a Modal over the workout (no navigation away, state untouched)', /setGuideId\(ex\.guide \?\? ex\.id\)/.test(train) && /const guideModal/.test(train) && /<Modal visible=\{guideId !== null\}/.test(train) && !/setHelp/.test(train));
 ok('opening the guide does not start, end, reset or save a workout', !/onPress=\{\(\) => \{[^}]*setGuideId[^}]*(start\(|leave\(|save\()/.test(train) && /Back to workout/.test(train));
 ok('guide is available in the idle list, the library button and during a workout', (train.match(/\{guideModal\}/g) ?? []).length >= 2 && /setShowLib\(true\)/.test(train) && /ExerciseLibrary/.test(train));
 ok('camera counting, manual counting, timers and saving are still wired in Train', /CamC/.test(train) && /camReps/.test(train) && /completeWorkout/.test(train) && /tick\(/.test(train) && /Skip rest/.test(train) && /Undo last rep/.test(train));

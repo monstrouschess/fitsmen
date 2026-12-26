@@ -61,7 +61,7 @@ const w = (daysAgo: number, status = 'completed') => ({ date: dateStr(now - days
 ok('offered after doing every planned session in 7 days', levelUpDue({ programme: prog, workouts: [w(1), w(3)] }, now) && !levelUpDue({ programme: prog, workouts: [w(1)] }, now));
 ok('partial and old workouts do not count', !levelUpDue({ programme: prog, workouts: [w(1), w(2, 'partial')] }, now) && !levelUpDue({ programme: prog, workouts: [w(1), w(9)] }, now));
 ok('not offered twice in one week', !levelUpDue({ programme: prog, workouts: [w(1), w(3)], levelUpWeek: (() => { const d = new Date(now); const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); return dateStr(d.getTime()); })() }, now));
-ok('changes are listed before approving', levelUpChanges(prog, up, (id) => id).join('|') === 'pushup: 3 × 12 → 3 × 13|plank: 2 × 30s → 2 × 35s|squat: 3 × 5 → 3 × 6');
+ok('changes are listed before approving', levelUpChanges(prog, up, (id) => id).join('|') === 'pushup: 3 × 12 reps → 3 × 13 reps|plank: 2 × 30 seconds → 2 × 35 seconds|squat: 3 × 5 reps → 3 × 6 reps');
 ok('the harder plan needs approval', /activateProgramme\(\{ \.\.\.next, source: data\.programme!\.source \}, userApproval\(true\)\)/.test(src('src/screens/LevelUpCard.tsx')));
 
 // Bonus XP

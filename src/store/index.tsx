@@ -15,7 +15,7 @@ import type { Meal, MealOut } from '../lib/meals';
 import { AppState } from 'react-native';
 import { emptyMeta, stamp, syncOnce, syncStatus, type SyncMeta, type SyncResult } from '../lib/sync';
 
-export type Item = { id: string; sets: number; reps?: number; seconds?: number; name?: string; rest?: number };
+export type Item = { id: string; sets: number; reps?: number; seconds?: number; name?: string; rest?: number; each?: 'leg' | 'side' | 'arm' };
 export type DayPlan = { title: string; items: Item[] };
 export type Programme = { source: 'manual' | 'rules' | 'coach' | 'imported'; days: (DayPlan | null)[] };
 export type SetLog = { exerciseId: string; set: number; reps?: number; seconds?: number; source?: 'camera' | 'manual' };

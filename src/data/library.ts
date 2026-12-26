@@ -1,5 +1,6 @@
 // Exercise library content. This is the ONE source of exercise explanations: the library screens, the workout player's
 // help sheet and the default exercise text in exercises.ts all read from here. Plain, beginner-friendly language.
+import { MORE } from './moreExercises';
 export type Category = 'upper' | 'lower' | 'core' | 'full' | 'recovery';
 export type ExerciseInfo = {
   id: string; name: string; aliases: string[]; category: Category; description: string;
@@ -13,15 +14,15 @@ export type ExerciseInfo = {
 export const CATEGORY_LABEL: Record<Category, string> = { upper: 'Upper body', lower: 'Lower body', core: 'Core', full: 'Full body', recovery: 'Recovery' };
 export const SAFETY_NOTE = 'Feeling your muscles work is normal. Sharp pain, pain in a joint, dizziness or feeling unwell is a signal to stop and rest. This is general information, not medical advice. If something keeps hurting, ask a doctor or physiotherapist.';
 
-export const LIBRARY: ExerciseInfo[] = [
-  { id: 'pushup', name: 'Push-ups', aliases: ['press-ups', 'press ups', 'pushups'], category: 'upper',
+const CORE: ExerciseInfo[] = [
+  { id: 'pushup', name: 'Push-ups', aliases: ['press-ups', 'press ups', 'pushups', 'standard push-ups', 'normal push-ups', 'regular push-ups'], category: 'upper',
     description: 'A bodyweight pressing exercise. You lower your chest toward the floor and push back up, keeping your body in one straight line.',
     equipment: [], optionalEquipment: ['Exercise mat'],
     steps: ['Start with your hands on the floor, slightly wider than your shoulders, and your body in a straight line from head to heels.', 'Tighten your stomach and squeeze your buttocks so your hips do not sag.', 'Bend your elbows and lower your chest toward the floor, with your elbows angled about 45 degrees out from your body.', 'Pause for a moment just above the floor.', 'Push the floor away until your arms are straight again. That is one repetition.'],
     muscles: { primary: ['Chest (pectoralis major)', 'Front of the shoulders (anterior deltoids)', 'Back of the upper arms (triceps)'], secondary: ['Abdominal muscles and buttocks, which hold your body straight', 'Muscles around the shoulder blades (serratus anterior)'] },
     mistakes: ['Hips sagging toward the floor or sticking up in the air.', 'Elbows flaring straight out to the sides.', 'Only going down a short way (half repetitions).', 'Letting the head drop or jut forward.'],
     tips: ['Too hard? Put your hands on a sturdy bench or sofa edge, or lower your knees to the floor.', 'Breathe in on the way down and out as you push up.', 'Look at a spot on the floor just ahead of your hands to keep your neck relaxed.'],
-    video: 'pushup.mp4', videoNote: 'Animated side view, two repetitions.' },
+    video: 'pushup.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'squat', name: 'Squats', aliases: ['bodyweight squat', 'air squat'], category: 'lower',
     description: 'A bodyweight leg exercise. You sit your hips back and down as if lowering onto a chair, then stand up again.',
     equipment: [],
@@ -29,7 +30,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Front of the thighs (quadriceps)', 'Buttocks (gluteus maximus)'], secondary: ['Back of the thighs (hamstrings)', 'Inner thighs (adductors) and calves', 'Core and lower back muscles, which keep your torso steady'] },
     mistakes: ['Heels lifting off the floor.', 'Knees collapsing inward.', 'Rounding the lower back.', 'Dropping down fast and bouncing at the bottom.'],
     tips: ['Point your knees in the same direction as your toes.', 'Only go as low as you can with good control. Depth improves with practice.', 'Imagine sitting back onto a chair behind you.'],
-    video: 'squat.mp4', videoNote: 'Animated side view, two repetitions.' },
+    video: 'squat.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'situp', name: 'Sit-ups', aliases: ['sit ups', 'situps', 'crunches', 'ab curl'], category: 'core',
     description: 'A core exercise. Lying on your back with your knees bent, you curl your upper body up toward your knees and lower back down with control.',
     equipment: [], optionalEquipment: ['Exercise mat'],
@@ -37,15 +38,15 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Abdominal muscles (rectus abdominis)', 'Hip flexors (iliopsoas)'], secondary: ['Side abdominal muscles (obliques)'] },
     mistakes: ['Pulling on your neck with your hands.', 'Using momentum and swinging up.', 'Dropping back down instead of lowering with control.', 'Holding your breath.'],
     tips: ['Breathe out as you come up and in as you go down.', 'Keep your chin slightly tucked, as if holding a small ball under it.', 'If a full sit-up is too hard, do a smaller curl where only your shoulders leave the floor.'],
-    video: 'situp.mp4', videoNote: 'Animated side view, two repetitions.' },
-  { id: 'plank', name: 'Plank', aliases: ['forearm plank', 'front plank'], category: 'core',
+    video: 'situp.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
+  { id: 'plank', name: 'Plank', aliases: ['forearm plank', 'front plank', 'plank hold', 'planks', 'elbow plank'], category: 'core',
     description: 'A holding exercise. You balance on your forearms and toes with your body in a straight line and hold that position for a set time.',
     equipment: [], optionalEquipment: ['Exercise mat'],
     steps: ['Lie face down, then place your forearms on the floor with your elbows directly under your shoulders.', 'Curl your toes under and lift your body off the floor.', 'Make a straight line from your head to your heels.', 'Tighten your stomach and squeeze your buttocks.', 'Hold, breathing steadily, for the target time, then lower down.'],
     muscles: { primary: ['Deep abdominal muscles (transversus abdominis)', 'Abdominal muscles (rectus abdominis)'], secondary: ['Shoulder muscles (deltoids and serratus anterior)', 'Buttocks and thighs', 'Lower back muscles'] },
     mistakes: ['Hips sagging or lifting too high.', 'Holding your breath.', 'Letting the head drop.', 'Shoulders creeping up toward the ears.'],
     tips: ['Too hard? Hold for a shorter time, or rest your knees on the floor.', 'Breathe slowly in and out. Do not hold your breath.', 'Stop when your form slips, you do not need to hold on past that.'],
-    video: 'plank.mp4', videoNote: 'Animated side view showing the hold position with gentle breathing movement.' },
+    video: 'plank.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'lunge', name: 'Lunges', aliases: ['forward lunge', 'walking lunge'], category: 'lower',
     description: 'A single-leg-focused exercise. You step forward, lower your back knee toward the floor, then push back to standing.',
     equipment: [],
@@ -53,7 +54,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Front of the thighs (quadriceps)', 'Buttocks (gluteus maximus)'], secondary: ['Back of the thighs (hamstrings)', 'Inner thighs and calves', 'Core muscles, which help your balance'] },
     mistakes: ['Taking too short a step, which pushes the front knee far past the toes.', 'Leaning the upper body far forward.', 'Letting the front knee fall inward.', 'Crashing the back knee onto the floor.'],
     tips: ['Look straight ahead to help your balance.', 'Hold a wall or chair if you feel wobbly.', 'Lower yourself down, not forward.'],
-    video: 'lunge.mp4', videoNote: 'Animated side view, two repetitions (step forward, lower, return).' },
+    video: 'lunge.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'bridge', name: 'Glute bridges', aliases: ['hip bridge', 'bridge', 'glute bridge'], category: 'lower',
     description: 'A gentle strength exercise for your buttocks and the backs of your legs. You lift your hips off the floor while lying on your back.',
     equipment: ['Exercise mat'],
@@ -61,7 +62,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Buttocks (gluteus maximus)', 'Back of the thighs (hamstrings)'], secondary: ['Lower back and abdominal muscles, which keep your body steady'] },
     mistakes: ['Arching the lower back to get higher.', 'Pushing up through the toes instead of the heels.', 'Letting the knees fall in or out.', 'Rushing the lowering part.'],
     tips: ['A carpet or other soft floor works if you have no mat.', 'Stop when your body is in a straight line. Going higher is not needed.', 'Keep your ribs down and your stomach lightly tight.'],
-    video: 'bridge.mp4', videoNote: 'Animated side view, two repetitions.' },
+    video: 'bridge.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'jacks', name: 'Jumping jacks', aliases: ['star jumps', 'jumping jack'], category: 'full',
     description: 'A simple full-body cardio exercise. You jump your feet apart while raising your arms overhead, then jump back together.',
     equipment: [],
@@ -69,7 +70,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Calves, thighs and buttocks (leg muscles used for jumping)', 'Shoulder muscles (deltoids), which raise the arms'], secondary: ['Core muscles for balance', 'Raises your heart rate and breathing, so it is a cardio exercise'] },
     mistakes: ['Landing with stiff, locked knees.', 'Landing flat and heavy.', 'Going so fast that your form gets sloppy.'],
     tips: ['Land softly with your knees slightly bent.', 'Prefer a low-impact version? Step one foot out at a time instead of jumping.', 'Slow down or stop if you feel dizzy or short of breath.'],
-    video: 'jacks.mp4', videoNote: 'Animated front view, two repetitions at a slow demonstration pace.' },
+    video: 'jacks.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'dbpress', name: 'Dumbbell press', aliases: ['db press', 'dumbbell bench press', 'chest press', 'floor press'], category: 'upper',
     description: 'A pressing exercise with a dumbbell in each hand. You lie on your back and press the weights up over your chest.',
     equipment: ['Dumbbells'], optionalEquipment: ['Exercise mat', 'Weight bench'],
@@ -77,7 +78,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Chest (pectoralis major)', 'Front of the shoulders (anterior deltoids)', 'Back of the upper arms (triceps)'], secondary: ['Muscles around the shoulder blades (serratus anterior)', 'Core muscles, which keep you stable'] },
     mistakes: ['Choosing a weight that is too heavy to control.', 'Letting the dumbbells drift out wide or crash together.', 'Bouncing the weights off the floor or chest.', 'Arching the lower back off the bench or floor.'],
     tips: ['Start light. You can always add weight later.', 'Keep your wrists straight, stacked over your elbows.', 'The floor version is a good, stable choice for beginners.'],
-    video: 'dbpress.mp4', videoNote: 'Animated side view of the floor press, two repetitions.' },
+    video: 'dbpress.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'pullup', name: 'Pull-ups', aliases: ['pull ups', 'pullups', 'chin-ups'], category: 'upper',
     description: 'A bodyweight pulling exercise. You hang from a bar and pull your body up until your chin is over the bar.',
     equipment: ['Pull-up bar'],
@@ -85,7 +86,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Large back muscles (latissimus dorsi)', 'Front of the upper arms (biceps and brachialis)'], secondary: ['Upper back muscles (rhomboids and lower trapezius)', 'Forearm muscles, which grip the bar', 'Core muscles, which keep your body steady'] },
     mistakes: ['Swinging or kicking to get up.', 'Dropping quickly from the top.', 'Shrugging the shoulders up to the ears.', 'Stopping well short of the top every time without noticing.'],
     tips: ['Can not do one yet? Loop a resistance band over the bar for help, or lower yourself slowly from the top.', 'Do not jump into a hard set. Warm up your shoulders first.', 'Make sure the bar is firmly fixed and can hold your weight.'],
-    video: 'pullup.mp4', videoNote: 'Animated side view, two repetitions.' },
+    video: 'pullup.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'stretch', name: 'Full-body stretch', aliases: ['stretching', 'mobility', 'cool down'], category: 'recovery',
     description: 'A gentle stretching routine for recovery days. The video shows one example, a tall reach followed by a relaxed forward fold.',
     equipment: [], optionalEquipment: ['Exercise mat'],
@@ -93,7 +94,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Back of the thighs (hamstrings)', 'Lower back and buttocks'], secondary: ['Shoulders and chest, in the reaching and arm-hanging parts', 'Hip muscles'] },
     mistakes: ['Bouncing in the stretch.', 'Stretching into pain.', 'Holding your breath.', 'Locking your knees straight and forcing the stretch.'],
     tips: ['A mild pulling feeling is fine. Sharp or pinching pain is not. Ease off.', 'Breathe slowly and let your muscles relax a little more on each breath out.', 'Move gently, there is no need to compare yourself with anyone.'],
-    video: 'stretch.mp4', videoNote: 'Animated side view of one example stretch (reach, then forward fold).' },
+    video: 'stretch.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
   { id: 'breathe', name: 'Breathing reset', aliases: ['breathing', 'deep breathing', 'relax'], category: 'recovery',
     description: 'A short slow-breathing exercise to help you slow down and relax. You breathe in for 4 seconds and out for 6.',
     equipment: [],
@@ -101,5 +102,7 @@ export const LIBRARY: ExerciseInfo[] = [
     muscles: { primary: ['Diaphragm, the main breathing muscle'], secondary: ['Muscles between the ribs (intercostals)'] },
     mistakes: ['Breathing in too forcefully or too deeply.', 'Raising the shoulders with each breath.', 'Straining to hit the exact counts.'],
     tips: ['Slow breathing can help many people feel calmer.', 'If you feel light-headed, go back to normal breathing.', 'The counts are a guide. A comfortable pace is more important than exact timing.'],
-    video: 'breathe.mp4', videoNote: 'Animated guide: the ring grows as you breathe in and shrinks as you breathe out.' },
+    video: 'breathe.mp4', videoNote: '3D demo. The muscles doing the work light up purple.' },
 ];
+/** Every exercise with a guide: the core ones the quick draft uses, then the extra ones for people's own plans. */
+export const LIBRARY: ExerciseInfo[] = [...CORE, ...MORE];

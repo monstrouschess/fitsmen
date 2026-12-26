@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAwake } from '../lib/awake';
 import { ShareCard } from '../components/ShareCard';
-import { ScrollView, View, Text, StyleSheet, Pressable, Modal, Animated } from 'react-native';
+import { Image, ScrollView, View, Text, StyleSheet, Pressable, Modal, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Screen, Card, PrimaryButton, Chip, Button, IconButton, Group, Row, Meter, Notice, Empty, Stat, useHardwareBack, GameCard, RankBadge, Pill } from '../components/ui';
 import { tierFor } from '../lib/ranks';
 import { colors, font, game, radius, space, type } from '../theme';
-import { exercises as defaultList } from '../data/exercises';
+import { exercises as allExercises } from '../data/exercises';
+import { MiniDemo } from '../components/DemoVideo';
+import { POSTERS } from '../data/videos';
+import { amountOf } from '../lib/holds';
 import { useStore, SaveResult, SetLog } from '../store';
 import { ACHIEVEMENTS, rankFor, rankNumber, levelInfo, xpTotal } from '../lib/progress';
 import { speak, stopSpeaking } from '../lib/speak';
@@ -27,7 +30,9 @@ import { swapOptions, swapTo } from '../lib/swap';
 import { focusOf } from '../lib/plan';
 import { FOCUS_TITLE } from '../lib/calories';
 
-type Phase = 'idle' | 'work' | 'rest' | 'done';
+type Phase = 'idle' | 'work' | 'rest' | 'switch' | 'done';
+const defaultList = allExercises.filter((e) => !e.more);   // the starter session, when there is no programme yet
+const SWITCH_SECS = 5;   // time to change to the other leg or side
 
 export default function TrainScreen() {
   const { today, todayPlan, completeWorkout, data } = useStore();
@@ -45,6 +50,8 @@ export default function TrainScreen() {
   // The live rep count. Taps read this, not the last render, so quick taps are never lost and a set can't finish twice.
   const countRef = useRef(0);
   const setCount = (n: number) => { countRef.current = n; setCountState(n); };
+  const [side, setSideState] = useState(1);        // 1 or 2 for moves done once per leg, side or arm
+  const sideRef = useRef(1); const setSide = (n: number) => { sideRef.current = n; setSideState(n); };
   const finished = useRef('');   // "exercise-set" of the last finished set: a second finishSet for it is ignored
   const [running, setRunning] = useState(false);   // a countdown is ticking (so a stopped hold can be started again)
   const [left, setLeft] = useState(0);
@@ -86,14 +93,17 @@ export default function TrainScreen() {
     if (status === 'completed') void postWorkout(plan?.title ?? 'Starter session');   // the friends feed; only if Workouts is shared
     return res;
   };
-  const start = () => { setWarm(false); setSwaps({}); run.current = { id: `w-${Date.now()}`, startedAt: Date.now(), logs: [], saved: false }; finished.current = ''; setResult(null); setEi(0); setSet(1); setCount(0); setPhase('work'); };
+  const start = () => { setWarm(false); setSwaps({}); run.current = { id: `w-${Date.now()}`, startedAt: Date.now(), logs: [], saved: false }; finished.current = ''; setResult(null); setEi(0); setSet(1); setSide(1); setCount(0); setPhase('work'); };
   const leave = () => { stopTimer(); stopSpeaking(); setConfirmEnd(false); setPhase('idle'); };
   const endEarly = () => { stopTimer(); setConfirmEnd(false); if (save('partial')) setPhase('done'); else setPhase('idle'); };
 
   const finishSet = () => {
-    const key = `${ei}-${set}`;
+    const key = `${ei}-${set}-${sideRef.current}`;
     if (finished.current === key) return;   // a double tap on the last rep, or the camera and a tap together
     finished.current = key;
+    if (ex.sides && sideRef.current === 1) {   // first leg or side done: change over, then the other one. The set counts once both are done
+      setSide(2); setCount(0); setPhase('switch'); tick(SWITCH_SECS, otherSide); return;
+    }
     run.current.logs.push({ id: ex.id, name: ex.name, log: { exerciseId: ex.id, set, ...(timed ? { seconds: ex.seconds } : { reps: ex.reps, source: camReps.current >= ex.reps! ? 'camera' as const : 'manual' as const }) } });
     camReps.current = 0;
     const lastSet = set >= ex.sets, lastEx = ei >= list.length - 1;
@@ -106,16 +116,18 @@ export default function TrainScreen() {
     setPhase('rest');
     if (vs.workoutLines) speak(lineFor('setDone', data.coach), vs, data.coach);
     tick(ex.rest, () => {
-      if (vs.workoutLines) speak(lineFor('restOver', data.coach), vs, data.coach); if (lastSet) { setEi((i) => i + 1); setSet(1); } else setSet((s) => s + 1); setCount(0); setPhase('work'); });
+      if (vs.workoutLines) speak(lineFor('restOver', data.coach), vs, data.coach); if (lastSet) { setEi((i) => i + 1); setSet(1); } else setSet((s) => s + 1); setSide(1); setCount(0); setPhase('work'); });
   };
-  const rep = () => { if (finished.current === `${ei}-${set}`) return; const n = countRef.current + 1; setCount(n); if (!timed && n >= ex.reps!) finishSet(); };
+  /** Starts the second leg or side; a hold starts by itself, so you do not have to reach for the phone. */
+  const otherSide = () => { stopTimer(); setLeft(0); setPhase('work'); if (timed) tick(ex.seconds!, finishSet); };
+  const rep = () => { if (finished.current === `${ei}-${set}-${sideRef.current}`) return; const n = countRef.current + 1; setCount(n); if (!timed && n >= ex.reps!) finishSet(); };
   const startHold = () => tick(ex.seconds!, finishSet);
   const { flow, act } = useReminders();
   useEffect(() => { if (!flow.startRequested) return; if (phase === 'idle' && list.length) setWarm(true); act({ t: 'consumeStart' }); }, [flow.startRequested]);
 
   // The bottom button changes in place (+1 rep -> Skip rest -> +1 rep): ignore taps for a moment after each change.
-  const bottom = useTapGuard(`${phase}-${ei}-${set}`, 1200);
-  const inWorkout = phase === 'work' || phase === 'rest';
+  const bottom = useTapGuard(`${phase}-${ei}-${set}-${side}`, 1200);
+  const inWorkout = phase === 'work' || phase === 'rest' || phase === 'switch';
   useAwake(inWorkout || warm);   // screen stays on through the warm-up, sets and rests
   useEffect(() => { setWorkoutFocus(inWorkout); }, [inWorkout]);
   useEffect(() => () => setWorkoutFocus(false), []);   // never leave the tab bar hidden
@@ -124,7 +136,7 @@ export default function TrainScreen() {
 
   const guideModal = (
     <Modal visible={guideId !== null} animationType="slide" onRequestClose={() => setGuideId(null)}>
-      {guideId && <ExerciseDetail id={guideId} onBack={() => setGuideId(null)} backLabel={phase === 'idle' ? 'Back' : 'Back to workout'} />}
+      {guideId && <ExerciseDetail id={guideId} closeFor={list.find((e) => e.close && e.guide === guideId && (phase === 'idle' || e.id === ex?.id))?.name} onBack={() => setGuideId(null)} backLabel={phase === 'idle' ? 'Back' : 'Back to workout'} />}
     </Modal>
   );
   if (showLib) return <ExerciseLibrary onClose={() => setShowLib(false)} owned={data.equipment} />;
@@ -151,14 +163,14 @@ export default function TrainScreen() {
           <Text style={[type.caption, { marginTop: space.lg }]}>Today's session</Text>
           <Text style={[type.hero, { marginTop: 2 }]}>{plan?.title ?? 'Starter session'}</Text>
           {focusOf(data) && <View style={{ flexDirection: 'row', marginTop: 8 }}><Pill label={`Focus: ${FOCUS_TITLE[focusOf(data)!]}`} tone="purple" /></View>}
-          <Text style={[type.caption, { marginTop: 6, marginBottom: space.lg }]}>{list.length} exercises, {totalSets} sets. Tap an exercise for its guide and demo video.</Text>
+          <Text style={[type.caption, { marginTop: 6, marginBottom: space.lg }]}>{list.length} exercises, {totalSets} sets. Tap an exercise for its guide and 3D video.</Text>
           <Group>
             {list.map((e, i) => (
-              <Pressable key={e.id} onPress={() => setGuideId(e.id)} accessibilityRole="button" accessibilityLabel={`${e.name}: open exercise guide`} style={({ pressed }) => [s.exRow, pressed && { backgroundColor: colors.surfaceHigher }]}>
-                <Text style={s.exIndex}>{i + 1}</Text>
+              <Pressable key={e.id} onPress={() => setGuideId(e.guide ?? e.id)} accessibilityRole="button" accessibilityLabel={`${e.name}: open exercise guide`} style={({ pressed }) => [s.exRow, pressed && { backgroundColor: colors.surfaceHigher }]}>
+                {POSTERS[e.guide ?? e.id] ? <Image source={POSTERS[e.guide ?? e.id]} style={s.thumb} /> : <View style={[s.thumb, { alignItems: 'center', justifyContent: 'center' }]}><Text style={s.exIndex}>{i + 1}</Text></View>}
                 <View style={{ flex: 1 }}>
                   <Text style={type.body}>{e.name}</Text>
-                  <Text style={type.caption}>{e.sets} sets of {e.reps ? `${e.reps} reps` : `${e.seconds}s`}</Text>
+                  <Text style={type.caption}>{e.sets} set{e.sets === 1 ? '' : 's'} of {amountOf(e)}</Text>
                 </View>
                 {cameraKind(e.id, e.name) && <Ionicons name="videocam-outline" size={18} color={colors.purpleBright} accessibilityLabel="Camera counting available" />}
                 <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
@@ -220,30 +232,34 @@ export default function TrainScreen() {
   }
 
   const target = timed ? ex.seconds! : ex.reps!;
-  const progress = phase === 'rest' ? 0 : timed ? (left ? (target - left) / target : 0) : count / target;
-  const resting = phase === 'rest';
+  const progress = phase === 'rest' || phase === 'switch' ? 0 : timed ? (left ? (target - left) / target : 0) : count / target;
+  const switching = phase === 'switch';
+  const resting = phase === 'rest' || switching;
+  const shown = phase === 'rest' && set >= ex.sets ? list[ei + 1] ?? ex : ex;   // while resting, preview what comes next
   return (
     <Screen glow={false}><SafeAreaView style={{ flex: 1 }} edges={['top']}><View style={[s.page, { flex: 1 }]}>
       <View style={s.headRow}>
         <IconButton icon="close" label="End workout" onPress={() => (run.current.logs.length ? setConfirmEnd(true) : leave())} />
         <Text style={[type.label, { color: colors.textDim }]}>Exercise {ei + 1} of {list.length}</Text>
-        <IconButton icon="help" label="Exercise guide and video" onPress={() => setGuideId(ex.id)} />
+        <IconButton icon="help" label="Exercise guide and video" onPress={() => setGuideId(ex.guide ?? ex.id)} />
       </View>
       <View style={s.segments}>{list.map((_, i) => <View key={i} style={[s.segment, i < ei && { backgroundColor: colors.purple }, i === ei && { backgroundColor: colors.purpleBright }]} />)}</View>
 
-      <Text style={[type.display, { marginTop: space.lg }]} numberOfLines={2}>{resting ? 'Rest' : ex.name}</Text>
-      <Text style={type.caption}>{resting ? `Next: ${set >= ex.sets ? list[ei + 1]?.name ?? 'finish' : `${ex.name}, set ${set + 1}`}` : `Set ${set} of ${ex.sets}, target ${timed ? `${target}s` : `${target} reps`}`}</Text>
-      {!resting && set === 1 && count === 0 && !running && !camOpen && <Button label="Swap exercise" icon="swap-horizontal" size="sm" variant="ghost" onPress={() => setSwapOpen(true)} style={{ alignSelf: 'flex-start', marginTop: 6 }} />}
+      <Text style={[type.display, { marginTop: space.lg }]} numberOfLines={2}>{switching ? 'Switch sides' : resting ? 'Rest' : ex.name}</Text>
+      <Text style={type.caption}>{switching ? `Now the other ${ex.sides}: ${ex.name}` : resting ? `Next: ${set >= ex.sets ? list[ei + 1]?.name ?? 'finish' : `${ex.name}, set ${set + 1}`}` : `Set ${set} of ${ex.sets}, ${amountOf(ex)}${ex.sides ? `, ${side === 1 ? 'first' : 'second'} ${ex.sides}` : ''}`}</Text>
+      {!resting && set === 1 && side === 1 && count === 0 && !running && !camOpen && <Button label="Swap exercise" icon="swap-horizontal" size="sm" variant="ghost" onPress={() => setSwapOpen(true)} style={{ alignSelf: 'flex-start', marginTop: 6 }} />}
 
-      <View style={s.center}>
-        <Text style={[s.big, resting && { color: colors.purpleBright }]} accessibilityLiveRegion="polite">{resting ? left : timed ? (left || target) : count}</Text>
-        <Text style={[type.label, { color: colors.textDim }]}>{resting ? 'seconds rest' : timed ? 'seconds' : `of ${target} reps`}</Text>
-      </View>
+      <View style={s.stage}>
+      {!camOpen && <MiniDemo id={shown.guide ?? shown.id} close={shown.close} onPress={() => setGuideId(shown.guide ?? shown.id)} />}
+      <View style={[s.center, { flex: 1 }]}>
+        <Text style={[s.big, (timed || resting ? left || target : count) > 99 && { fontSize: 76 }, resting && { color: colors.purpleBright }]} accessibilityLiveRegion="polite">{resting ? left : timed ? (left || target) : count}</Text>
+        <Text style={[type.label, { color: colors.textDim }]}>{switching ? 'get ready' : resting ? 'seconds rest' : timed ? 'seconds' : `of ${target} reps`}</Text>
+      </View></View>
       {!resting && <Meter value={progress} height={6} />}
       <View style={s.coachRow}>
         <CoachAvatar size={44} personality={data.coach} cheer={resting} />
         <View style={s.bubble}><Text style={type.label}>
-          {resting ? lineFor('setDone', data.coach) : timed ? 'Tap Start hold, then keep steady.' : 'Tap +1 rep for every repetition, or use camera counting where it is available.'}
+          {switching ? `Good. Same again on the other ${ex.sides}.` : resting ? lineFor('setDone', data.coach) : timed ? 'Tap Start hold, then keep steady.' : 'Tap +1 rep for every repetition, or use camera counting where it is available.'}
         </Text></View>
       </View>
 
@@ -265,7 +281,8 @@ export default function TrainScreen() {
       {!timed && phase === 'work' && count > 0 && <Pressable onPress={() => { const n = Math.max(0, countRef.current - 1); setCount(n); camReps.current = Math.min(camReps.current, n); }} style={{ alignSelf: 'center', marginBottom: space.md, padding: 8 }} accessibilityRole="button"><Text style={[type.label, { color: colors.textDim }]}>Undo last rep</Text></Pressable>}
       <View style={{ paddingBottom: space.md }}>
         {resting
-          ? <Button label="Skip rest" icon="play-skip-forward" disabled={bottom.locked} onPress={bottom.guard(() => { stopTimer(); if (set >= ex.sets) { setEi(ei + 1); setSet(1); } else setSet(set + 1); setCount(0); setPhase('work'); })} />
+          ? switching ? <Button label="I'm ready" icon="play" disabled={bottom.locked} onPress={bottom.guard(otherSide)} />
+          : <Button label="Skip rest" icon="play-skip-forward" disabled={bottom.locked} onPress={bottom.guard(() => { stopTimer(); setSide(1); if (set >= ex.sets) { setEi(ei + 1); setSet(1); } else setSet(set + 1); setCount(0); setPhase('work'); })} />
           : timed ? <PrimaryButton label={running ? 'Holding…' : 'Start hold'} icon={running ? 'hourglass-outline' : 'play'} onPress={running ? undefined : bottom.guard(startHold)} />
           : <PrimaryButton label="+1 rep" icon="add" onPress={bottom.guard(rep)} />}
       </View>
@@ -303,8 +320,10 @@ const s = StyleSheet.create({
   bubble: { flex: 1, backgroundColor: colors.surface, borderRadius: 16, borderTopLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: colors.border },
   segments: { flexDirection: 'row', gap: 4, marginTop: space.md },
   segment: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
-  center: { alignItems: 'center', marginTop: space.lg, marginBottom: space.lg },
-  big: { fontFamily: font.display, fontSize: 128, lineHeight: 136, letterSpacing: -5, color: colors.text, fontVariant: ['tabular-nums'] },
+  thumb: { width: 56, height: 56, borderRadius: 14, backgroundColor: '#0C0A14' },
+  stage: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: space.lg },
+  center: { alignItems: 'center' },
+  big: { fontFamily: font.display, fontSize: 112, lineHeight: 120, letterSpacing: -5, color: colors.text, fontVariant: ['tabular-nums'] },
   doneIcon: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },
   doneStats: { flexDirection: 'row', alignItems: 'center', gap: 20, marginTop: space.lg, paddingVertical: space.md, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
   statDivider: { width: 1, height: 30, backgroundColor: colors.borderStrong },

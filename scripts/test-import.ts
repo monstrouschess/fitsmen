@@ -167,6 +167,6 @@ ok('import screen: paste, upload, screenshot, blank; review and edit; approve on
 ok('import is reachable from onboarding and from Profile > Edit programme (both use the builder)', /Import my own plan/.test(src('src/screens/ProgrammeBuilder.tsx')) && /ProgrammeBuilder/.test(src('src/screens/Onboarding.tsx')) && /ProgrammeBuilder/.test(src('src/screens/ProfileScreen.tsx')));
 const srcs = src('src/lib/importSources.ts');
 ok('file and picture sources load lazily, explain PDF/Word limits, read pictures on the phone and never upload (static check)', /require\('expo-document-picker'\)/.test(srcs) && /PDF and Word files cannot be read yet/.test(srcs) && /require\('@react-native-ml-kit\/text-recognition'\)/.test(srcs) && !/fetch\(['"]http/.test(srcs) && /never uploaded|not uploaded/.test(src('src/screens/ImportPlan.tsx') + srcs));
-ok('existing workout defaults and generated programmes still work', exercises.length === 11 && generate({ ...base, days: 7, restDays: [], duration: 40, equipment: [], experience: 'beginner' } as any).days.length === 7);
+ok('existing workout defaults and generated programmes still work', exercises.filter((e) => !e.more).length === 11 && generate({ ...base, days: 7, restDays: [], duration: 40, equipment: [], experience: 'beginner' } as any).days.length === 7);
 
 console.log(`\n${pass} passed, ${fail} failed`); if (fail) throw new Error('tests failed');

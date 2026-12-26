@@ -1,5 +1,5 @@
-// Maps exercise ids to bundled demonstration videos and poster images. React Native only (uses require for assets).
-// An exercise with no entry here simply shows the "not available yet" placeholder instead of a video.
+// Maps exercise ids to bundled 3D demonstration videos and poster images (made by tools/demo3d). React Native only (uses
+// require for assets). An exercise with no entry here shows the "not available yet" placeholder instead of a video.
 export const VIDEOS: Record<string, number> = {
   'pushup': require('../../assets/videos/pushup.mp4'),
   'squat': require('../../assets/videos/squat.mp4'),
@@ -12,6 +12,22 @@ export const VIDEOS: Record<string, number> = {
   'pullup': require('../../assets/videos/pullup.mp4'),
   'stretch': require('../../assets/videos/stretch.mp4'),
   'breathe': require('../../assets/videos/breathe.mp4'),
+  'parallettepushup': require('../../assets/videos/parallettepushup.mp4'),
+  'pikepushup': require('../../assets/videos/pikepushup.mp4'),
+  'reverselunge': require('../../assets/videos/reverselunge.mp4'),
+  'sideplank': require('../../assets/videos/sideplank.mp4'),
+  'reverseplank': require('../../assets/videos/reverseplank.mp4'),
+  'superman': require('../../assets/videos/superman.mp4'),
+  'snowangel': require('../../assets/videos/snowangel.mp4'),
+  'neckcurl': require('../../assets/videos/neckcurl.mp4'),
+  'legraise': require('../../assets/videos/legraise.mp4'),
+  'kneechest': require('../../assets/videos/kneechest.mp4'),
+  'kneeshold': require('../../assets/videos/kneeshold.mp4'),
+  'highknees': require('../../assets/videos/highknees.mp4'),
+  'climbers': require('../../assets/videos/climbers.mp4'),
+  'deadbug': require('../../assets/videos/deadbug.mp4'),
+  'birddog': require('../../assets/videos/birddog.mp4'),
+  'hipflexor': require('../../assets/videos/hipflexor.mp4'),
 };
 export const POSTERS: Record<string, number> = {
   'pushup': require('../../assets/posters/pushup.png'),
@@ -25,4 +41,20 @@ export const POSTERS: Record<string, number> = {
   'pullup': require('../../assets/posters/pullup.png'),
   'stretch': require('../../assets/posters/stretch.png'),
   'breathe': require('../../assets/posters/breathe.png'),
+  'parallettepushup': require('../../assets/posters/parallettepushup.png'),
+  'pikepushup': require('../../assets/posters/pikepushup.png'),
+  'reverselunge': require('../../assets/posters/reverselunge.png'),
+  'sideplank': require('../../assets/posters/sideplank.png'),
+  'reverseplank': require('../../assets/posters/reverseplank.png'),
+  'superman': require('../../assets/posters/superman.png'),
+  'snowangel': require('../../assets/posters/snowangel.png'),
+  'neckcurl': require('../../assets/posters/neckcurl.png'),
+  'legraise': require('../../assets/posters/legraise.png'),
+  'kneechest': require('../../assets/posters/kneechest.png'),
+  'kneeshold': require('../../assets/posters/kneeshold.png'),
+  'highknees': require('../../assets/posters/highknees.png'),
+  'climbers': require('../../assets/posters/climbers.png'),
+  'deadbug': require('../../assets/posters/deadbug.png'),
+  'birddog': require('../../assets/posters/birddog.png'),
+  'hipflexor': require('../../assets/posters/hipflexor.png'),
 };

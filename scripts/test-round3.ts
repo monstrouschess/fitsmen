@@ -92,7 +92,7 @@ ok('Start workout opens the warm-up first', /label="Start workout" icon="play" o
 
 // ---- Swap an exercise ----
 const push = exercises.find((e) => e.id === 'pushup')!;
-const opts = swapOptions(push, [], ['pushup', 'squat']);
+const opts = swapOptions(push, [], ['pushup', 'squat'], 99);
 ok('swap: no equipment means only bodyweight moves; never the same move or recovery; moves already in today\'s list come last', opts.length > 0 && opts.every((o) => o.equipment.length === 0) && !opts.some((o) => o.id === 'pushup') && opts.every((o) => o.category !== 'recovery') && opts[opts.length - 1].id === 'squat');
 ok('swap still offers something when today already has every move', swapOptions(push, [], exercises.map((e) => e.id)).length > 0);
 ok('swap: owning dumbbells offers the dumbbell press first for push-ups', swapOptions(push, ['Dumbbells'], ['pushup'])[0].id === 'dbpress');
