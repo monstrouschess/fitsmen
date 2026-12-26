@@ -27,7 +27,15 @@ ok('no lock can be ended from the lock screen or its notification (owner: no eme
 ok('Back on the lock screen goes home, never into the locked app', /override fun onBackPressed\(\) \{ goHome\(\) \}/.test(kt));
 ok('it refuses to start without both permissions, with no apps, or for more than 12 hours', /LockState\.isStrict\(c\) \|\| !hasUsageAccess\(c\) \|\| !canOverlay\(c\) \|\| pkgs\.isEmpty\(\) \|\| end <= now \+ 5_000 \|\| end > now \+ 12 \* 3_600_000L/.test(kt));
 ok('manifest: usage access, overlay, special-use foreground service with a stated purpose, launcher-only app list', ['PACKAGE_USAGE_STATS', 'SYSTEM_ALERT_WINDOW', 'FOREGROUND_SERVICE_SPECIAL_USE', 'PROPERTY_SPECIAL_USE_FGS_SUBTYPE', 'android.intent.category.LAUNCHER'].every((x) => manifest.includes(x)) && !manifest.includes('QUERY_ALL_PACKAGES') && !/AccessibilityService|BIND_ACCESSIBILITY/.test(manifest + kt));
-ok('nothing about app use is stored or sent: the service only compares the front app with your list', !/fetch|http|Socket|upload/i.test(kt) && /queryEvents\(now - 20_000, now\)/.test(kt));
+ok('nothing about app use is stored or sent: the service only compares the front app with your list', !/fetch|http|Socket|upload/i.test(kt) && !/SharedPreferences|edit\(\)|File|Log\./.test(readFileSync(K + 'FrontApps.kt', 'utf8')));
+
+// Split screen (owner found it on an OPPO A96): recent apps, 3 dots, Split screen, and the locked app kept running next to the block screen
+const svc = readFileSync(K + 'FocusLockService.kt', 'utf8'), cover = readFileSync(K + 'LockCover.kt', 'utf8'), blk = readFileSync(K + 'BlockActivity.kt', 'utf8'), front = readFileSync(K + 'FrontApps.kt', 'utf8');
+ok('the lock looks at every app on screen, not only the last one opened', /front\.read\(\)\.firstOrNull \{ it in locked && !NeverBlock\.contains\(this, it\) \}/.test(svc) && !/foregroundApp/.test(svc));
+ok('an app that was already open when the lock starts is seen (looks back 12 hours, not 20 seconds)', /LOOK_BACK = 12 \* 3_600_000L/.test(front) && /upTo = now - LOOK_BACK/.test(front));
+ok('the block screen cannot sit in half a split screen', /BlockActivity"[\s\S]*?android:resizeableActivity="false"/.test(manifest) && /isInMultiWindowMode\) return false\s*LockCover\.show/.test(blk));
+ok('a locked app still showing beside the block screen gets the whole screen covered, then the home screen', /now - since < STUCK_MS/.test(svc) && /LockCover\.show\(this, app\)\s*if \(lastHome < since\)/.test(svc) && /MATCH_PARENT, MATCH_PARENT, type/.test(cover));
+ok('the cover never blocks a phone call and never traps anyone', /if \(isAside\(\) \|\| inCall\(c\)/.test(cover) && /MODE_RINGTONE/.test(cover) && /Let me close it \(5 seconds\)/.test(cover) && (svc.match(/LockCover\.drop\(this\)/g) ?? []).length === 3 && svc.includes('if (LockCover.inCall(this)) LockCover.drop(this)'));
 
 // reminder snooze integration (existing flow) still asks first and releases on every exit
 const s1 = reduce(initialFlow, { t: 'open', dayIndex: 0, now: 0 } as any);

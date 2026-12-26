@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -98,7 +99,14 @@ class BlockActivity : Activity() {
   }
 
   override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); refresh() }
-  override fun onResume() { super.onResume(); if (!LockState.isActive(this)) finish() else { handler.removeCallbacks(tick); handler.post(tick) } }
+  /** In split screen this page would cover only its own half: cover everything and leave split screen instead. */
+  private fun leaveSplit(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !isInMultiWindowMode) return false
+    LockCover.show(this, intent.getStringExtra("app") ?: ""); goHome(); return true
+  }
+  @Deprecated("Deprecated in Java")
+  override fun onMultiWindowModeChanged(inSplit: Boolean) { @Suppress("DEPRECATION") super.onMultiWindowModeChanged(inSplit); if (inSplit && LockState.isActive(this)) leaveSplit() }
+  override fun onResume() { super.onResume(); if (!LockState.isActive(this)) finish() else if (!leaveSplit()) { handler.removeCallbacks(tick); handler.post(tick) } }
   override fun onPause() { super.onPause(); handler.removeCallbacks(tick) }
 
   private fun left(ms: Long): String {

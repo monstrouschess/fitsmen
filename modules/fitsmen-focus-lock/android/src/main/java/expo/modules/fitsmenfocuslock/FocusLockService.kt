@@ -5,8 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -18,8 +16,8 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Runs only while a lock is active. Every 700 ms it asks Android which app is in front (Usage Access) and, if it is
- * one the user chose to lock, shows the block screen over it. It stops itself at the end time, even if FITSMEN is
+ * Runs only while a lock is active. Every 700 ms it asks Android which apps are on screen (Usage Access) and, if one
+ * is locked, shows the block screen over it, or covers the whole screen if it is in split screen or a floating window. It stops itself at the end time, even if FITSMEN is
  * closed. A bedtime lock cannot be ended early; a Distraction Lock can, from the block screen after a 60-second wait.
  * If Android ever kills it, nothing stays blocked (a bedtime lock is started again by its 15-minute check alarm).
  */
@@ -29,6 +27,7 @@ class FocusLockService : Service() {
     const val ACTION_RELEASE = "com.fitsmen.focuslock.RELEASE"
     private const val CHANNEL = "fitsmen_focus_lock"
     private const val NOTIFICATION_ID = 4711
+    private const val STUCK_MS = 1_800L
 
     fun start(ctx: Context, packages: List<String>, endsAt: Long, kind: String = "focus") {
       LockState.save(ctx, packages, endsAt, kind)
@@ -47,7 +46,10 @@ class FocusLockService : Service() {
   }
 
   private val handler = Handler(Looper.getMainLooper())
+  private val front by lazy { FrontApps(this) }
   private var lastShown = 0L
+  private var since = 0L      // when the locked app now on screen was first seen
+  private var lastHome = 0L
   private val tick = object : Runnable {
     override fun run() { if (check()) handler.postDelayed(this, 700) }
   }
@@ -70,41 +72,37 @@ class FocusLockService : Service() {
   /** One check. Returns false once the lock is over. */
   private fun check(): Boolean {
     if (!LockState.isActive(this)) { release(); return false }
-    val front = foregroundApp() ?: return true
-    if (front in LockState.packages(this) && !NeverBlock.contains(this, front)) {
-      val now = System.currentTimeMillis()
+    val now = System.currentTimeMillis()
+    val locked = LockState.packages(this)
+    val app = front.read().firstOrNull { it in locked && !NeverBlock.contains(this, it) }
+    if (LockCover.inCall(this)) LockCover.drop(this) else if (app == null) LockCover.hide(this)   // a call clears it at once
+    if (app == null) { since = 0L; return true }
+    if (since == 0L) since = now
+    if (now - since < STUCK_MS) {
       if (now - lastShown > 900) {
         if (now - lastShown > 5_000) LockState.countTry(this)   // a new attempt, not the same one re-shown
         lastShown = now
-        startActivity(Intent(this, BlockActivity::class.java).putExtra("app", front)
+        startActivity(Intent(this, BlockActivity::class.java).putExtra("app", app)
           .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION))
       }
+      return true
     }
+    // The block screen is up but the locked app is still showing beside it: split screen or a floating window.
+    // Cover everything and go to the home screen, which closes a split screen.
+    if (LockCover.isAside() || LockCover.inCall(this)) return true
+    LockCover.show(this, app)
+    if (lastHome < since) { lastHome = now; LockCover.goHome(this) }
     return true
   }
 
-  private fun foregroundApp(): String? {
-    val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
-    val now = System.currentTimeMillis()
-    val events = usm.queryEvents(now - 20_000, now)
-    val e = UsageEvents.Event()
-    var last: String? = null
-    while (events.hasNextEvent()) {
-      events.getNextEvent(e)
-      @Suppress("DEPRECATION")
-      if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) last = e.packageName
-    }
-    return last
-  }
-
   private fun release() {
-    handler.removeCallbacks(tick)
+    handler.removeCallbacks(tick); LockCover.drop(this)
     LockState.clear(this)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
     stopSelf()
   }
 
-  override fun onDestroy() { handler.removeCallbacks(tick); super.onDestroy() }
+  override fun onDestroy() { handler.removeCallbacks(tick); LockCover.drop(this); super.onDestroy() }
 
   private fun notification(endsAt: Long): Notification {
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

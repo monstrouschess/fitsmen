@@ -197,3 +197,9 @@ Last updated 2026-12-22 (round 5 at the end of this file). First written 2026-12
 - Server: migration `0011_chat.sql` and friends function actions sendMessage, readMessages, deleteMessage, reportMessage. Tests: `scripts/test-chat.ts` (43 checks, real Postgres in-process and the real handler). Clicked through in the web preview with made-up friends. Not yet tried between two real accounts.
 - Live server: 0011 ran and the friends function is redeployed; from outside, the tables and functions refuse calls without a login (401).
 - Android keyboard covered the message box in friends chat and in the coach chat (KeyboardAvoidingView did nothing on Android). Both now use padding. Friends chat checked on the emulator with made-up friends; the coach chat uses the same fix but its box is disabled there without an account.
+
+## 0.5.3: split screen no longer beats the lock (Dec 2026)
+- Owner's find (OPPO A96): recent apps, 3 dots, Split screen: the locked app ran in one half with the block screen in the other. Cause: the lock only knew the last app opened, which was its own block screen.
+- Now (native, needs the 0.5.3 APK): `FrontApps.kt` tracks every app on screen from Usage Access; the block screen cannot be put in split screen (`resizeableActivity=false`) and leaves it if a phone maker forces it; if a locked app is still showing after 1.8 s, `LockCover.kt` covers the whole screen (both halves, floating windows) and goes to the home screen. If a floating window will not close, "Let me close it (5 seconds)" steps aside. Never during a phone call.
+- Also fixed: an app that had been open for more than 20 seconds when a lock started was not blocked until it was left and reopened.
+- Not covered: a video already playing in picture-in-picture when a lock starts; websites in a browser; cloned apps have not been tried.
