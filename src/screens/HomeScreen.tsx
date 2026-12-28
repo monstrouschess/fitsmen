@@ -11,6 +11,8 @@ import { useToday } from '../lib/useToday';
 import { dayProgress, emptyDaily, habitState, routineState, setHabitDone, stepsDone, STARTER_HABITS, saveHabit } from '../lib/daily';
 import { DAYS } from '../lib/plan';
 import { dayInfos } from '../lib/notify';
+import { doneOn } from '../lib/dayPass';
+import { DayPassCard, ShorterPlanCard } from './TodayCards';
 import { alarmStatus, workoutLockProblem } from '../lib/reminderFlow';
 import { status as lockStatus, workoutLockAvailable, openUsageAccessSettings, openOverlaySettings } from '../lib/focusLock';
 import { lockList } from '../lib/lockLogic';
@@ -48,12 +50,12 @@ export default function HomeScreen() {
   const plan = todayPlan(); const list = today();
   const lv = levelInfo(xpTotal(data));
   const todayStr = dateStr(Date.now());
-  const doneToday = data.workouts.some((r) => r.status === 'completed' && r.date === todayStr);
+  const doneToday = doneOn(data, todayStr);
   const recent = [...data.workouts].sort((a, b) => b.startedAt - a.startedAt).slice(0, 3);
   const week = weekActivity(data.workouts, weekStart(todayStr));
   const todayIdx = (new Date().getDay() + 6) % 7;
   const weekCount = week.reduce((a, d) => a + d.workouts, 0);
-  const weekDone = new Set(data.workouts.filter((r) => r.status === 'completed' && week.some((d) => d.day === r.date)).map((r) => r.date)).size;
+  const weekDone = week.filter((d) => doneOn(data, d.day)).length;
   const goal = weeklyGoal(weekDone, data.days);
   const pr = latestRecords(data.workouts, 1)[0];
   const ls = lockStatus();
@@ -99,7 +101,7 @@ export default function HomeScreen() {
               {lockIssue.fix !== 'update' && <Ionicons name="chevron-forward" size={16} color="#92400E" />}
             </Pressable>}
             <View style={s.weekStrip} accessibilityLabel={`This week: ${weekCount} workout${weekCount === 1 ? '' : 's'} done`}>
-              {week.map((w, i) => { const rest = data.programme ? !data.programme.days[i] : false; const did = w.workouts > 0; const isToday = i === todayIdx;
+              {week.map((w, i) => { const rest = data.programme ? !data.programme.days[i] : false; const did = doneOn(data, w.day); const isToday = i === todayIdx;
                 return (
                   <View key={w.day} style={{ alignItems: 'center', gap: 4 }}>
                     <View style={[s.wdot, did && { backgroundColor: colors.purple, borderColor: colors.purple }, !did && rest && { borderStyle: 'dashed' }, isToday && !did && { borderColor: colors.ink, borderWidth: 2 }]}>
@@ -127,6 +129,7 @@ export default function HomeScreen() {
             </>)}
           </View>
 
+          <View style={{ marginTop: space.md, gap: space.md }}><DayPassCard /><ShorterPlanCard /></View>
           <View style={{ marginTop: space.md }}><LevelUpCard /></View>
           <View style={{ marginTop: space.md }}><RankCardLadder xp={xpTotal(data)} /></View>
           <View style={{ marginTop: space.md }}><BedtimeCard /></View>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, AppState, Text, View } from 'react-native';
 import { checkBeaten } from './src/lib/beatenWatch';
+import { doneOn } from './src/lib/dayPass';
 import { startFriendAlerts } from './src/lib/friendAlerts';
 import { startChatWatch, wantChat } from './src/lib/chatWatch';
 import { scheduleWindDown, cancelWindDown } from './src/lib/notify';
@@ -47,7 +48,7 @@ function BedtimeSync() {
   // Workout lock: the same apps as the bedtime lock, unlocked as soon as today's whole workout is finished.
   React.useEffect(() => { setWorkoutApps(pkgs ? pkgs.split(',') : []); }, [pkgs]);
   const today = dateStr(Date.now());
-  const doneToday = data.workouts.some((w) => w.status === 'completed' && w.date === today);
+  const doneToday = doneOn(data, today);
   React.useEffect(() => { if (doneToday) workoutDone(today); }, [doneToday, today]);
   return null;
 }

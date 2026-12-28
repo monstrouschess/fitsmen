@@ -30,6 +30,8 @@ export type Data = {
   bedtime?: { bed: number; wake: number; weekendBed?: number; weekendWake?: number };
   /** Bonus XP, e.g. 'duel:<id>': 30. Each key is paid once. */
   bonusXp?: Record<string, number>;
+  /** Days a one-time pass was used (YYYY-MM-DD), see lib/dayPass. */
+  dayPass?: Record<string, boolean>;
   /** YYYY-MM-DD. `age` is kept in step with it every time the app opens. */
   birthDate?: string;
   /** Only for the energy (calorie) range. */

@@ -8,6 +8,8 @@ import { levelUpPlan } from '../src/lib/levelUp';
 import { generate } from '../src/lib/plan';
 import { exercises } from '../src/data/exercises';
 import { empty } from './emptyData';
+import { doneOn, passOffered, PASS_DAYS } from '../src/lib/dayPass';
+import { isLong, shortenPlan } from '../src/lib/shorten';
 let pass = 0, fail = 0;
 const ok = (n: string, c: boolean) => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${n}`); };
 const src = (f: string) => readFileSync(f, 'utf8');
@@ -54,4 +56,25 @@ const map = src('src/data/videos.ts');
 ok('every exercise in the app has a 3D video and picture', exercises.every((e) => map.includes(`videos/${e.id}.mp4`) && map.includes(`posters/${e.id}.png`)));
 ok('the workout list and the player show the previews', /<MiniDemo id=\{shown\.guide \?\? shown\.id\}/.test(train) && /POSTERS\[e\.guide \?\? e\.id\]/.test(train));
 ok('the quick draft and starter session still use only the basic moves', generate({ ...empty, days: 7, duration: 60, equipment: ['Parallettes'] } as any).days.every((d) => !d || d.items.every((i) => !exercises.find((e) => e.id === i.id)!.more)) && /allExercises\.filter\(\(e\) => !e\.more\)/.test(train));
+// ---- a shorter plan ----
+const DAILY = ['Reverse plank', 'Neck curls', 'Leg raises', 'Reverse snow angels', 'Hip flexor stretch', 'Face pulls'];
+const item = (name: string) => ({ id: 'custom:' + name.replace(/ /g, ''), name, sets: 2, reps: 10 });
+const dayOf = (own: string[]) => ({ title: 'x', items: [...own, ...DAILY].map(item) });
+const long: any = { source: 'imported', days: [dayOf(['Push-ups', 'Squats', 'Lunges', 'Rows']), dayOf(['High knees', 'Jacks', 'Climbers', 'Dead bugs']), dayOf([]), dayOf(['Push-ups', 'Pike push-ups', 'Squats', 'Side plank']), dayOf(['High knees', 'Jacks']), dayOf(['Rows', 'Bird dogs']), null] };
+const short = shortenPlan(long);
+ok('a long plan is noticed; a normal one is left alone', isLong(long) && !isLong(short.programme) && !isLong(null));
+ok('the shorter plan has 1 to 6 exercises a day and the same rest days', short.programme.days.every((d, i) => (long.days[i] === null ? d === null : !!d && d.items.length >= 1 && d.items.length <= 6)));
+ok('no move is lost, nothing new is added, sets and reps stay the same', short.leftOut.length === 0 && short.programme.days.every((d, i) => !d || d.items.every((x) => long.days[i].items.includes(x))));
+ok('moves that were on every day are not on two days in a row any more', DAILY.every((n) => { const on = short.programme.days.flatMap((d, i) => (d?.items.some((x) => x.name === n) ? [i] : [])); return on.length >= 1 && on.every((x, k) => k === 0 || x - on[k - 1] > 1); }));
+const cards = src('src/screens/TodayCards.tsx');
+ok('the plan only changes after seeing it and tapping Use the shorter plan', /label="Use the shorter plan" onPress=\{\(\) => \{ const r = activateProgramme\(next, userApproval\(true\)\)/.test(cards) && !/userApproval\(/.test(src('src/lib/shorten.ts')));
+
+// ---- the one-day pass (owner, 28 December 2026) ----
+const D0 = '2026-12-28', base: any = { workouts: [], programme: long, programmeBackup: null };
+ok('the pass exists for one day only', PASS_DAYS.join() === D0 && passOffered(base, D0) && !passOffered(base, '2026-12-29') && !passOffered(base, '2027-01-04'));
+ok('only for a session of 10 or more exercises; normal plans never see it', !passOffered({ ...base, programme: short.programme }, D0) && !passOffered({ ...base, programme: null }, D0));
+ok('switching to the shorter plan first does not take it away', passOffered({ ...base, programme: short.programme, programmeBackup: long }, D0));
+ok('using it ticks that day, once, and no other day', doneOn({ workouts: [], dayPass: { [D0]: true } }, D0) && !doneOn({ workouts: [], dayPass: { [D0]: true } }, '2026-12-29') && !passOffered({ ...base, dayPass: { [D0]: true } }, D0));
+ok('it unlocks the apps and makes up no workout, sets or XP', /workoutDone\(today\); set\(\{ dayPass:/.test(cards) && !/completeWorkout|postWorkout|bonusXp/.test(cards));
+ok('an unfinished workout still does not tick any other day', !doneOn({ workouts: [{ date: '2026-12-29', status: 'partial' }] as any }, '2026-12-29'));
 console.log(`\n${pass} passed, ${fail} failed`); if (fail) process.exit(1);

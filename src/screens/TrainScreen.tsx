@@ -22,6 +22,7 @@ import { cameraKind } from '../lib/repCounter';
 import { useTapGuard } from '../lib/tapGuard';
 import ExerciseDetail from './ExerciseDetail';
 import ExerciseLibrary from './ExerciseLibrary';
+import { DayPassCard, ShorterPlanCard } from './TodayCards';
 import CoachAvatar from '../components/CoachAvatar';
 import { setWorkoutFocus } from '../lib/workoutFocus';
 import { postWorkout } from '../lib/friendsApi';
@@ -160,6 +161,7 @@ export default function TrainScreen() {
             <Text style={type.display}>Train</Text>
             <Button label="Library" icon="library-outline" size="sm" onPress={() => setShowLib(true)} />
           </View>
+          <View style={{ marginTop: space.md, gap: space.md }}><DayPassCard /><ShorterPlanCard /></View>
           <Text style={[type.caption, { marginTop: space.lg }]}>Today's session</Text>
           <Text style={[type.hero, { marginTop: 2 }]}>{plan?.title ?? 'Starter session'}</Text>
           {focusOf(data) && <View style={{ flexDirection: 'row', marginTop: 8 }}><Pill label={`Focus: ${FOCUS_TITLE[focusOf(data)!]}`} tone="purple" /></View>}

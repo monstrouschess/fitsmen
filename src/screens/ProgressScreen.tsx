@@ -13,6 +13,7 @@ import { seasonName } from '../lib/friendsLogic';
 const SEASON_MEDAL = ['#F5C451', '#C9CED6', '#D68A4E'];
 import HabitsHub from './HabitsHub';
 import ToolsHost, { type Tool } from './Tools';
+import { doneOn } from '../lib/dayPass';
 import { ACHIEVEMENTS, badgeProgress, bests, dateStr, describeRecord, levelInfo, rankFor, stats, xpTotal, xpBreakdown, weekActivity, weekStart, weeklyCounts } from '../lib/progress';
 
 const L = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -88,7 +89,7 @@ export default function ProgressScreen() {
   const keyOf = (d: number) => dateStr(new Date(first.getFullYear(), first.getMonth(), d).getTime());
   const picked = pick ? w.filter((r) => r.date === pick).sort((a, z) => a.startedAt - z.startedAt) : [];
   const checkIns = Object.keys(data.daily?.done ?? {}).length;
-  const mark = (d: number) => { const k = keyOf(d); const rs = w.filter((r) => r.date === k); return rs.some((r) => r.status === 'completed') ? 'done' : rs.length ? 'part' : ''; };
+  const mark = (d: number) => { const k = keyOf(d); const rs = w.filter((r) => r.date === k); return doneOn(data, k) ? 'done' : rs.length ? 'part' : ''; };
   const b = xpBreakdown(data);
   const history = [...w].sort((a, z) => z.startedAt - a.startedAt);
   const shown = allHistory ? history : history.slice(0, 20);
