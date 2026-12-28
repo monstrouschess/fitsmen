@@ -134,7 +134,7 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
   ok('the workout lock survives a phone restart', /BOOT_COMPLETED[\s\S]*?isWorkout\(c\)[\s\S]*?FocusLockService\.start/.test(wt));
   ok('the workout lock cannot be ended early or replaced', nat('FocusLockService.kt').includes('if (LockState.isStrict(ctx)) return false') && nat('FitsmenFocusLockModule.kt').includes('if (LockState.isStrict(c) || !hasUsageAccess(c)'));
   ok('the block screen says workout first with a Start my workout button and no countdown', nat('BlockActivity.kt').includes('"WORKOUT FIRST"') && nat('BlockActivity.kt').includes('"Start my workout"') && nat('BlockActivity.kt').includes('countdown.visibility = View.GONE'));
-  ok('the app tells the phone the apps and when the workout is done', app.includes('setWorkoutApps(') && app.includes('workoutDone(today)') && app.includes("w.status === 'completed'"));
+  ok('the app tells the phone the apps and when the workout is done', app.includes('setWorkoutApps(') && app.includes('workoutDone(today)') && app.includes('doneOn(data, today)') && readFileSync('src/lib/dayPass.ts', 'utf8').includes("w.status === 'completed'"));
 
   // Add what you ate
   ok('typing banana finds it, in pieces', findFood('banana')?.unit === 'piece' && findFood('Bananas')?.name === 'Banana' && findFood('chapati')?.name === 'Roti');
