@@ -31,15 +31,15 @@ const readSeen = async (): Promise<Food[]> => { try { return JSON.parse((await s
 const remember = async (f: Food) => { try { await storage()?.setItem(SEEN, JSON.stringify(addSeen(await readSeen(), f))); } catch { /* storage full: nothing lost */ } };
 export type Found = { food: Food; from: 'offline' | 'online' };
 
-/** Offline first; online only if it is not on the phone. Throws FoodError('not_found') when nobody knows it. */
-export async function findFood(code: string, online = lookupBarcode): Promise<Found> {
+/** Offline first; online only if it is not on the phone, or has no ingredients there (then the wait is at most 3 s). Throws FoodError('not_found') when nobody knows it. */
+export async function findFood(code: string, online = lookupBarcode, read = foodLine): Promise<Found> {
   const tries = barcodeVariants(code);
-  const line = tries.map(foodLine).find(Boolean) ?? null;
+  const line = tries.map(read).find(Boolean) ?? null;
   const off = line ? parseLine(line) : null;
   if (off && off.halal.status !== 'unknown') return { food: off, from: 'offline' };
   const seen = (await readSeen()).find((f) => tries.includes(f.code)); let last: unknown = null;
   for (const c of tries.filter(validBarcode)) {
-    try { const on = await online(c); void remember(on); return { food: on, from: 'online' }; }
+    try { const on = await online(c, undefined, off || seen ? 3000 : 12000); void remember(on); return { food: on, from: 'online' }; }
     catch (e) { last = e; if (!(e instanceof FoodError && e.kind === 'not_found')) break; }   // offline or slow: do not try again
   }
   if (seen) return { food: seen, from: 'offline' };
