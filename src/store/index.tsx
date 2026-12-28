@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from '../lib/supabase';
+import { nextSession, savedSession, supabase } from '../lib/supabase';
 import { Exercise } from '../data/exercises';
 import { resolveItem } from '../lib/programmeItems';
 import { Approval, Activation, applyActivation, applyRestore, stripProgramme } from '../lib/programmeGuard';
@@ -85,11 +85,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (m) metaRef.current = { ...emptyMeta(), ...JSON.parse(m) };
         if (raw) { const d = { ...empty, ...JSON.parse(raw) }; prevRef.current = d; setData(d); }
       } catch {}
-      if (supabase) { const { data: s } = await supabase.auth.getSession(); setSession(s.session); }
+      if (supabase) setSession(await savedSession());   // never waits for the internet
       loaded.current = true; setReady(true);
+      supabase?.auth.getSession().then(({ data: s }) => { if (s.session) setSession(s.session); }).catch(() => undefined);   // renews the login when it can
     })();
-    const sub = supabase?.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => sub?.data.subscription.unsubscribe();
+    const sub = supabase?.auth.onAuthStateChange((e, s) => setSession((cur) => nextSession(e, s, cur)));
+    // Renew the login as soon as the app is in front again (and stop trying in the background), as Supabase advises for phones.
+    const app = AppState.addEventListener('change', (st) => { if (st === 'active') supabase?.auth.startAutoRefresh?.(); else supabase?.auth.stopAutoRefresh?.(); });
+    return () => { sub?.data.subscription.unsubscribe(); app.remove(); };
   }, []);
 
   const dataRef = useRef(data); dataRef.current = data;

@@ -1,5 +1,5 @@
 // Server-side coach logic. Runs in a Supabase Edge Function (Deno). The AI key lives only in server secrets.
-import { FOOD_RULES, PLATE_FORMAT, RECIPE_FORMAT, ESTIMATE_FORMAT, parsePlate, parseRecipes, parseEstimate, checkImage } from './food.ts';
+import { FOOD_RULES, NAMING, cleanHint, plateAsk, PLATE_FORMAT, RECIPE_FORMAT, ESTIMATE_FORMAT, parsePlate, parseRecipes, parseEstimate, checkImage } from './food.ts';
 export type Env = Record<string, string | undefined>;
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info' };
 const F = '```';
@@ -109,29 +109,36 @@ export function fallbackModels(env: Env): string[] {
 }
 /** Busy or briefly broken: worth trying again. (429 on free tiers is often "too many this minute", so it counts too.) */
 const busy = (e: unknown) => e instanceof ProviderError && (e.status === 429 || e.status === 408 || e.status >= 500);
+/** No answer in time, or the connection dropped. The next model is tried straight away: the slow one is not asked again. */
+const noAnswer = (e: unknown) => !(e instanceof ProviderError);
+const gone = (e: unknown) => e instanceof ProviderError && e.status === 404;   // the model was retired or renamed
 
 /**
  * Provider-independent: COACH_PROVIDER is anthropic (default), gemini (Google, free tier) or openai (any OpenAI-compatible API).
  * Free tiers often answer "high demand" (503) for a while. The main model is tried 3 times (waits of about 1 and 3 seconds),
  * then each lighter fallback model once. Only if all of them are busy does the person see "busy, try again".
  */
-async function callProvider(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, image?: { data: string; mediaType: string }): Promise<string> {
-  let last: unknown = null;
+export type CallOpts = { image?: { data: string; mediaType: string }; effort?: 'low' | 'medium'; maxTokens?: number; firstMs?: number };
+async function callProvider(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, opts: CallOpts = {}): Promise<string> {
+  const started = Date.now(); const left = () => TOTAL_MS - (Date.now() - started); let last: unknown = null;
   for (let i = 0; i < 3; i++) {
-    try { return await callProviderOnce(env, system, messages, f, image); }
-    catch (e) { last = e; if (!busy(e)) throw e; if (i < 2) await new Promise((r) => setTimeout(r, RETRY_MS * (i === 0 ? 1 : 3))); }
+    try { return await callProviderOnce(env, system, messages, f, opts, Math.min(opts.firstMs ?? 25_000, left())); }
+    catch (e) { last = e; if (noAnswer(e) || gone(e)) break; if (!busy(e)) throw e; if (i < 2) await new Promise((r) => setTimeout(r, RETRY_MS * (i === 0 ? 1 : 3))); }
   }
   for (const model of fallbackModels(env)) {
-    try { return await callProviderOnce(env, system, messages, f, image, model); }
-    catch (e) { if (!(e instanceof ProviderError)) throw e; console.error(`Fallback model ${model} failed: ${e.status}`); }
+    if (left() < 4_000) break;
+    try { return await callProviderOnce(env, system, messages, f, opts, Math.min(18_000, left()), model); }
+    catch (e) { last = last instanceof ProviderError ? last : e; console.error(`Fallback model ${model} failed: ${e instanceof ProviderError ? e.status : 'no answer'}`); }
   }
   throw last;
 }
+/** Everything together stays under this, so the app always gets an answer before it stops waiting (80 s). */
+const TOTAL_MS = 70_000;
 export let RETRY_MS = 800;
 export const setRetryMs = (ms: number) => { RETRY_MS = ms; };
 
-async function callProviderOnce(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, image?: { data: string; mediaType: string }, modelOverride?: string): Promise<string> {
-  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 25000);
+async function callProviderOnce(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, opts: CallOpts, timeoutMs: number, modelOverride?: string): Promise<string> {
+  const image = opts.image; const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const pv0 = providerOf(env)!;
     const pv = modelOverride ? { ...pv0, model: modelOverride } : pv0;
@@ -146,9 +153,9 @@ async function callProviderOnce(env: Env, system: string, messages: { role: stri
     const res = openai
       ? await f(`${pv.baseUrl}/chat/completions`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.COACH_API_KEY}` },
           // Gemini counts thinking toward max_tokens, so keep thinking low and leave room for the reply.
-          body: JSON.stringify({ model: pv.model, max_tokens: pv.gemini ? 2500 : 900, ...(pv.gemini ? { reasoning_effort: 'low' } : {}), messages: [{ role: 'system', content: system }, ...messages] }) })
+          body: JSON.stringify({ model: pv.model, max_tokens: opts.maxTokens ?? (pv.gemini ? 2500 : 900), ...(pv.gemini ? { reasoning_effort: opts.effort ?? 'low' } : {}), messages: [{ role: 'system', content: system }, ...messages] }) })
       : await f('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'x-api-key': env.COACH_API_KEY!, 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify({ model: pv.model, max_tokens: 900, system, messages }) });
+          body: JSON.stringify({ model: pv.model, max_tokens: opts.maxTokens ?? 900, system, messages }) });
     if (!res.ok) { let detail = ''; try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ } console.error(`AI provider error ${res.status}: ${detail}`); throw new ProviderError(res.status); }
     const j: any = await res.json();
     const text = openai ? j?.choices?.[0]?.message?.content : (j?.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
@@ -168,7 +175,7 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
   if (!configured) return json(503, { error: 'not_configured', message: 'The coach has no AI key on the server yet.' });
 
   const recent = (hits.get(uid) ?? []).filter((t) => now - t < 600000);
-  if (recent.length >= 20) return json(429, { error: 'rate_limit', message: 'Too many messages. Wait a few minutes and try again.' });
+  if (recent.length >= 40) return json(429, { error: 'rate_limit', message: 'Too many messages. Wait a few minutes and try again.' });
   recent.push(now); hits.set(uid, recent);
 
   if (body?.action === 'plate' || body?.action === 'recipes' || body?.action === 'estimate') {
@@ -186,8 +193,9 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
       if (body.action === 'plate') {
         const img = checkImage(body?.image, body?.mediaType);
         if (!img.ok) return json(400, { error: 'bad_request', message: 'That photo could not be read. Try another one.' });
-        const raw = await callProvider(env, FOOD_RULES + '\n' + PLATE_FORMAT, [{ role: 'user', content: `Describe this meal.${halal ? ' The person eats halal.' : ''}` }], f, { data: img.image, mediaType: img.mediaType });
-        const plate = parsePlate(raw, halal);
+        // Naming a dish right needs a closer look than chat does, so it gets more thinking and a little more time.
+        const look = () => callProvider(env, [FOOD_RULES, NAMING, PLATE_FORMAT].join('\n'), [{ role: 'user', content: plateAsk(halal, cleanHint(body?.hint)) }], f, { image: { data: img.image, mediaType: img.mediaType }, effort: 'medium', maxTokens: 5000, firstMs: 35_000 });
+        const plate = parsePlate(await look(), halal) ?? parsePlate(await look(), halal);   // an unreadable reply gets one more try
         return plate ? json(200, { plate }) : json(502, { error: 'provider_error', message: 'The AI reply could not be read. Try again.' });
       }
       const ingredients = typeof body?.ingredients === 'string' ? body.ingredients.slice(0, 300) : '';
@@ -197,13 +205,13 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
     } catch (e) {
       if (e instanceof ProviderError && e.status === 429) return json(429, { error: 'rate_limit', message: 'The AI service is busy. Try again in a minute.' });
       if (e instanceof ProviderError) return json(502, { error: 'provider_error', message: 'The AI is busy right now. Try again in a moment.' });
-      return json(502, { error: 'network', message: 'Could not reach the AI service.' });
+      return json(502, { error: 'network', message: 'The AI took too long to answer. Try again in a moment.' });
     }
   }
 
   const messages = normaliseMessages(body?.messages);
   const personality = Number.isInteger(body?.personality) && body.personality >= 0 && body.personality < PERSONALITIES.length ? body.personality : 0;
-  if (!messages || typeof body?.context !== 'object' || JSON.stringify(body.context).length > 12000) return json(400, { error: 'bad_request', message: 'Invalid request.' });
+  if (!messages || typeof body?.context !== 'object' || JSON.stringify(body.context).length > 30000) return json(400, { error: 'bad_request', message: 'Invalid request.' });
   try {
     const raw = await callProvider(env, buildSystem(personality, body.context), messages, f);
     const r = extractProposal(raw, body.context);
@@ -211,6 +219,6 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
   } catch (e) {
     if (e instanceof ProviderError && e.status === 429) return json(429, { error: 'rate_limit', message: 'The AI service is busy. Try again in a minute.' });
     if (e instanceof ProviderError) return json(502, { error: 'provider_error', message: 'The AI is busy right now. Try again in a moment.' });
-    return json(502, { error: 'network', message: 'Could not reach the AI service.' });
+    return json(502, { error: 'network', message: 'The AI took too long to answer. Try again in a moment.' });
   }
 }

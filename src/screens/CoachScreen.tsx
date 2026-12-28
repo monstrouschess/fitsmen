@@ -19,7 +19,7 @@ const OFFLINE: Record<string, string> = {
   no_backend: 'The coach is not connected. Supabase is not set up in this app yet (see the README).',
   signed_out: 'Log in to use the coach. It needs an account so the AI key can stay on the server.',
   no_key: 'The coach is not connected. The server has no AI key yet (see the README).',
-  unreachable: 'Could not reach the coach server. Check your connection, then try again.',
+  unreachable: 'No connection to the coach right now. It keeps trying by itself. You can still send a message.',
 };
 
 function Typing() {
@@ -48,8 +48,11 @@ export default function CoachScreen() {
   useFocusEffect(useCallback(() => () => { stopSpeaking(); setSpeakingId(null); }, []));   // never keep talking after leaving the screen
   const scroll = useRef<ScrollView>(null);
 
-  const refresh = useCallback(() => { setStatus('checking'); coachStatus(!!session).then(setStatus).catch(() => setStatus('unreachable')); }, [session]);
+  // Only a missing login or server key switches the box off. While checking, or after a dropout, messages are still tried.
+  const connected = status === 'ready' || status === 'checking' || status === 'unreachable';
+  const refresh = useCallback(() => { setStatus((cur) => (cur === 'ready' ? cur : 'checking')); coachStatus(!!session).then(setStatus).catch(() => setStatus('unreachable')); }, [session]);
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  useEffect(() => { if (status !== 'unreachable') return; const t = setTimeout(refresh, 15_000); return () => clearTimeout(t); }, [status, refresh]);
 
   const toApi = (ms: Msg[]) => ms.slice(-20).map((m) => ({ role: m.role === 'user' ? ('user' as const) : ('assistant' as const), content: m.text }));
   const run = async (chatId: string, history: Msg[]) => {
@@ -68,7 +71,7 @@ export default function CoachScreen() {
   };
   const send = (text: string) => {
     const t = text.trim();
-    if (!t || busy || status !== 'ready') return;
+    if (!t || busy || !connected) return;
     const id = active?.id ?? create();
     const m: Msg = { id: mid(), role: 'user', text: t };
     add(id, m); setInput('');
@@ -85,7 +88,6 @@ export default function CoachScreen() {
   };
 
   const messages = active?.messages ?? [];
-  const connected = status === 'ready';
   const lastIsUser = messages.length > 0 && messages[messages.length - 1].role === 'user';
   useHardwareBack(() => setShowHistory(false), showHistory);
   return (
@@ -96,8 +98,8 @@ export default function CoachScreen() {
           <View style={{ flex: 1 }}>
             <Text style={type.display}>{showHistory ? 'History' : 'Coach'}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <View style={[s.dot, { backgroundColor: status === 'checking' ? colors.textFaint : connected ? colors.success : colors.warning }]} />
-              <Text style={type.caption}>{status === 'checking' ? 'Checking connection…' : connected ? `Online, ${NAMES[data.coach].toLowerCase()} style` : 'Not connected'}</Text>
+              <View style={[s.dot, { backgroundColor: status === 'checking' ? colors.textFaint : status === 'ready' ? colors.success : colors.warning }]} />
+              <Text style={type.caption}>{status === 'checking' ? 'Connecting…' : status === 'unreachable' ? 'No connection, trying again' : connected ? `Online, ${NAMES[data.coach].toLowerCase()} style` : 'Not connected'}</Text>
             </View>
           </View>
           <IconButton icon={showHistory ? 'chatbubble-outline' : 'time-outline'} label={showHistory ? 'Back to chat' : `History, ${chats.length} conversations`} onPress={() => setShowHistory(!showHistory)} />
@@ -118,7 +120,7 @@ export default function CoachScreen() {
           </ScrollView>
         ) : (
           <ScrollView ref={scroll} onContentSizeChange={() => { if (messages.length) scroll.current?.scrollToEnd({ animated: true }); }} contentContainerStyle={[s.page, { paddingBottom: 16 }]} keyboardShouldPersistTaps="handled">
-            {!connected && status !== 'checking' && (
+            {status !== 'ready' && status !== 'checking' && (
               <View style={{ marginBottom: space.md }}>
                 <Notice text={OFFLINE[status]}>
                   {(status === 'unreachable') && <Button label="Try again" size="sm" variant="ghost" icon="refresh" onPress={refresh} style={{ marginTop: 6 }} />}

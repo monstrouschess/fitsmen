@@ -23,6 +23,12 @@ export function parseLine(line: string): Food | null {
     completeness: listed >= 4 ? 'listed' : listed ? 'partial' : 'none',
   };
 }
+/** Products found online are kept on the phone (the newest 400), so the next scan works with no internet. */
+const SEEN = 'fitsmen:seen-products', SEEN_MAX = 400;
+const storage = (): any => { try { return require('@react-native-async-storage/async-storage').default; } catch { return null; } };
+export function addSeen(list: Food[], f: Food): Food[] { return [f, ...list.filter((x) => x.code !== f.code)].slice(0, SEEN_MAX); }
+const readSeen = async (): Promise<Food[]> => { try { return JSON.parse((await storage()?.getItem(SEEN)) ?? '[]'); } catch { return []; } };
+const remember = async (f: Food) => { try { await storage()?.setItem(SEEN, JSON.stringify(addSeen(await readSeen(), f))); } catch { /* storage full: nothing lost */ } };
 export type Found = { food: Food; from: 'offline' | 'online' };
 
 /** Offline first; online only if it is not on the phone. Throws FoodError('not_found') when nobody knows it. */
@@ -31,11 +37,12 @@ export async function findFood(code: string, online = lookupBarcode): Promise<Fo
   const line = tries.map(foodLine).find(Boolean) ?? null;
   const off = line ? parseLine(line) : null;
   if (off && off.halal.status !== 'unknown') return { food: off, from: 'offline' };
-  let last: unknown = null;
+  const seen = (await readSeen()).find((f) => tries.includes(f.code)); let last: unknown = null;
   for (const c of tries.filter(validBarcode)) {
-    try { const on = await online(c); return { food: on, from: 'online' }; }
+    try { const on = await online(c); void remember(on); return { food: on, from: 'online' }; }
     catch (e) { last = e; if (!(e instanceof FoodError && e.kind === 'not_found')) break; }   // offline or slow: do not try again
   }
+  if (seen) return { food: seen, from: 'offline' };
   if (off) return { food: off, from: 'offline' };
   throw last instanceof FoodError ? last : new FoodError('not_found');
 }

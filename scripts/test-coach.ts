@@ -42,15 +42,15 @@ const reply = (text: string) => async () => new Response(JSON.stringify({ conten
   let sent: any[] = [];
   await call({ messages: [{ role: 'user', content: 'a' }, { role: 'user', content: 'b' }], context: ctx, personality: 0 }, env, async (_u: any, i: any) => { sent = JSON.parse(i.body).messages; return reply('x')(); });
   ok('consecutive user messages are merged', sent.length === 1 && sent[0].content === 'a\nb');
-  r = await call({ messages: msgs, context: { big: 'x'.repeat(13000) }, personality: 0 }, env, reply('x')); ok('oversized context rejected', r.status === 400);
+  r = await call({ messages: msgs, context: { big: 'x'.repeat(31000) }, personality: 0 }, env, reply('x')); ok('oversized context rejected', r.status === 400);
 
   // Errors
   r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => { throw new TypeError('network down'); }); ok('network failure -> 502 network', r.status === 502 && (await r.json()).error === 'network');
   r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => new Response('{}', { status: 429 })); ok('provider 429 -> rate_limit', r.status === 429 && (await r.json()).error === 'rate_limit');
   r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => new Response('{}', { status: 500 })); ok('provider 500 -> provider_error', r.status === 502 && (await r.json()).error === 'provider_error');
   r = await call({ messages: msgs, context: ctx, personality: 0 }, env, async () => new Response('{"content":[]}', { status: 200 })); ok('empty provider reply -> error, not blank message', r.status === 502);
-  let last = 200; for (let i = 0; i < 21; i++) last = (await call({ messages: msgs, context: ctx, personality: 0 }, env, reply('x'), 'spammer')).status;
-  ok('21st message in 10 min is rate limited', last === 429);
+  let last = 200; for (let i = 0; i < 41; i++) last = (await call({ messages: msgs, context: ctx, personality: 0 }, env, reply('x'), 'spammer')).status;
+  ok('41st message in 10 min is rate limited', last === 429);
   r = await call({ messages: msgs, context: ctx, personality: 2 }, { COACH_PROVIDER: 'openai', COACH_API_KEY: 'k', COACH_BASE_URL: 'http://p/v1', COACH_MODEL: 'm' },
     async (u: any, i: any) => new Response(JSON.stringify({ choices: [{ message: { content: `via ${u}` } }] }), { status: 200 })); ok('openai-compatible provider works', (await r.json()).reply === 'via http://p/v1/chat/completions');
 

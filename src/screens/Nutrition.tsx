@@ -12,7 +12,7 @@ import { findFood } from '../lib/foodDb';
 import { mealKcal } from '../lib/calories';
 import { MEAL_ERROR, SLOT_LABEL, deleteMeal, mealsByDay, saveMeal, type Meal, type MealFood, type MealSlot } from '../lib/meals';
 import { loadBarcodeScanner } from '../lib/loadCamera';
-import { capturePlate, scanPlate, recipeIdeas, PlateError, type Plate, type Recipe, type Level } from '../lib/plateApi';
+import { capturePlate, scanPlate, recipeIdeas, renameFood, PlateError, type Plate, type PlateFood, type Recipe, type Level } from '../lib/plateApi';
 import { RecipeBrowser } from './RecipeLibrary';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -140,21 +140,47 @@ const plateKcal = (p: Plate) => p.foods.reduce((a, f) => a + (f.kcal ?? 0), 0);
 const plateProtein = (p: Plate) => p.foods.reduce((a, f) => a + (f.protein ?? 0), 0);
 const GROUPS: [keyof Plate['groups'], string][] = [['protein', 'Protein'], ['carbs', 'Carbohydrates'], ['vegFruit', 'Veg and fruit'], ['fats', 'Fats']];
 const LEVEL_N: Record<string, number> = { none: 0, 'a little': 1, some: 2, plenty: 3 };
-export function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camera' | 'library'; onBack: () => void; onRecipe: (r: Recipe) => void; onSave: (foods: MealFood[]) => void }) {
+/** Tap a food when the name is wrong: pick what it could be, or type what it really is. The numbers follow. */
+function FixFood({ food, busy, onPick, onCancel }: { food: PlateFood; busy: boolean; onPick: (name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState('');
+  return (
+    <View style={{ padding: space.md, gap: 10, backgroundColor: colors.surfaceHigh }}>
+      <Text style={type.label}>What is it really?</Text>
+      {!!food.maybe?.length && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{food.maybe.map((m) => <Chip key={m} label={m} on={false} onPress={busy ? () => undefined : () => onPick(m)} />)}</View>}
+      <Field label="Or type it" value={name} onChangeText={setName} placeholder="e.g. seera, milk with Bornvita, tuver lilva" maxLength={60} />
+      <View style={{ flexDirection: 'row', gap: 8 }}><Button label={busy ? 'Working it out…' : 'Use this name'} size="sm" variant="primary" onPress={name.trim().length > 1 && !busy ? () => onPick(name.trim()) : undefined} /><Button label="Cancel" size="sm" variant="ghost" onPress={onCancel} /></View>
+    </View>
+  );
+}
+export function PlateView({ source, onBack, onRecipe, onSave, onType }: { source: 'camera' | 'library'; onType: () => void; onBack: () => void; onRecipe: (r: Recipe) => void; onSave: (foods: MealFood[]) => void }) {
   const { data, session } = useStore();
   const [stage, setStage] = useState<'capture' | 'thinking' | 'done' | 'error'>('capture');
   const [uri, setUri] = useState<string | null>(null);
   const [plate, setPlate] = useState<Plate | null>(null);
   const [err, setErr] = useState('');
+  const [slow, setSlow] = useState(false); const [fix, setFix] = useState<number | null>(null); const [fixing, setFixing] = useState(false); const [fixErr, setFixErr] = useState('');
+  const [recipes, setRecipes] = useState<Recipe[] | null>(null); const [cooking, setCooking] = useState(false);
+  const photo = useRef<string | null>(null);
   const alive = useRef(true); useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { setSlow(false); if (stage !== 'thinking') return; const t = setTimeout(() => setSlow(true), 12_000); return () => clearTimeout(t); }, [stage]);
+  /** Looks at the photo that is already taken (again after a dropout, without taking a new one). */
+  const look = async () => {
+    if (!photo.current) return; setErr(''); setFix(null); setRecipes(null); setStage('thinking');
+    try { const p = await scanPlate(photo.current, 'image/jpeg', true, !!session); if (alive.current) { setPlate(p); setStage('done'); } }   // always halal
+    catch (e) { if (alive.current) { setErr(e instanceof PlateError ? e.message : 'Something went wrong. Try again.'); setStage('error'); } }
+  };
+  const rename = async (i: number, name: string) => {
+    if (!plate || fixing) return; setFixing(true); setFixErr('');
+    try { const f = await renameFood(plate.foods[i], name, !!session); if (alive.current) { setPlate((p) => p && { ...p, foods: p.foods.map((x, k) => (k === i ? f : x)) }); setFix(null); } }
+    catch (e) { if (alive.current) setFixErr(e instanceof PlateError ? e.message : 'That did not work. Try again.'); }
+    finally { if (alive.current) setFixing(false); }
+  };
   const go = async (src: 'camera' | 'library') => {
     setErr(''); setStage('capture');
     try {
       const shot = await capturePlate(src);
       if (!shot) { if (alive.current) onBack(); return; }
-      if (!alive.current) return; setUri(shot.uri); setStage('thinking');
-      const p = await scanPlate(shot.base64, 'image/jpeg', true, !!session);   // always halal
-      if (alive.current) { setPlate(p); setStage('done'); }
+      if (!alive.current) return; setUri(shot.uri); photo.current = shot.base64; await look();
     } catch (e) { if (alive.current) { setErr(e instanceof PlateError ? e.message : 'Something went wrong. Try again.'); setStage('error'); } }
   };
   useEffect(() => { go(source); }, []);
@@ -163,14 +189,16 @@ export function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camer
       <SubHeader onBack={onBack} backLabel="Food" title="Your plate" />
       {uri && <Image source={{ uri }} style={s.photo} accessibilityLabel="Your plate photo" />}
       {stage === 'capture' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>Opening the camera…</Text></View>}
-      {stage === 'thinking' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>Your coach is looking at the photo…</Text></View>}
-      {stage === 'error' && <View style={{ marginTop: space.md }}><Notice text={err}><View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}><Button label="Take photo" size="sm" onPress={() => go('camera')} /><Button label="Choose photo" size="sm" variant="ghost" onPress={() => go('library')} /></View></Notice></View>}
+      {stage === 'thinking' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>{slow ? 'Still looking. Working out exactly what it is…' : 'Your coach is looking at the photo…'}</Text></View>}
+      {stage === 'error' && <View style={{ marginTop: space.md }}><Notice text={err}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>{photo.current && <Button label="Try again" icon="refresh" size="sm" variant="primary" onPress={look} />}<Button label="Type it instead" icon="create-outline" size="sm" onPress={onType} /><Button label="New photo" size="sm" variant="ghost" onPress={() => go('camera')} /><Button label="Choose photo" size="sm" variant="ghost" onPress={() => go('library')} /></View></Notice></View>}
       {stage === 'done' && plate && (<View>
         {plate.foods.length === 0 ? <View style={{ marginTop: space.md }}><Notice text="The coach could not see food in this photo. Try again with the plate in good light, filling most of the picture." tone="accent" /></View> : (<>
           {plate.verdict && <VerdictBanner verdict={plate.verdict} why={plate.why} />}
           <Heading title="What is on it" style={{ marginTop: space.lg }} />
           {plateKcal(plate) > 0 && <View style={s.kcalBox}><Text style={{ fontFamily: font.display, fontSize: 32, color: colors.text, letterSpacing: -1 }}>~{plateKcal(plate)} kcal</Text><Text style={type.caption}>Estimated from the photo{plateProtein(plate) ? `, about ${plateProtein(plate)} g protein` : ''}. Counted when you add it.</Text></View>}
-          <Group>{plate.foods.map((f, i) => <Row key={i} title={f.name} subtitle={f.portion ?? undefined} value={f.kcal ? `~${f.kcal} kcal` : undefined} />)}</Group>
+          <Group>{plate.foods.map((f, i) => <View key={i}><Row title={f.name} subtitle={f.portion ?? undefined} value={f.kcal ? `~${f.kcal} kcal` : undefined} onPress={() => { setFixErr(''); setFix(fix === i ? null : i); }} />{fix === i && <FixFood food={f} busy={fixing} onPick={(n) => rename(i, n)} onCancel={() => setFix(null)} />}</View>)}</Group>
+          <Text style={[type.small, { marginTop: 6 }]}>Wrong name? Tap the food to fix it.</Text>
+          {fixErr ? <View style={{ marginTop: 8 }}><Notice text={fixErr} /></View> : null}
           <View style={{ marginTop: space.md }}><PrimaryButton label="Add to today" icon="add" onPress={() => onSave(plate.foods.map((f) => ({ name: f.name, ...(f.portion ? { amount: f.portion.slice(0, 30) } : {}), ...(f.kcal ? { kcal: f.kcal } : {}), ...(f.protein ? { protein: f.protein } : {}), source: 'plate' as const })))} /></View>
           <Heading title="Balance" style={{ marginTop: space.lg }} />
           <View style={s.balance}>{GROUPS.map(([k, label]) => { const lv = plate.groups[k]; const n = lv ? LEVEL_N[lv] : -1; return (
@@ -181,7 +209,8 @@ export function PlateView({ source, onBack, onRecipe, onSave }: { source: 'camer
           {plate.notes.length > 0 && <View style={{ marginTop: space.md }}>{plate.notes.map((n) => <Text key={n} style={[type.body, { color: colors.textDim, marginBottom: 6 }]}>{n}</Text>)}</View>}
           {plate.ideas.length > 0 && <><Heading title="Ideas to round it out" style={{ marginTop: space.md }} /><Group>{plate.ideas.map((n) => <Row key={n} icon="add-circle-outline" title={n} />)}</Group></>}
         </>)}
-        {plate.recipes.length > 0 && <><Heading title="Recipe ideas" style={{ marginTop: space.lg }} /><Group>{plate.recipes.map((r) => <Row key={r.title} icon="restaurant-outline" title={r.title} subtitle={r.minutes ? `${r.minutes} min` : undefined} onPress={() => onRecipe(r)} />)}</Group></>}
+        {plate.foods.length > 0 && !recipes && plate.recipes.length === 0 && <View style={{ marginTop: space.lg }}><Button label={cooking ? 'Finding recipes…' : 'Recipe ideas like this'} icon="restaurant-outline" onPress={cooking ? undefined : async () => { setCooking(true); setFixErr(''); try { const r = await recipeIdeas(plate.foods.map((f) => f.name).join(', '), true, !!session); if (alive.current) setRecipes(r); } catch (e) { if (alive.current) setFixErr(e instanceof PlateError ? e.message : 'That did not work. Try again.'); } finally { if (alive.current) setCooking(false); } }} /></View>}
+        {(recipes ?? plate.recipes).length > 0 && <><Heading title="Recipe ideas" style={{ marginTop: space.lg }} /><Group>{(recipes ?? plate.recipes).map((r) => <Row key={r.title} icon="restaurant-outline" title={r.title} subtitle={r.minutes ? `${r.minutes} min` : undefined} onPress={() => onRecipe(r)} />)}</Group></>}
         <Text style={[type.small, { marginTop: space.md }]}>{plate.confidence === 'low' ? 'The coach was not very sure about this photo, so treat this as a rough guess. ' : ''}This is an AI guess from a photo, calories included. It can be wrong and it is not dietary advice. Every food can fit into a balanced week.</Text>
         <View style={{ marginTop: space.lg, gap: 8 }}>
           <Button label="Scan another plate" icon="camera-outline" onPress={() => go('camera')} />

@@ -12,3 +12,5 @@ export const supabase: any = {
   from: () => chain,
   functions: { invoke: async () => ({ data: null, error: { name: 'FunctionsFetchError', message: 'preview' } }) },
 };
+export const savedSession = async () => session;
+export const nextSession = (_e: string, a: any, b: any) => a ?? b;

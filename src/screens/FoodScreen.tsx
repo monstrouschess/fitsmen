@@ -46,7 +46,7 @@ export default function FoodScreen() {
   else if (view.v === 'label') body = <LabelCheck onBack={back} />;
   else if (view.v === 'meal') body = <MealEditor meal={view.meal} addMany={view.addMany} onDone={() => { setTab('today'); back(); }} />;
   else if (view.v === 'addFood') body = <AddFood onBack={back} onAdded={doneAdding} slot={view.slot} />;
-  else if (view.v === 'plate') body = <PlateView source={view.source} onBack={back} onRecipe={(recipe) => setView({ v: 'recipe', recipe })} onSave={(foods) => {
+  else if (view.v === 'plate') body = <PlateView source={view.source} onBack={back} onType={() => setView({ v: 'addFood' })} onRecipe={(recipe) => setView({ v: 'recipe', recipe })} onSave={(foods) => {
     // One tap: the plate goes into today's meal for this time of day and counts toward the range straight away.
     const slot = slotNow(new Date().getHours()); const total = foods.reduce((a, f) => a + (f.kcal ?? 0), 0);
     const r = mealAction((l) => addFoods(l, ymd(Date.now()), slot, foods, Date.now()));

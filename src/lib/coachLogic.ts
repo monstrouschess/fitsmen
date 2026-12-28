@@ -13,8 +13,22 @@ export const STARTERS = ['Explain my programme', "What can I swap in today's wor
 export const describeDay = (d: DayPlan | null | undefined) => (d ? d.items.map((i) => `${itemName(i)} ${itemAmount(i)}`).join(', ') : 'Rest day');
 const ownCustom = (d: Data) => { const m = new Map<string, { id: string; name: string; timed: boolean; equipment: string }>(); for (const day of d.programme?.days ?? []) for (const i of day?.items ?? []) if (isCustomId(i.id)) m.set(i.id, { id: i.id, name: itemName(i), timed: fixItem(i).seconds !== undefined, equipment: 'none' }); return [...m.values()]; };
 
+/** The server refuses more than 12,000 characters. Long plans and lots of history went over it, and every message failed. */
+export const CONTEXT_MAX = 11_000;
+export function buildContext(d: Data) { return fitContext(fullContext(d)); }
+/** Makes the coach's data fit: shorter plan lines first, then fewer old workouts, then only the user's own exercises plus the basics. */
+export function fitContext<T extends ReturnType<typeof fullContext>>(c: T, max = CONTEXT_MAX): T {
+  const size = (x: unknown) => JSON.stringify(x).length; let out: any = c;
+  if (size(out) > max && typeof out.programme === 'object') out = { ...out, programme: { ...out.programme, days: out.programme.days.map((x: any) => x && { day: x.day, title: x.title, exercises: x.exercises.map((e: any) => `${e.name} (${e.id}) ${e.sets}x${e.reps ?? `${e.seconds}s`}`) }) } };
+  while (size(out) > max) {
+    const key = Object.keys(out.history).filter((k) => Array.isArray(out.history[k]) && out.history[k].length > 1).sort((a, b) => size(out.history[b]) - size(out.history[a]))[0]; if (!key) break;
+    out = { ...out, history: { ...out.history, [key]: out.history[key].slice(0, Math.floor(out.history[key].length / 2)) } };
+  }
+  if (size(out) > max) { const more = new Set(lib.filter((e) => e.more).map((e) => e.id)); out = { ...out, allowedExercises: out.allowedExercises.filter((e: any) => !more.has(e.id)) }; }
+  return out;
+}
 /** Only what is actually saved. Completed workouts and PRs are explicitly marked as not recorded. */
-export function buildContext(d: Data) {
+function fullContext(d: Data) {
   const rest = restDays(d.days, d.restDays);
   const pool = lib.filter((e) => !e.recovery || true).filter((e) => !e.equip || d.equipment.includes(e.equip));
   return {
