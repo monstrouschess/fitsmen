@@ -85,6 +85,12 @@ export function intakeLine(kcal: number, r: Range, hour: number): string {
 
 export const mealKcal = (m: Meal) => m.foods.reduce((a, f) => a + (f.kcal ?? 0), 0);
 export const mealProtein = (m: Meal) => m.foods.reduce((a, f) => a + (f.protein ?? 0), 0);
+/** Carbs, fat and sugars of one day, from the foods that list them. null when none does. */
+export function dayExtras(meals: Meal[], date: string): { carbs: number | null; fat: number | null; sugars: number | null } {
+  const foods = meals.filter((m) => m.date === date).flatMap((m) => m.foods);
+  const sum = (k: 'carbs' | 'fat' | 'sugars') => { const l = foods.map((f) => f[k]).filter((v): v is number => v !== undefined); return l.length ? Math.round(l.reduce((a, b) => a + b, 0)) : null; };
+  return { carbs: sum('carbs'), fat: sum('fat'), sugars: sum('sugars') };
+}
 export function dayTotals(meals: Meal[], date: string) {
   const ms = meals.filter((m) => m.date === date);
   return { kcal: Math.round(ms.reduce((a, m) => a + mealKcal(m), 0)), protein: Math.round(ms.reduce((a, m) => a + mealProtein(m), 0)), meals: ms.length };

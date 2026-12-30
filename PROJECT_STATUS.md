@@ -135,7 +135,7 @@ Last updated 2026-12-22 (round 5 at the end of this file). First written 2026-12
 
 ## 0.5.1 (2026-12-22, owner: "no emergencies, no not today, discipline is key")
 - No way out: "Not today" removed from the workout card and full-screen page (Back snoozes; the card cannot be swiped away), "Not now" removed from the in-app reminder, a snooze cannot be ended or cancelled early, starting a workout during a snooze keeps the apps locked until the snooze time is up, and a Distraction Lock has no End early (in the app or on the lock screen). Bedtime already had none. Calls always work. Emulator: workout page shows only Let's go and Snooze 15 minutes.
-- Barcode results are the halal check only (no calories, no Add to today). Scanning: UPC-E added (expanded to UPC-A), torch, 1.6x zoom with pinch zoom, and 12/13-digit codes are tried with and without the leading 0. Not tested with a real camera.
+- Barcode results were the halal check only until 30 Dec 2026; now they can also be added to today (see the end). Scanning: UPC-E added (expanded to UPC-A), torch, 1.6x zoom with pinch zoom, and 12/13-digit codes are tried with and without the leading 0. Not tested with a real camera.
 - Calorie goal: height in cm, metres or feet/inches, weight in kg or pounds; the card says when birthdate, height or weight is missing or not understood.
 - Supabase: `0008_raids_cheers.sql` ran (Success) and the `friends` function is redeployed with `cheer`; from outside it still answers 401 without a login. Raids and cheers not yet tried with two real accounts.
 - Shipped as an over-the-air update (for 0.5.0 phones) and as release v0.5.1-test (needed for the native parts). `npm test`: 1098 passing.
@@ -225,3 +225,10 @@ Last updated 2026-12-22 (round 5 at the end of this file). First written 2026-12
 - Checked on the emulator in airplane mode: a newly added product (Bournvita) found from the offline list, "seerah" suggested as Sooji halwa (seera), the coach saying "No connection, trying again". Auto-update published 28 Dec 2026.
 - Barcodes offline: the camera reader (ML Kit) and its models are inside the APK, so nothing is downloaded. A product that is on the phone without ingredients now waits at most 3 s for the internet (was 12 s). Camera scanning itself has not been tried in airplane mode on a real phone.
 - Tests: `scripts/test-reliable.ts` (26 checks).
+
+## Scanned products count toward the day (30 Dec 2026, owner request)
+- After a scan you pick "Add to what I ate" or "Check halal". Neither uses the coach, a login or the internet when the product is on the phone. While adding, the ruling stays in view in one line.
+- Adding: whole pack (small packs start there), serving, one from a multipack, or grams / ml; shows kcal, protein, carbs, fat (and sugars when known) for that amount. `src/lib/packFood.ts`, `src/screens/AddProduct.tsx`. Impossible database numbers are left out.
+- The offline list has no sugars, and about 22% of products have no kcal. Missing numbers are filled in from Open Food Facts when there is internet (nothing waits for it), or typed from the packet. A product that is not in the list can also be typed in ("Add it from the packet").
+- The Food tab card shows the day's carbs, sugars and fat from the foods that list them (`dayExtras`).
+- Checked on the emulator in airplane mode with typed barcodes: a 160 g yogurt added as 135 kcal, 12 g protein; the halal choice; the phone's Back button; an unknown product typed in. The camera was not used in that test. Tests: `scripts/test-packet.ts`.

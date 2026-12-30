@@ -3,6 +3,7 @@
 // Loaded lazily so this file also runs in tests (no native module there).
 const foodLine = (code: string): string | null => { try { return require('./focusLock').foodLine(code); } catch { return null; } };
 import { lookupBarcode, FoodError, barcodeVariants, validBarcode, type Food } from './food';
+import { fillFrom, needsMore } from './packFood';
 import { CODE_STATUS, reasonById, halalCheck, type HalalResult } from './halal';
 
 /** Turns one offline line into a Food. Exported for tests. */
@@ -17,7 +18,7 @@ export function parseLine(line: string): Food | null {
   const halal: HalalResult = { status: CODE_STATUS[st] ?? 'unknown', reasons: (ids ? ids.split(',').map(Number).map(reasonById).filter(Boolean) : []) as HalalResult['reasons'], madhhab: 'hanafi' };
   const listed = Object.keys(per100g).length;
   return {
-    code, name: name || 'Unnamed product', brand: brand || undefined, quantity: quantity || undefined, servingSize: sg ? `${sg} g` : undefined,
+    code, name: name.replace(/^\d{6,}\s+(?=\S)/, '') || 'Unnamed product', brand: brand || undefined, quantity: quantity || undefined, servingSize: sg ? `${sg} g` : undefined,
     per100g, perServing, halal, allergens: [], traces: [], ingredients: undefined,
     notes: [hasIng === '1' ? 'From the offline list on your phone. Ingredients were checked when the list was made.' : 'From the offline list on your phone. It has no ingredients list, so photograph the ingredients to check halal.'],
     completeness: listed >= 4 ? 'listed' : listed ? 'partial' : 'none',
@@ -45,6 +46,15 @@ export async function findFood(code: string, online = lookupBarcode, read = food
   if (seen) return { food: seen, from: 'offline' };
   if (off) return { food: off, from: 'offline' };
   throw last instanceof FoodError ? last : new FoodError('not_found');
+}
+
+/** The numbers the phone's copy lacks (kcal or sugars): from products seen before, else online. The same food comes back if there is nothing more. */
+export async function fillNutrition(f: Food, online = lookupBarcode): Promise<Food> {
+  if (!needsMore(f)) return f;
+  const seen = (await readSeen()).find((x) => barcodeVariants(f.code).includes(x.code));
+  if (seen) return fillFrom(f, seen);
+  if (!validBarcode(f.code)) return f;
+  try { const on = await online(f.code, undefined, 6000); void remember(on); return fillFrom(f, on); } catch { return f; }
 }
 
 /** Reads the ingredients from a photo on the phone (ML Kit, no internet) and checks them. */

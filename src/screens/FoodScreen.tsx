@@ -14,16 +14,17 @@ import { NUTRIENT_ROWS, fmtNutrient, type Food } from '../lib/food';
 import { HALAL_TITLE, HALAL_SUB, HALAL_DISCLAIMER, halalCheck, type HalalResult, type HalalLevel } from '../lib/halal';
 import { readIngredients } from '../lib/foodDb';
 import { foodDbInfo } from '../lib/focusLock';
-import { parseHeightCm, parseWeightKg, ageFrom, calorieRange, dayTotals, intakeLine, proteinTarget, FOCUS_TITLE, FOCUS_LINE, mealKcal } from '../lib/calories';
+import { parseHeightCm, parseWeightKg, ageFrom, calorieRange, dayExtras, dayTotals, intakeLine, proteinTarget, FOCUS_TITLE, FOCUS_LINE, mealKcal } from '../lib/calories';
 import { addFoods, slotNow, portion, SLOT_LABEL, daySlots, removeFood, type Meal, type MealFood, type MealSlot } from '../lib/meals';
 import { Learn, TopicView, Lookup, PlateView, Recipes, RecipeView, Meals, MealEditor } from './Nutrition';
 import { LibRecipeView } from './RecipeLibrary';
 import AddFood from './AddFood';
+import AddProduct from './AddProduct';
 import { TOPICS } from '../data/nutrition';
 import type { Recipe } from '../lib/plateApi';
 
 type Tab = 'today' | 'scan' | 'recipes' | 'learn';
-type V = { v: 'main' } | { v: 'addFood'; slot?: MealSlot } | { v: 'topic'; id: string } | { v: 'food'; food: Food; from?: 'offline' | 'online' } | { v: 'label' } | { v: 'meal'; meal: Meal | null; addMany?: MealFood[] }
+type V = { v: 'main' } | { v: 'addFood'; slot?: MealSlot } | { v: 'topic'; id: string } | { v: 'food'; food: Food; from?: 'offline' | 'online' } | { v: 'label' } | { v: 'packet'; code: string } | { v: 'meal'; meal: Meal | null; addMany?: MealFood[] }
   | { v: 'plate'; source: 'camera' | 'library' } | { v: 'recipe'; recipe: Recipe } | { v: 'lib'; id: number } | { v: 'days' };
 const pad = (n: number) => String(n).padStart(2, '0');
 const SLOT_ICON: Record<MealSlot, string> = { breakfast: 'sunny-outline', lunch: 'partly-sunny-outline', dinner: 'moon-outline', snack: 'fast-food-outline', dessert: 'ice-cream-outline', other: 'restaurant-outline' };
@@ -42,7 +43,8 @@ export default function FoodScreen() {
 
   let body: React.ReactNode;
   if (view.v === 'topic') body = <TopicView t={TOPICS.find((x) => x.id === view.id)!} onBack={back} />;
-  else if (view.v === 'food') body = <FoodView f={view.food} from={view.from} onBack={back} onLabel={() => setView({ v: 'label' })} onAdded={() => { setTab('today'); back(); }} />;
+  else if (view.v === 'food') body = <FoodView f={view.food} from={view.from} onBack={back} onLabel={() => setView({ v: 'label' })} onAdded={doneAdding} />;
+  else if (view.v === 'packet') body = <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled"><SubHeader onBack={back} backLabel="Scan" title="Add from the packet" /><AddProduct code={view.code} onAdded={doneAdding} /></ScrollView>;
   else if (view.v === 'label') body = <LabelCheck onBack={back} />;
   else if (view.v === 'meal') body = <MealEditor meal={view.meal} addMany={view.addMany} onDone={() => { setTab('today'); back(); }} />;
   else if (view.v === 'addFood') body = <AddFood onBack={back} onAdded={doneAdding} slot={view.slot} />;
@@ -61,7 +63,7 @@ export default function FoodScreen() {
       <View style={{ paddingHorizontal: 20, paddingBottom: space.md }}><Segmented options={[['today', 'Today'], ['scan', 'Scan'], ['recipes', 'Recipes'], ['learn', 'Learn']]} value={tab} onChange={setTab} /></View>
       {tab === 'today' && added ? <View style={{ paddingHorizontal: 20, marginBottom: 8 }}><Notice text={added} tone="success" icon="checkmark-circle" /></View> : null}
       {tab === 'today' && <Today onScan={openScan} onLabel={() => setView({ v: 'label' })} onPlate={(source) => setView({ v: 'plate', source })} onAdd={(slot?: MealSlot) => { setAdded(''); setView({ v: 'addFood', slot }); }} onEdit={(meal) => setView({ v: 'meal', meal })} onDays={() => setView({ v: 'days' })} />}
-      {tab === 'scan' && <Lookup autoScan={scanNow} onOpen={(food, from) => setView({ v: 'food', food, from })} onLabel={() => setView({ v: 'label' })} />}
+      {tab === 'scan' && <Lookup autoScan={scanNow} onOpen={(food, from) => setView({ v: 'food', food, from })} onLabel={() => setView({ v: 'label' })} onPacket={(code) => setView({ v: 'packet', code })} />}
       {tab === 'recipes' && <Recipes onOpen={(recipe) => setView({ v: 'recipe', recipe })} onOpenLib={(id) => setView({ v: 'lib', id })} />}
       {tab === 'learn' && <Learn onOpen={(id) => setView({ v: 'topic', id })} />}
     </View>
@@ -94,7 +96,7 @@ function Today({ onScan, onLabel, onPlate, onAdd, onEdit, onDays }: { onScan: ()
   const [h, setH] = useState(data.heightCm); const [w, setW] = useState(data.weightKg);
   return (
     <ScrollView contentContainerStyle={s.page}>
-      {range ? <RangeCard kcal={t.kcal} protein={t.protein} range={range} proteinGoal={proteinTarget(wKg ?? 0, range.focus)} /> : (
+      {range ? <RangeCard kcal={t.kcal} protein={t.protein} extras={dayExtras(data.meals ?? [], today)} range={range} proteinGoal={proteinTarget(wKg ?? 0, range.focus)} /> : (
         <GameCard>
           <Text style={{ fontFamily: font.display, fontSize: 22, color: game.text }}>Your daily range</Text>
           <Text style={{ fontFamily: font.regular, fontSize: 14, color: game.dim, marginTop: 4 }}>Add your height and weight to see how much to eat each day, a minimum and a maximum. Private, only on your phone.</Text>
@@ -132,7 +134,7 @@ function Today({ onScan, onLabel, onPlate, onAdd, onEdit, onDays }: { onScan: ()
             <View key={`${f.mealId}-${f.index}`} style={s.foodLine}>
               <Pressable style={{ flex: 1 }} onPress={() => { const m = meals.find((x) => x.id === f.mealId); if (m) onEdit(m); }} accessibilityRole="button" accessibilityLabel={`Edit ${f.food.name}`}>
                 <Text style={type.body} numberOfLines={1}>{f.food.name}</Text>
-                {f.food.amount ? <Text style={type.small}>{f.food.amount}</Text> : null}
+                {f.food.amount || f.food.protein !== undefined ? <Text style={type.small}>{[f.food.amount, f.food.protein !== undefined ? `${f.food.protein} g protein` : ''].filter(Boolean).join(', ')}</Text> : null}
               </Pressable>
               <Text style={[type.body, { color: colors.textDim }]}>{f.food.kcal !== undefined ? `${f.food.kcal} kcal` : '—'}</Text>
               <Pressable onPress={() => mealAction((l) => removeFood(l, f.mealId, f.index, Date.now()))} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${f.food.name}`}><Ionicons name="close" size={18} color={colors.textFaint} /></Pressable>
@@ -158,7 +160,7 @@ function DarkInput({ label, value, onChange }: { label: string; value: string; o
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 /** The big ring: fills toward your maximum, with a mark at your minimum. Counts up when it appears. */
-function RangeCard({ kcal, protein, range, proteinGoal }: { kcal: number; protein: number; range: NonNullable<ReturnType<typeof calorieRange>>; proteinGoal: number }) {
+function RangeCard({ kcal, protein, extras, range, proteinGoal }: { kcal: number; protein: number; extras: ReturnType<typeof dayExtras>; range: NonNullable<ReturnType<typeof calorieRange>>; proteinGoal: number }) {
   const size = 132, stroke = 12, r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const fill = useRef(new Animated.Value(0)).current;
   const [shown, setShown] = useState(0);
@@ -202,6 +204,11 @@ function RangeCard({ kcal, protein, range, proteinGoal }: { kcal: number; protei
         </View>
         <Bar value={protein / Math.max(1, proteinGoal)} />
       </View>
+      {(extras.carbs ?? extras.fat ?? extras.sugars) !== null && <View style={{ marginTop: 14 }}>
+        <View style={{ flexDirection: 'row', gap: 20 }}>{([['Carbs', extras.carbs], ['Sugars', extras.sugars], ['Fat', extras.fat]] as const).map(([l, v]) => v === null ? null : (
+          <View key={l}><Text style={{ fontFamily: font.display, fontSize: 18, color: game.text }}>{v} g</Text><Text style={{ fontFamily: font.medium, fontSize: 12.5, color: game.dim }}>{l}</Text></View>))}</View>
+        <Text style={{ fontFamily: font.regular, fontSize: 12, color: game.dim, marginTop: 4 }}>From the foods that list them.</Text>
+      </View>}
       <Text style={{ fontFamily: font.regular, fontSize: 12.5, color: game.dim, marginTop: 12 }}>{FOCUS_LINE[range.focus]}</Text>
     </GameCard>
   );
@@ -266,21 +273,51 @@ export function HalalHero({ h, onLabel }: { h: HalalResult; onLabel?: () => void
 }
 
 /* ---------------- One product ---------------- */
-function FoodView({ f, from, onBack, onLabel, onAdded }: { f: Food; from?: 'offline' | 'online'; onBack: () => void; onLabel: () => void; onAdded: () => void }) {
+/** After a scan you choose: add it to what you ate, or check if it is halal. Both work from the phone with no internet and never use the coach. */
+function FoodView({ f, from, onBack, onLabel, onAdded }: { f: Food; from?: 'offline' | 'online'; onBack: () => void; onLabel: () => void; onAdded: (msg: string) => void }) {
+  const [mode, setMode] = useState<'choose' | 'add' | 'halal'>('choose');
+  useHardwareBack(() => setMode('choose'), mode !== 'choose');
+  const look = HALAL_LOOK[f.halal.status];
   return (
-    <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-      <SubHeader onBack={onBack} backLabel="Scan" />
+    <ScrollView key={mode} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+      <SubHeader onBack={mode === 'choose' ? onBack : () => setMode('choose')} backLabel={mode === 'choose' ? 'Scan' : 'Back'} />
       <Text style={type.display}>{f.name}</Text>
       <Text style={[type.caption, { marginTop: 4 }]}>{[f.brand, f.quantity, f.code ? `Barcode ${f.code}` : undefined].filter(Boolean).join('  |  ')}</Text>
       {from === 'offline' && <View style={{ marginTop: 8, flexDirection: 'row' }}><Pill label="From your phone, offline" tone="neutral" /></View>}
-      <HalalHero h={f.halal} onLabel={onLabel} />
 
-      {/* Barcode scans are for the halal check only (owner's choice): no calories, no adding to today. */}
-      {f.notes.length > 0 && <Text style={[type.small, { marginTop: space.md }]}>{f.notes.join(' ')}</Text>}
-      {f.allergens.length > 0 && <><Heading title="Allergens" style={{ marginTop: space.lg }} /><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{f.allergens.map((a) => <Pill key={a} label={a} tone="warning" />)}</View></>}
-      {f.ingredients && <><Heading title="Ingredients" style={{ marginTop: space.lg }} /><Text style={[type.body, { color: colors.textDim }]}>{f.ingredients}</Text></>}
+      {mode === 'choose' && <View style={{ marginTop: space.lg, gap: 12 }}>
+        <Choose icon="restaurant" tint="#3B82F6" title="Add to what I ate" sub="Calories, protein, carbs and fat" onPress={() => setMode('add')} />
+        <Choose icon="shield-checkmark" tint="#0E9F6E" title="Check halal" sub="Hanafi ruling from the ingredients" onPress={() => setMode('halal')} />
+      </View>}
+
+      {mode === 'add' && <>
+        {/* The ruling stays in view in one line, so nobody adds something without knowing. */}
+        <Pressable onPress={() => setMode('halal')} style={s.halalLine} accessibilityRole="button" accessibilityLabel={`Halal check: ${HALAL_TITLE[f.halal.status]}. Open`}>
+          <Ionicons name={look.icon} size={20} color={look.color} />
+          <Text style={[type.label, { flex: 1 }]}>{HALAL_TITLE[f.halal.status]}</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+        </Pressable>
+        <AddProduct food={f} onAdded={onAdded} />
+      </>}
+
+      {mode === 'halal' && <>
+        <HalalHero h={f.halal} onLabel={onLabel} />
+        {f.notes.length > 0 && <Text style={[type.small, { marginTop: space.md }]}>{f.notes.join(' ')}</Text>}
+        {f.allergens.length > 0 && <><Heading title="Allergens" style={{ marginTop: space.lg }} /><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{f.allergens.map((a) => <Pill key={a} label={a} tone="warning" />)}</View></>}
+        {f.ingredients && <><Heading title="Ingredients" style={{ marginTop: space.lg }} /><Text style={[type.body, { color: colors.textDim }]}>{f.ingredients}</Text></>}
+        <View style={{ marginTop: space.lg }}><Button label="Add to what I ate" icon="add" onPress={() => setMode('add')} /></View>
+      </>}
       <Text style={[type.small, { marginTop: space.md }]}>Product data from Open Food Facts (ODbL). Check the pack: recipes change.</Text>
     </ScrollView>
+  );
+}
+function Choose({ icon, tint, title, sub, onPress }: { icon: any; tint: string; title: string; sub: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`} style={({ pressed }) => [s.choose, pressed && { backgroundColor: colors.surfaceHigher }]}>
+      <View style={[s.tileIcon, { backgroundColor: tint, width: 48, height: 48, borderRadius: 16 }]}><Ionicons name={icon} size={24} color="#FFFFFF" /></View>
+      <View style={{ flex: 1 }}><Text style={type.title}>{title}</Text><Text style={type.caption}>{sub}</Text></View>
+      <Ionicons name="chevron-forward" size={20} color={colors.textFaint} />
+    </Pressable>
   );
 }
 
@@ -329,6 +366,8 @@ const s = StyleSheet.create({
   foodLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, marginTop: 6 },
   page: { paddingHorizontal: 20, paddingTop: space.sm, paddingBottom: 120 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingTop: space.md, paddingBottom: space.md },
+  choose: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  halalLine: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, marginTop: space.md, paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginTop: space.md },
   tile: { padding: 14, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, minHeight: 112 },
   tileIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

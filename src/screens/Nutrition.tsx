@@ -46,7 +46,7 @@ export function TopicView({ t, onBack }: { t: Topic; onBack: () => void }) {
 }
 
 /* ---------------- Look up ---------------- */
-export function Lookup({ onOpen, onLabel, autoScan }: { onOpen: (f: Food, from?: 'offline' | 'online') => void; onLabel: () => void; autoScan?: number }) {
+export function Lookup({ onOpen, onLabel, onPacket, autoScan }: { onPacket: (code: string) => void; onOpen: (f: Food, from?: 'offline' | 'online') => void; onLabel: () => void; autoScan?: number }) {
   const [q, setQ] = useState(''); const [code, setCode] = useState('');
   const [results, setResults] = useState<Food[] | null>(null);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function Lookup({ onOpen, onLabel, autoScan }: { onOpen: (f: Food, from?:
         </View>
         {busy && <View style={{ paddingVertical: space.md }}><ActivityIndicator color={colors.ink} /></View>}
         {err && <View style={{ marginBottom: space.md }}><Notice text={err} /></View>}
-        {missing && <View style={{ marginBottom: space.md }}><Notice text={`Barcode ${missing} is not in the Australia and New Zealand list yet. Photograph the ingredients and FITSMEN checks them on your phone, no internet needed.`} tone="accent" icon="scan-outline"><Button label="Check the ingredients" icon="scan-outline" size="sm" variant="primary" onPress={onLabel} style={{ marginTop: 8 }} /></Notice></View>}
+        {missing && <View style={{ marginBottom: space.md }}><Notice text={`Barcode ${missing} is not in the Australia and New Zealand list yet. Photograph the ingredients and FITSMEN checks them on your phone, no internet needed.`} tone="accent" icon="scan-outline"><Button label="Check the ingredients" icon="scan-outline" size="sm" variant="primary" onPress={onLabel} style={{ marginTop: 8 }} /><Button label="Add it from the packet" icon="add" size="sm" onPress={() => onPacket(missing)} style={{ marginTop: 8 }} /></Notice></View>}
         {results && !busy && <Text style={[type.small, { marginBottom: 8 }]}>{results.length ? `${results.length} results from Open Food Facts` : 'Nothing found. Try a simpler word, or write the food in a meal note.'}</Text>}
       </View>}
       renderItem={({ item, index }) => (

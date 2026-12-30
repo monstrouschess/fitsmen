@@ -2,7 +2,7 @@
 // daily range on the Food tab; there are no scores and no "bad" foods. Stored on the phone and synced
 // with the rest of the profile (deletions are remembered so another phone cannot bring a deleted meal back).
 export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'dessert' | 'other';
-export type MealFood = { name: string; code?: string; amount?: string; kcal?: number; protein?: number; source?: 'barcode' | 'plate' | 'label' | 'typed' };
+export type MealFood = { name: string; code?: string; amount?: string; kcal?: number; protein?: number; carbs?: number; fat?: number; sugars?: number; source?: 'barcode' | 'plate' | 'label' | 'typed' };
 export type Meal = { id: string; date: string; slot: MealSlot; foods: MealFood[]; note: string; createdAt: number; updatedAt: number };
 export const SLOT_LABEL: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', dessert: 'Dessert', other: 'Other' };
 export const MAX_FOODS = 20, MAX_NOTE = 1000, MAX_NAME = 80;
@@ -20,9 +20,9 @@ export function saveMeal(list: Meal[], d: MealDraft, now: number, idGen: () => s
   if (!(d.slot in SLOT_LABEL)) return { ok: false, error: 'bad_slot' };
   const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : undefined);
   const foods = (d.foods ?? []).map((f) => {
-    const kcal = num(f.kcal, 5000), protein = num(f.protein, 300);
+    const kcal = num(f.kcal, 5000), protein = num(f.protein, 300), carbs = num(f.carbs, 1000), fat = num(f.fat, 500), sugars = num(f.sugars, 1000);
     return { name: (f.name ?? '').trim(), ...(f.code ? { code: String(f.code).replace(/\D/g, '').slice(0, 14) } : {}), ...(f.amount?.trim() ? { amount: f.amount.trim().slice(0, 30) } : {}),
-      ...(kcal !== undefined ? { kcal } : {}), ...(protein !== undefined ? { protein } : {}), ...(f.source && ['barcode', 'plate', 'label', 'typed'].includes(f.source) ? { source: f.source } : {}) };
+      ...(kcal !== undefined ? { kcal } : {}), ...(protein !== undefined ? { protein } : {}), ...(carbs !== undefined ? { carbs } : {}), ...(fat !== undefined ? { fat } : {}), ...(sugars !== undefined ? { sugars } : {}), ...(f.source && ['barcode', 'plate', 'label', 'typed'].includes(f.source) ? { source: f.source } : {}) };
   }).filter((f) => f.name);
   const note = (d.note ?? '').trim();
   if (!foods.length && !note) return { ok: false, error: 'empty' };
