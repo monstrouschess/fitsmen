@@ -162,7 +162,7 @@ export function PlateView({ source, onBack, onRecipe, onSave, onType }: { source
   const [recipes, setRecipes] = useState<Recipe[] | null>(null); const [cooking, setCooking] = useState(false);
   const photo = useRef<string | null>(null);
   const alive = useRef(true); useEffect(() => () => { alive.current = false; }, []);
-  useEffect(() => { setSlow(false); if (stage !== 'thinking') return; const t = setTimeout(() => setSlow(true), 12_000); return () => clearTimeout(t); }, [stage]);
+  useEffect(() => { setSlow(false); if (stage !== 'thinking') return; const t = setTimeout(() => setSlow(true), 15_000); return () => clearTimeout(t); }, [stage]);
   /** Looks at the photo that is already taken (again after a dropout, without taking a new one). */
   const look = async () => {
     if (!photo.current) return; setErr(''); setFix(null); setRecipes(null); setStage('thinking');
@@ -189,7 +189,7 @@ export function PlateView({ source, onBack, onRecipe, onSave, onType }: { source
       <SubHeader onBack={onBack} backLabel="Food" title="Your plate" />
       {uri && <Image source={{ uri }} style={s.photo} accessibilityLabel="Your plate photo" />}
       {stage === 'capture' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>Opening the camera…</Text></View>}
-      {stage === 'thinking' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>{slow ? 'Still looking. Working out exactly what it is…' : 'Your coach is looking at the photo…'}</Text></View>}
+      {stage === 'thinking' && <View style={{ paddingVertical: space.lg, alignItems: 'center' }}><ActivityIndicator color={colors.ink} /><Text style={[type.caption, { marginTop: 8 }]}>{slow ? 'Taking longer than usual. The AI is busy, so a backup one is looking too. This stops by itself after a minute.' : 'Your coach is looking at the photo…'}</Text>{slow && <View style={{ marginTop: 12 }}><Button label="Type it instead" icon="create-outline" size="sm" onPress={onType} /></View>}</View>}
       {stage === 'error' && <View style={{ marginTop: space.md }}><Notice text={err}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>{photo.current && <Button label="Try again" icon="refresh" size="sm" variant="primary" onPress={look} />}<Button label="Type it instead" icon="create-outline" size="sm" onPress={onType} /><Button label="New photo" size="sm" variant="ghost" onPress={() => go('camera')} /><Button label="Choose photo" size="sm" variant="ghost" onPress={() => go('library')} /></View></Notice></View>}
       {stage === 'done' && plate && (<View>
         {plate.foods.length === 0 ? <View style={{ marginTop: space.md }}><Notice text="The coach could not see food in this photo. Try again with the plate in good light, filling most of the picture." tone="accent" /></View> : (<>

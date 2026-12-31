@@ -115,30 +115,55 @@ const gone = (e: unknown) => e instanceof ProviderError && e.status === 404;   /
 
 /**
  * Provider-independent: COACH_PROVIDER is anthropic (default), gemini (Google, free tier) or openai (any OpenAI-compatible API).
- * Free tiers often answer "high demand" (503) for a while. The main model is tried 3 times (waits of about 1 and 3 seconds),
- * then each lighter fallback model once. Only if all of them are busy does the person see "busy, try again".
+ * Free tiers are often overloaded: they answer "high demand" (503), or do not answer at all. So the models work as a team:
+ * the main one is asked first; if it says busy the next one is asked straight away, and if it is only slow the next one
+ * starts next to it. The first good answer wins and the rest are dropped. The main model gets up to 3 tries.
  */
-export type CallOpts = { image?: { data: string; mediaType: string }; effort?: 'low' | 'medium'; maxTokens?: number; firstMs?: number };
-async function callProvider(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, opts: CallOpts = {}): Promise<string> {
-  const started = Date.now(); const left = () => TOTAL_MS - (Date.now() - started); let last: unknown = null;
-  for (let i = 0; i < 3; i++) {
-    try { return await callProviderOnce(env, system, messages, f, opts, Math.min(opts.firstMs ?? 25_000, left())); }
-    catch (e) { last = e; if (noAnswer(e) || gone(e)) break; if (!busy(e)) throw e; if (i < 2) await new Promise((r) => setTimeout(r, RETRY_MS * (i === 0 ? 1 : 3))); }
-  }
-  for (const model of fallbackModels(env)) {
-    if (left() < 4_000) break;
-    try { return await callProviderOnce(env, system, messages, f, opts, Math.min(18_000, left()), model); }
-    catch (e) { last = last instanceof ProviderError ? last : e; console.error(`Fallback model ${model} failed: ${e instanceof ProviderError ? e.status : 'no answer'}`); }
-  }
-  throw last;
+export type CallOpts = { image?: { data: string; mediaType: string }; effort?: 'low' | 'medium'; maxTokens?: number; deadline?: number };
+function callProvider(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, opts: CallOpts = {}): Promise<string> {
+  const deadline = opts.deadline ?? Date.now() + TOTAL_MS, left = () => deadline - Date.now();
+  const main = providerOf(env)?.model ?? ''; const others = fallbackModels(env);
+  const queue = [main, ...others, main, ...others.slice(0, 1), main]; const failed = new Map<string, number>(); const dead = new Set<string>();
+  const all = new AbortController();
+  return new Promise<string>((resolve, reject) => {
+    const busyNow = new Set<string>(); let waiting = false, done = false, last: unknown = null; let hedge: any = null;
+    const finish = (fn: () => void) => { if (done) return; done = true; clearTimeout(hedge); all.abort(); fn(); };
+    const start = async () => {
+      if (done || waiting) return; clearTimeout(hedge);
+      const at = queue.findIndex((m) => !dead.has(m) && !busyNow.has(m));   // never the same model twice at once
+      const model = at < 0 ? undefined : queue.splice(at, 1)[0];
+      if (model === undefined || left() < 3_000) { if (!busyNow.size) finish(() => reject(last ?? new Error('no answer'))); return; }
+      // A model that just said "busy" gets a moment first (about 1 second, then 3).
+      const before = failed.get(model) ?? 0;
+      if (before) { waiting = true; await new Promise((r) => setTimeout(r, RETRY_MS * (before === 1 ? 1 : 3))); waiting = false; if (done) return; }
+      busyNow.add(model);
+      // Slow is not failed: it keeps going while the next one starts.
+      if (queue.length) hedge = setTimeout(start, HEDGE_MS);
+      const o = model === main ? opts : { ...opts, effort: 'low' as const };
+      callProviderOnce(env, system, messages, f, o, left(), model === main ? undefined : model, all.signal).then((t) => finish(() => resolve(t)), (e) => {
+        busyNow.delete(model); if (done) return;
+        if (model !== main) console.error(`Fallback model ${model} failed: ${e instanceof ProviderError ? e.status : 'no answer'}`);
+        if (!(last instanceof ProviderError && !gone(last)) || busy(e)) last = e;
+        if (noAnswer(e) || gone(e)) dead.add(model); else failed.set(model, before + 1);
+        // A real refusal from the main model (wrong key, bad request) will not get better by asking again.
+        if (model === main && !busy(e) && !noAnswer(e) && !gone(e)) return finish(() => reject(e));
+        if (model !== main && !busy(e) && !noAnswer(e)) dead.add(model);
+        start();
+      });
+    };
+    start();
+  });
 }
-/** Everything together stays under this, so the app always gets an answer before it stops waiting (80 s). */
-const TOTAL_MS = 70_000;
+/** Everything together stays under this, so the app always gets an answer before it stops waiting (60 s). */
+const TOTAL_MS = 50_000;
+/** How long one model may stay silent before the next one starts next to it. */
+export let HEDGE_MS = 10_000;
+export const setHedgeMs = (ms: number) => { HEDGE_MS = ms; };
 export let RETRY_MS = 800;
 export const setRetryMs = (ms: number) => { RETRY_MS = ms; };
 
-async function callProviderOnce(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, opts: CallOpts, timeoutMs: number, modelOverride?: string): Promise<string> {
-  const image = opts.image; const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
+async function callProviderOnce(env: Env, system: string, messages: { role: string; content: any }[], f: typeof fetch, opts: CallOpts, timeoutMs: number, modelOverride?: string, stop?: AbortSignal): Promise<string> {
+  const image = opts.image; const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs); stop?.addEventListener('abort', () => ctl.abort());
   try {
     const pv0 = providerOf(env)!;
     const pv = modelOverride ? { ...pv0, model: modelOverride } : pv0;
@@ -193,8 +218,9 @@ export async function handle(req: Request, env: Env, f: typeof fetch, now = Date
       if (body.action === 'plate') {
         const img = checkImage(body?.image, body?.mediaType);
         if (!img.ok) return json(400, { error: 'bad_request', message: 'That photo could not be read. Try another one.' });
-        // Naming a dish right needs a closer look than chat does, so it gets more thinking and a little more time.
-        const look = () => callProvider(env, [FOOD_RULES, NAMING, PLATE_FORMAT].join('\n'), [{ role: 'user', content: plateAsk(halal, cleanHint(body?.hint)) }], f, { image: { data: img.image, mediaType: img.mediaType }, effort: 'medium', maxTokens: 5000, firstMs: 35_000 });
+        // Naming a dish right needs a closer look than chat does, so the main model gets more thinking.
+        const deadline = Date.now() + TOTAL_MS;
+        const look = () => callProvider(env, [FOOD_RULES, NAMING, PLATE_FORMAT].join('\n'), [{ role: 'user', content: plateAsk(halal, cleanHint(body?.hint)) }], f, { image: { data: img.image, mediaType: img.mediaType }, effort: 'medium', maxTokens: 5000, deadline });
         const plate = parsePlate(await look(), halal) ?? parsePlate(await look(), halal);   // an unreadable reply gets one more try
         return plate ? json(200, { plate }) : json(502, { error: 'provider_error', message: 'The AI reply could not be read. Try again.' });
       }

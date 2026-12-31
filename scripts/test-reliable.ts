@@ -5,7 +5,7 @@ import { buildContext, CONTEXT_MAX } from '../src/lib/coachLogic';
 import { estimateLocal, findFood, COMMON_FOODS } from '../src/lib/foodEstimate';
 import { addSeen, findFood as findProduct } from '../src/lib/foodDb';
 import { FoodError } from '../src/lib/food';
-import { handle, setRetryMs } from '../supabase/functions/coach/handler';
+import { handle, setHedgeMs, setRetryMs } from '../supabase/functions/coach/handler';
 import { cleanHint, NAMING, parsePlate, plateAsk } from '../supabase/functions/coach/food';
 import { empty } from './emptyData';
 let pass = 0, fail = 0;
@@ -48,6 +48,19 @@ const src = (f: string) => readFileSync(f, 'utf8');
   ok('when the main model does not answer in time, the next one is asked straight away', r.status === 200 && used.length === 2 && used[1] === 'gemini-flash-latest');
   used = []; r = await post({ action: 'plate', image: img, mediaType: 'image/jpeg' }, async (_u: any, i: any) => { used.push(JSON.parse(i.body).model); return used.length === 1 ? new Response('{}', { status: 404 }) : says(plateJson); });
   ok('a retired model (404) does not break scanning', r.status === 200 && used.length === 2);
+  { // 31 December: the main AI was overloaded and stayed silent, seven scans in a row
+    setHedgeMs(40); const plate = { action: 'plate', image: img, mediaType: 'image/jpeg' };
+    const silent = (i: any, log: string[], m: string) => new Promise<Response>((_, no) => i.signal.addEventListener('abort', () => { log.push('stopped ' + m); no(new DOMException('aborted', 'AbortError')); }));
+    let log: string[] = []; let t0 = Date.now();
+    let a = await post(plate, (_u: any, i: any) => { const m = JSON.parse(i.body).model; log.push(m); return m === 'gemini-helium' ? silent(i, log, m) : Promise.resolve(says(plateJson)); });
+    ok('a silent main AI: the backup starts next to it, answers, and the silent one is dropped', a.status === 200 && Date.now() - t0 < 1500 && log.join() === 'gemini-helium,gemini-flash-latest,stopped gemini-helium');
+    log = []; a = await post(plate, (_u: any, i: any) => { const m = JSON.parse(i.body).model; log.push(m); return m === 'gemini-helium' ? new Promise((r) => setTimeout(() => r(says(plateJson)), 150)) : Promise.resolve(new Response('{}', { status: 503 })); });
+    ok('a slow main AI still wins when the backups are busy, and is never asked twice at once', a.status === 200 && log.filter((m) => m === 'gemini-helium').length === 1);
+    log = []; a = await post(plate, (_u: any, i: any) => { log.push(JSON.parse(i.body).model); return Promise.resolve(new Response('{}', { status: 503 })); });
+    ok('everything busy: each AI is asked again, then one clear answer', a.status === 502 && log.filter((m) => m === 'gemini-helium').length === 3 && new Set(log).size === 3 && (await a.json()).error === 'provider_error');
+    setHedgeMs(10_000);
+  }
+  ok('the server answers before the app stops waiting, and the app does not silently start over after a long wait', /const TOTAL_MS = 50_000/.test(src('supabase/functions/coach/handler.ts')) && /opts\.timeoutMs \?\? 60_000/.test(src('src/lib/aiCall.ts')) && /step === 'retry' && Date\.now\(\) - started > LONG_MS/.test(src('src/lib/aiCall.ts')));
   let n = 0; r = await post({ action: 'plate', image: img, mediaType: 'image/jpeg' }, async () => (++n === 1 ? says('Sorry, here is the plate') : says(plateJson)));
   ok('an unreadable reply is asked for once more', r.status === 200 && n === 2);
   r = await post({ action: 'plate', image: img, mediaType: 'image/jpeg' }, async () => { throw new TypeError('down'); });

@@ -21,7 +21,7 @@ async function invoke(body: Record<string, unknown>, signedIn: boolean) {
     if (code === 'rate_limit') throw new PlateError('busy', message || 'Too many requests. Try again in a few minutes.');
     if (code === 'bad_request' || code === 'not_food') throw new PlateError('bad_photo', message || 'That photo could not be read. Try another one.');
     if (code === 'offline') throw new PlateError('offline', 'No internet. The AI needs it to look at a photo. Barcodes and typing your food work without it.');
-    throw new PlateError('server', 'The AI did not answer after a few tries. Your photo is kept, so try again in a moment.');
+    throw new PlateError('server', code === 'provider_error' || code === 'timeout' || code === 'network' ? 'Google\'s AI is overloaded right now, so it is not your photo or your internet. Your photo is kept: try again in a minute, or type it.' : 'The AI did not answer. Your photo is kept, so try again in a moment.');
   }
 }
 
