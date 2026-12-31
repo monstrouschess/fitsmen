@@ -232,3 +232,9 @@ Last updated 2026-12-22 (round 5 at the end of this file). First written 2026-12
 - The offline list has no sugars, and about 22% of products have no kcal. Missing numbers are filled in from Open Food Facts when there is internet (nothing waits for it), or typed from the packet. A product that is not in the list can also be typed in ("Add it from the packet").
 - The Food tab card shows the day's carbs, sugars and fat from the foods that list them (`dayExtras`).
 - Checked on the emulator in airplane mode with typed barcodes: a 160 g yogurt added as 135 kcal, 12 g protein; the halal choice; the phone's Back button; an unknown product typed in. The camera was not used in that test. Tests: `scripts/test-packet.ts`.
+
+## Plate scan stuck on "Still looking" (31 Dec 2026)
+- Server logs, 31 Dec 12:33 to 12:43: 7 coach calls, all 502. Logged errors: Google's model answered 503 "high demand". The timing of the first call (27 s, no error line) fits the 25 s limit running out. The live server never asked a backup model after such a timeout, and the app retried quietly, so it only showed "Still looking".
+- Server fix (in the repo, NOT DEPLOYED as of this note): the next model is asked straight away when one is busy, and starts next to one that is silent for 10 s; first good answer wins; 50 s in total. The live code was compared with commit 83d2c96 (same) before preparing the deploy.
+- App (auto-update published): waits at most 60 s per try, no quiet restart after 25 s, says when the AI is overloaded, and offers "Type it instead" after 15 s.
+- Not checked with the real AI or on a device yet.
